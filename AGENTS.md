@@ -4,6 +4,9 @@ A control server outside Minecraft drives a fleet of CC: Tweaked turtles on an A
 Each turtle reaches it over a WebSocket opened by the turtle program, the Lua program that runs on the turtle.
 Nothing is built yet.
 
+Work is organized in four layers: a goal produces jobs, a job is one script running on one turtle, a script is a function an agent writes for one turtle, and a command is one turtle action.
+The control server, scripts, goals, and command line are Python, the GUI is TypeScript, and the turtle program is Lua.
+
 Read the doc for the moment you are in, before you act:
 
 - Before you write Lua for a turtle, read `docs/turtle.md`.

@@ -21,11 +21,11 @@ The server is a shared club server that stays up for about a month from December
 - The fleet plays as a guest: no cheats, no server settings changed, and only what the pack gives every player.
 - Nathan hands the first turtle whatever gets it going fastest.
 - The control server runs on this Mac while it is tested, and hosting is picked later, a Raspberry Pi or Cloudflare, whichever is easiest.
-- The stack is picked after the system design is settled: how turtles are controlled, how programs reach them, and how Nathan uses the whole system.
+- The control server, the scripts, the goals, and the command line are Python, the GUI is TypeScript, and the turtle program is Lua.
 - Nathan commands turtles by telling an agent what he wants, and the agent writes the script, runs the logic, and sends the commands.
 - A GUI lets Nathan watch every turtle, and clicking one shows where it is, what it has done, what it holds, its status, and what it sees around it.
 - The control server does the thinking, and a turtle only runs the commands the control server sends it.
-- With nobody driving, the control server keeps handing out work toward standing orders.
+- With nobody driving, the control server keeps handing out jobs toward the goals Nathan has set.
 - Work stays on a single turtle until Nathan is happy with how it is commanded and watched, and the fleet comes after that.
 - The system runs with no agent in the loop: agents write the scripts, and the control server runs them.
 - Scripts always run inside the control server, and the command line only starts one or sends a single command.
@@ -43,12 +43,6 @@ The server is a shared club server that stays up for about a month from December
 ## Rejected
 
 - Uploading whole programs that run on a turtle alone for hours, since each would have to save and resume its own state and would plan blind to the other turtles.
-
-## Open choices, for one turtle
-
-1. **The stack.**
-   Nathan leans toward Python for the scripts.
-   Scripts run inside the control server, so the pick is Python for the control server, scripts, goals, and command line, with TypeScript only for the GUI.
 
 ## Open choices, for the fleet
 
