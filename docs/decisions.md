@@ -35,8 +35,10 @@ The server is a shared club server that stays up for about a month from December
 - Nathan types the position and facing of the first turtle only, and every later turtle gets its own from its parent.
 - The control server never starts an agent on its own: a job that fails parks its turtle and shows in the GUI, and Nathan chooses when an agent looks.
 - The GUI is for watching and stopping for now, and commanding goes through the command line.
-- The control server organizes work in layers: a command is one turtle action, a script is a function an agent writes for one turtle, and a job is one script running on one turtle.
+- The control server organizes work in four layers: a command is one turtle action, a script is a function an agent writes for one turtle, a job is one script running on one turtle, and a goal produces jobs, which the control server hands to idle turtles.
 - Before the fleet starts, one turtle must do six things, built in this order: connect and keep its position through a restart, go to a coordinate and come home, dig a tunnel, a strip mine and an ore vein, manage its inventory and fuel, place blocks from a plan, and craft and smelt.
+- The repo has one flat folder per part: `turtle/`, `server/`, `scripts/`, `goals/`, `cli/`, `gui/`, `docs/`, and `research/`.
+- The map is 3D, with plain colored cubes first.
 
 ## Rejected
 
@@ -44,13 +46,9 @@ The server is a shared club server that stays up for about a month from December
 
 ## Open choices, for one turtle
 
-Each pick is a recommendation, not a decision.
-
-1. **What the layer above a job is called.**
-   It is a goal that produces jobs, such as "strip mine this area" or "keep every turtle fueled", and the control server hands an idle turtle the next job from it.
-2. **The stack.**
-3. **The folder layout.**
-4. **Whether the map is 3D or 2D.**
+1. **The stack.**
+   Nathan leans toward Python for the scripts.
+   Scripts run inside the control server, so the pick is Python for the control server, scripts, goals, and command line, with TypeScript only for the GUI.
 
 ## Open choices, for the fleet
 
