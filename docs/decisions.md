@@ -28,11 +28,15 @@ The server is a shared club server that stays up for about a month from December
 - With nobody driving, the control server keeps handing out work toward standing orders.
 - Work stays on a single turtle until Nathan is happy with how it is commanded and watched, and the fleet comes after that.
 - The system runs with no agent in the loop: agents write the scripts, and the control server runs them.
-- An agent can try a single command from its shell, and saves what works as a script the control server runs.
+- Scripts always run inside the control server, and the command line only starts one or sends a single command.
 - A turtle looks at the blocks around it after every move by default, and a script can turn that off for speed.
 - Rules that keep a turtle from digging certain blocks are part of the system and stay simple, since the fleet works far from other players' bases.
 - The control server is reached through a tunnel at a subdomain of Nathan's personal site.
 - Nathan types the position and facing of the first turtle only, and every later turtle gets its own from its parent.
+- The control server never starts an agent on its own: a job that fails parks its turtle and shows in the GUI, and Nathan chooses when an agent looks.
+- The GUI is for watching and stopping for now, and commanding goes through the command line.
+- The control server organizes work in layers: a command is one turtle action, a script is a function an agent writes for one turtle, and a job is one script running on one turtle.
+- Before the fleet starts, one turtle must do six things, built in this order: connect and keep its position through a restart, go to a coordinate and come home, dig a tunnel, a strip mine and an ore vein, manage its inventory and fuel, place blocks from a plan, and craft and smelt.
 
 ## Rejected
 
@@ -42,18 +46,11 @@ The server is a shared club server that stays up for about a month from December
 
 Each pick is a recommendation, not a decision.
 
-1. **How the control server organizes work.**
-   Pick: four layers. An order is a goal that produces jobs, a job is one script running on one turtle, a script is a function an agent writes for one turtle, and a command is a single turtle action.
-2. **How Nathan and agents reach the control server.**
-   - A command line tool: send one command, start a script, read a turtle's state, change orders, stop.
-   - A Model Context Protocol server with the same actions as typed tools.
-
-   Pick: the command line tool, since any agent with a shell can use it, as can Nathan.
-3. **What happens when a job fails.**
-   Pick: the script handles what it can, and otherwise the turtle parks and shows in the GUI as needing help, with no agent woken.
-4. **Whether the GUI commands or only watches.**
-5. **What one turtle must be able to do before the fleet starts.**
-6. **The stack**, once the choices above are made.
+1. **What the layer above a job is called.**
+   It is a goal that produces jobs, such as "strip mine this area" or "keep every turtle fueled", and the control server hands an idle turtle the next job from it.
+2. **The stack.**
+3. **The folder layout.**
+4. **Whether the map is 3D or 2D.**
 
 ## Open choices, for the fleet
 
