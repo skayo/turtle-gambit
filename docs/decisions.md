@@ -1,17 +1,18 @@
 # Decisions
 
-Each entry under Decisions and Rejected is one line, added only after Nathan's yes.
-An open choice moves there once he picks.
+`docs/design.md` says how the system is organized.
+This file holds what it leaves out: what Nathan wants, the reasons behind his choices, and the choices still open.
+Each entry under Decisions and Rejected is one line, added only after Nathan's yes, and an open choice moves there once he picks.
 
-## Goals
+## What Nathan wants
 
-Nathan's requirements, from 2026-12-12:
+His requirements, from 2026-12-12:
 
 - Command and coordinate many turtles from a program outside the game, without being logged in to the server.
 - Send groups of turtles on mining sessions.
 - Have groups of turtles build structures.
-- See and command the turtles through an interface.
-- Let AI agents give turtles tasks, write programs for them, and command them directly.
+- Tell an agent what he wants, and have the agent write what the turtles run, so that nothing depends on an agent while it runs.
+- Watch every turtle in a GUI.
 - Start from one turtle and have the fleet grow itself: turtles gather resources, craft more turtles, program them, and keep themselves fueled.
 
 The server is a shared club server that stays up for about a month from December 2026.
@@ -20,25 +21,19 @@ The server is a shared club server that stays up for about a month from December
 
 - The fleet plays as a guest: no cheats, no server settings changed, and only what the pack gives every player.
 - Nathan hands the first turtle whatever gets it going fastest.
-- The control server runs on this Mac while it is tested, and hosting is picked later, a Raspberry Pi or Cloudflare, whichever is easiest.
-- The control server, the scripts, the goals, and the command line are Python, the GUI is TypeScript, and the turtle program is Lua.
-- Nathan commands turtles by telling an agent what he wants, and the agent writes the script, runs the logic, and sends the commands.
-- A GUI lets Nathan watch every turtle, and clicking one shows where it is, what it has done, what it holds, its status, and what it sees around it.
-- The control server does the thinking, and a turtle only runs the commands the control server sends it.
-- With nobody driving, the control server keeps handing out jobs toward the goals Nathan has set.
-- Work stays on a single turtle until Nathan is happy with how it is commanded and watched, and the fleet comes after that.
-- The system runs with no agent in the loop: agents write the scripts, and the control server runs them.
-- Scripts always run inside the control server, and the command line only starts one or sends a single command.
-- A turtle looks at the blocks around it after every move by default, and a script can turn that off for speed.
-- Rules that keep a turtle from digging certain blocks are part of the system and stay simple, since the fleet works far from other players' bases.
-- The control server is reached through a tunnel at a subdomain of Nathan's personal site.
-- Nathan types the position and facing of the first turtle only, and every later turtle gets its own from its parent.
-- The control server never starts an agent on its own: a job that fails parks its turtle and shows in the GUI, and Nathan chooses when an agent looks.
-- The GUI is for watching and stopping for now, and commanding goes through the command line.
-- The control server organizes work in four layers: a command is one turtle action, a script is a function an agent writes for one turtle, a job is one script running on one turtle, and a goal produces jobs, which the control server hands to idle turtles.
-- Before the fleet starts, one turtle must do six things, built in this order: connect and keep its position through a restart, go to a coordinate and come home, dig a tunnel, a strip mine and an ore vein, manage its inventory and fuel, place blocks from a plan, and craft and smelt.
-- The repo has one flat folder per part: `turtle/`, `server/`, `scripts/`, `goals/`, `cli/`, `gui/`, `docs/`, and `research/`.
-- The map is 3D, with plain colored cubes first.
+- Work stays on a single turtle until Nathan is happy with how it is commanded and watched, so that the fleet starts from a turtle whose abilities are known and written down.
+- One turtle must do six things before the fleet starts, built in this order: connect and keep its position through a restart, go to a coordinate and come home, dig a tunnel, a strip mine, and an ore vein, manage its inventory and fuel, place blocks from a plan, and craft and smelt.
+- The control server runs on this Mac while it is tested, behind a tunnel at a subdomain of Nathan's personal site, and hosting is picked later, a Raspberry Pi or Cloudflare, whichever is easiest.
+- The control server does the thinking, since nearly all code then runs and is tested on the Mac, and a turtle stops soon after the connection drops.
+- Agents write the scripts and goals, and nothing calls an agent while they run, since Nathan does not want the system spending tokens on its own.
+- A job that fails parks its turtle instead of waking an agent, since Nathan chooses when an agent looks.
+- Scripts run inside the control server and never in an agent's shell, so there is one place to log, check, and stop.
+- Scripts are Python because Nathan likes them apart from the GUI's TypeScript, and the control server is Python because scripts run inside it.
+- The GUI only watches and stops for now, so there is one way to command, the command line tool.
+- The top layer of work is called a goal, since Nathan found "order" unclear.
+- A turtle looks around after every move by default because Nathan wants to see what it sees, and a script turns that off for work such as mining.
+- The dig rules stay simple, since the fleet works far from other players' bases and mostly underground.
+- Nathan types the position of the first turtle only, since every later turtle must set itself up and join the fleet without him.
 
 ## Rejected
 

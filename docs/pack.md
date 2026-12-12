@@ -53,10 +53,10 @@ It is blocked in every other team's claim, and the attempt is logged.
 ## What can stop the fleet
 
 - **Item clearing.** Every 5 minutes Crash Utilities removes every item on the ground if more than 1,000 are loaded, so a turtle leaves nothing on the ground.
-- **The ban list.** Whoever runs the server can ban a block entity through a pack script, and a banned one turns into a sign when its chunk loads.
+- **The ban list.** Whoever runs the server can ban a block entity through a ban list the pack ships, and a banned one turns into a sign when its chunk loads.
 - **Profilers.** spark and Observable are installed, so a fleet that slows the server shows up by name.
 
 ## Other mods
 
 Mekanism machines, PneumaticCraft drones, Create's logistics blocks, and Extreme Reactors are peripherals a computer can drive.
-When a task needs one, its type names and methods are in `research/other-mods.md`.
+When a script needs one, its type names and methods are in `research/other-mods.md`.

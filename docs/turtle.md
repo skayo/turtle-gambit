@@ -27,9 +27,9 @@ Run each listener in its own coroutine under `parallel`.
 
 ## Speed
 
-- The server runs at most one command per tick for a turtle, and each successful action then blocks that turtle for 8 ticks.
+- The server runs at most one turtle function per tick for a turtle, and each successful action then blocks that turtle for 8 ticks.
 - That is 2.5 blocks per second in open space and 1.25 when tunnelling.
-- A turtle refuses commands once more than 16 are queued.
+- A turtle refuses a new call once more than 16 are queued.
 - All computers on the server share one Lua thread and 10 milliseconds of the main thread per tick, so every turtle slows as the fleet grows.
 
 ## Fuel

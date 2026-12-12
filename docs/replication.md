@@ -25,11 +25,11 @@ A new turtle has no files, and the only way another turtle can put files on it i
 2. The parent places a disk drive that touches the child, and drops in a floppy disk that holds a `startup.lua`.
 3. The parent turns the child on with `peripheral.call(side, "turnOn")`.
 4. The child boots and runs the disk's `startup.lua`.
-5. That file downloads the turtle program from the control server with `http.get`, saves it as the child's own `/startup.lua`, sets a label, and starts it.
+5. That file is the installer: it downloads the turtle program from the control server with `http.get`, saves it as the child's own `/startup.lua`, sets a label, and starts it.
 6. The child connects to the control server, and the parent reports the child's position and facing.
 7. The parent takes the floppy disk and the disk drive back, before the child next reboots, since a disk's startup file wins over the turtle's own.
 
-Keep the floppy's file to a small download script.
+Keep the installer small.
 A floppy disk holds 125,000 bytes, two existing programs outgrew it, and one project's children lost their program because it lived only on the floppy.
 
 ## Fuel

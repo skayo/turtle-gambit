@@ -17,7 +17,7 @@ These limits come from the config the pack ships, and the server's own copy was 
 
 ## What the turtle program must do
 
-1. Receive in a coroutine of its own, beside the worker, and queue what arrives.
+1. Receive in a coroutine of its own, beside the one that runs commands, and queue what arrives.
 2. Reconnect with a growing delay, since a server restart, a chunk unload, or a control server that goes away closes the socket.
 3. Save its position and facing to a file after each change, read them back in `/startup.lua`, and tell the control server which command a restart cut off.
 4. Send a short status message on a timer, since a pong proves that the socket is open and not that the program runs.
