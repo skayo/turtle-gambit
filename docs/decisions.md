@@ -22,48 +22,51 @@ The server is a shared club server that stays up for about a month from December
 - Nathan hands the first turtle whatever gets it going fastest.
 - The control server runs on this Mac while it is tested, and hosting is picked later, a Raspberry Pi or Cloudflare, whichever is easiest.
 - The stack is picked after the system design is settled: how turtles are controlled, how programs reach them, and how Nathan uses the whole system.
+- Nathan commands turtles by telling an agent what he wants, and the agent writes the script, runs the logic, and sends the commands.
+- A GUI lets Nathan watch every turtle, and clicking one shows where it is, what it has done, what it holds, its status, and what it sees around it.
+- The control server does the thinking, and a turtle only runs the commands the control server sends it.
+- With nobody driving, the control server keeps handing out work toward standing orders.
+- Work stays on a single turtle until Nathan is happy with how it is commanded and watched, and the fleet comes after that.
+- The system runs with no agent in the loop: agents write the scripts, and the control server runs them.
+- An agent can try a single command from its shell, and saves what works as a script the control server runs.
+- A turtle looks at the blocks around it after every move by default, and a script can turn that off for speed.
+- Rules that keep a turtle from digging certain blocks are part of the system and stay simple, since the fleet works far from other players' bases.
+- The control server is reached through a tunnel at a subdomain of Nathan's personal site.
+- Nathan types the position and facing of the first turtle only, and every later turtle gets its own from its parent.
 
 ## Rejected
 
-None yet.
+- Uploading whole programs that run on a turtle alone for hours, since each would have to save and resume its own state and would plan blind to the other turtles.
 
-## Open choices
+## Open choices, for one turtle
 
 Each pick is a recommendation, not a decision.
 
-1. **How the control server gives a turtle work.**
-   - Lua text that the turtle runs on arrival, one step per message, as eight of nine existing projects do.
-   - A fixed list of actions.
-   - Jobs: a job is a Lua program with an ID and a time limit, which the turtle program runs in a protected call beside a small library for moving, tracking position, and digging safely.
+1. **How the control server organizes work.**
+   Pick: four layers. An order is a goal that produces jobs, a job is one script running on one turtle, a script is a function an agent writes for one turtle, and a command is a single turtle action.
+2. **How Nathan and agents reach the control server.**
+   - A command line tool: send one command, start a script, read a turtle's state, change orders, stop.
+   - A Model Context Protocol server with the same actions as typed tools.
 
-   Pick: jobs, since AI agents can then write programs, a turtle keeps working through a dropped connection, and every job ends in a result, an error, or a timeout.
-2. **How a turtle knows where it is.**
-   - GPS hosts: four computers with modems in a loaded chunk, and a modem on every turtle.
-   - The turtle program tracks itself: Nathan types the first turtle's coordinates and facing once, the program saves them after every move and turn, and each child gets its position from its parent.
+   Pick: the command line tool, since any agent with a shell can use it, as can Nathan.
+3. **What happens when a job fails.**
+   Pick: the script handles what it can, and otherwise the turtle parks and shows in the GUI as needing help, with no agent woken.
+4. **Whether the GUI commands or only watches.**
+5. **What one turtle must be able to do before the fleet starts.**
+6. **The stack**, once the choices above are made.
 
-   Pick: the turtle program tracks itself, since that needs no extra blocks or upgrade slot, and existing projects drift when the control server does the tracking.
-3. **How the fleet stays loaded while Nathan is offline.**
+## Open choices, for the fleet
+
+1. **How the fleet stays loaded while Nathan is offline.**
    The options are under "Chunk loading" in `docs/pack.md`, and a server setting is not one of them.
 
    Pick: a Chunk Controller on each turtle that leaves the base, once a test in the game confirms it works on the server.
-4. **How AI agents reach the fleet.**
-   - A Model Context Protocol server inside the control server, with a closed list of tools: list turtles, read a turtle, read the map, start a job, cancel a job, approve a new turtle, and stop everything.
-   - A command line tool.
-
-   Pick: the Model Context Protocol server, since Claude Code and Codex both support it and the existing model driven projects settled on a closed list.
-5. **How large the fleet may grow.**
+2. **How large the fleet may grow.**
 
    Pick: 4 turtles until one replication has run from start to finish under watch.
-6. **Which host name the tunnel to this Mac uses.**
-   A Cloudflare named tunnel needs a domain held at Cloudflare, and every turtle stores the address.
-7. **Where the control server runs once the Mac is not enough.**
+3. **Where the control server runs once the Mac is not enough.**
    - A Raspberry Pi behind the same tunnel: the same program, no new cost.
    - Cloudflare Workers with a Durable Object: 5 dollars a month, with code written for that platform and memory that resets when idle.
-
-## Waiting on Nathan
-
-1. Whether a turtle on the server can open a WebSocket at all, which one line typed into the turtle shows.
-2. Which FTB Teams team he is on, and whether a teammate is usually online.
 
 ## Worth reading before building
 

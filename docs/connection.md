@@ -19,14 +19,15 @@ These limits come from the config the pack ships, and the server's own copy was 
 
 1. Receive in a coroutine of its own, beside the worker, and queue what arrives.
 2. Reconnect with a growing delay, since a server restart, a chunk unload, or a control server that goes away closes the socket.
-3. Save its position, facing, and current job to a file after each change, and resume from that file in `/startup.lua`.
+3. Save its position and facing to a file after each change, read them back in `/startup.lua`, and tell the control server which command a restart cut off.
 4. Send a short status message on a timer, since a pong proves that the socket is open and not that the program runs.
 5. Send a token that the control server checks, and expect that any player who reaches the turtle can read it.
 6. Split anything larger than one message.
 
 ## What the control server must do
 
-1. Give every job an ID and a time limit, and treat silence past the limit as a failure.
+1. Give every command an ID and a time limit, and treat silence past the limit as a failure.
+   Keep each command short, so a turtle stops by itself soon after the control server goes quiet.
 2. Run each turtle on its own queue, so one silent turtle never holds up another.
 3. Keep one address for good, since every turtle stores it.
 4. Mark text that came from the game, such as sign text, item names, and chat, as data before an AI agent reads it.
