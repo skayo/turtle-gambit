@@ -39,6 +39,11 @@ SMELTED_FROM = {
     "iron_ingot": "raw_iron",
     "gold_ingot": "raw_gold",
     "copper_ingot": "raw_copper",
+    "alltheores:aluminum_ingot": "alltheores:raw_aluminum",
+    "ae2:silicon": "quartz",
+    "refinedstorage:basic_processor": "refinedstorage:raw_basic_processor",
+    "refinedstorage:improved_processor": "refinedstorage:raw_improved_processor",
+    "refinedstorage:advanced_processor": "refinedstorage:raw_advanced_processor",
 }
 
 RECIPES = {
@@ -59,6 +64,13 @@ RECIPES = {
     "paper": recipe("SSS", S="sugar_cane", makes=3),
     "redstone_block": recipe("RRR", "RRR", "RRR", R="redstone"),
     "observer": recipe("CCC", "RRQ", "CCC", C="cobblestone", R="redstone", Q="quartz"),
+    "piston": recipe("PPP", "CIC", "CRC", P="WOOD_planks", C="cobblestone", I="iron_ingot", R="redstone"),
+    "dripstone_block": recipe("DD", "DD", D="pointed_dripstone"),
+    "copper_block": recipe("CCC", "CCC", "CCC", C="copper_ingot"),
+    "cut_copper": recipe("BB", "BB", B="copper_block", makes=4),
+    "copper_trapdoor": recipe("CCC", "CCC", C="copper_ingot", makes=2),
+    "waxed_copper_trapdoor": recipe("TH", T="copper_trapdoor", H="honeycomb"),
+    "waxed_cut_copper_slab": recipe("SH", S="cut_copper_slab", H="honeycomb"),
     "iron_axe": recipe("II", "IS", " S", I="iron_ingot", S="stick", at_once=1),
     "diamond_axe": recipe("DD", "DS", " S", D="diamond", S="stick", at_once=1),
     "diamond_pickaxe": recipe("DDD", " S ", " S ", D="diamond", S="stick", at_once=1),
@@ -85,6 +97,167 @@ RECIPES = {
         O="observer",
     ),
     "advancedperipherals:chunk_controller": recipe("IRI", "RER", "IRI", I="iron_ingot", R="redstone", E="ender_eye"),
+    "advancedperipherals:rs_bridge": recipe(
+        "PXP",
+        "ECR",
+        "PIP",
+        P="refinedstorage:advanced_processor",
+        X="refinedstorage:external_storage",
+        E="refinedstorage:exporter",
+        C="advancedperipherals:peripheral_casing",
+        R="refinedstorage:importer",
+        I="refinedstorage:interface",
+    ),
+    "refinedstorage:quartz_enriched_iron": recipe("II", "IQ", I="iron_ingot", Q="quartz", makes=4),
+    "refinedstorage:quartz_enriched_copper": recipe("CC", "CQ", C="copper_ingot", Q="quartz", makes=4),
+    "refinedstorage:processor_binding": recipe("SLS", S="string", L="slime_ball", makes=8),
+    "refinedstorage:raw_basic_processor": recipe(
+        "BI", "SR", B="refinedstorage:processor_binding", I="iron_ingot", S="ae2:silicon", R="redstone"
+    ),
+    "refinedstorage:raw_improved_processor": recipe(
+        "BG", "SR", B="refinedstorage:processor_binding", G="gold_ingot", S="ae2:silicon", R="redstone"
+    ),
+    "refinedstorage:raw_advanced_processor": recipe(
+        "BD", "SR", B="refinedstorage:processor_binding", D="diamond", S="ae2:silicon", R="redstone"
+    ),
+    "refinedstorage:construction_core": recipe("PG", P="refinedstorage:basic_processor", G="glowstone_dust"),
+    "refinedstorage:destruction_core": recipe("PQ", P="refinedstorage:basic_processor", Q="quartz"),
+    "refinedstorage:machine_casing": recipe("III", "ISI", "III", I="refinedstorage:quartz_enriched_iron", S="stone"),
+    "refinedstorage:cable": recipe(
+        "CCC", "GRG", "CCC", C="refinedstorage:quartz_enriched_copper", G="glass", R="redstone", makes=12
+    ),
+    "refinedstorage:importer": recipe(
+        "CDP",
+        C="refinedstorage:cable",
+        D="refinedstorage:destruction_core",
+        P="refinedstorage:improved_processor",
+    ),
+    "refinedstorage:exporter": recipe(
+        "CDP",
+        C="refinedstorage:cable",
+        D="refinedstorage:construction_core",
+        P="refinedstorage:improved_processor",
+    ),
+    "refinedstorage:interface": recipe(
+        "QIQ",
+        "RMR",
+        "QEQ",
+        Q="refinedstorage:quartz_enriched_iron",
+        I="refinedstorage:importer",
+        R="redstone",
+        M="refinedstorage:machine_casing",
+        E="refinedstorage:exporter",
+    ),
+    "refinedstorage:external_storage": recipe(
+        "CQD",
+        "HLH",
+        "QPQ",
+        C="refinedstorage:construction_core",
+        Q="refinedstorage:quartz_enriched_iron",
+        D="refinedstorage:destruction_core",
+        H="chest",
+        L="refinedstorage:cable",
+        P="refinedstorage:improved_processor",
+    ),
+    "refinedstorage:grid": recipe(
+        "PCG",
+        "QMG",
+        "PDG",
+        P="refinedstorage:improved_processor",
+        C="refinedstorage:construction_core",
+        G="glass",
+        Q="refinedstorage:quartz_enriched_iron",
+        M="refinedstorage:machine_casing",
+        D="refinedstorage:destruction_core",
+    ),
+    "refinedstorage:crafting_grid": recipe(
+        "GPT", G="refinedstorage:grid", P="refinedstorage:advanced_processor", T="crafting_table"
+    ),
+    "refinedstorage:controller": recipe(
+        "QPQ",
+        "SMS",
+        "QSQ",
+        Q="refinedstorage:quartz_enriched_iron",
+        P="refinedstorage:advanced_processor",
+        S="ae2:silicon",
+        M="refinedstorage:machine_casing",
+    ),
+    "refinedstorage:disk_drive": recipe(
+        "QCQ",
+        "QMQ",
+        "QPQ",
+        Q="refinedstorage:quartz_enriched_iron",
+        C="chest",
+        M="refinedstorage:machine_casing",
+        P="refinedstorage:advanced_processor",
+    ),
+    "refinedstorage:1k_storage_part": recipe(
+        "SQS", "GRG", "SGS", S="ae2:silicon", Q="refinedstorage:quartz_enriched_iron", G="glass", R="redstone"
+    ),
+    "refinedstorage:4k_storage_part": recipe(
+        "PQP",
+        "SRS",
+        "PSP",
+        P="refinedstorage:basic_processor",
+        Q="refinedstorage:quartz_enriched_iron",
+        S="refinedstorage:1k_storage_part",
+        R="redstone",
+    ),
+    "refinedstorage:16k_storage_part": recipe(
+        "PQP",
+        "SRS",
+        "PSP",
+        P="refinedstorage:improved_processor",
+        Q="refinedstorage:quartz_enriched_iron",
+        S="refinedstorage:4k_storage_part",
+        R="redstone",
+    ),
+    "refinedstorage:16k_storage_disk": recipe(
+        "GRG",
+        "RPR",
+        "QQQ",
+        G="glass",
+        R="redstone",
+        P="refinedstorage:16k_storage_part",
+        Q="refinedstorage:quartz_enriched_iron",
+        at_once=1,
+    ),
+    # The bucket stays behind, and a full one doesn't stack.
+    "powah:dielectric_paste": recipe("CCC", "BBL", C="coal", B="clay_ball", L="lava_bucket", makes=24, at_once=1),
+    "powah:dielectric_rod": recipe("PBP", "PBP", "PBP", P="powah:dielectric_paste", B="iron_bars", makes=8),
+    "powah:dielectric_rod_horizontal": recipe("PPP", "BBB", "PPP", P="powah:dielectric_paste", B="iron_bars", makes=8),
+    "powah:dielectric_casing": recipe(
+        "IHI", "R R", "IHI", I="iron_ingot", H="powah:dielectric_rod_horizontal", R="powah:dielectric_rod"
+    ),
+    "powah:capacitor_basic": recipe(
+        " IP", "IRI", "PI ", I="iron_ingot", P="powah:dielectric_paste", R="redstone_block", makes=4
+    ),
+    "powah:capacitor_basic_tiny": recipe("C", C="powah:capacitor_basic", makes=2),
+    "powah:magmator_starter": recipe(
+        "PPP",
+        "CDC",
+        "PBP",
+        P="powah:dielectric_paste",
+        C="powah:capacitor_basic_tiny",
+        D="powah:dielectric_casing",
+        B="bucket",
+        at_once=16,
+    ),
+    "powah:energy_cell_starter": recipe(
+        "ICI", "CDC", "ICI", I="iron_ingot", C="powah:capacitor_basic_tiny", D="powah:dielectric_casing"
+    ),
+    "alltheores:aluminum_nugget": recipe("I", I="alltheores:aluminum_ingot", makes=9),
+    "xycraft_machines:port_fluid": recipe("NNB", N="alltheores:aluminum_nugget", B="bucket", makes=4, at_once=16),
+    "xycraft_machines:extractor": recipe(
+        "KFK",
+        "APA",
+        "ADA",
+        K="xycraft_world:kivi",
+        F="xycraft_machines:port_fluid",
+        A="alltheores:aluminum_ingot",
+        P="piston",
+        D="pointed_dripstone",
+    ),
 }
 
 # What is made the same way out of every wood, such as `spruce_stairs`.

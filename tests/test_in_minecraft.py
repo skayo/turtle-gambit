@@ -732,9 +732,11 @@ async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
     lacks = await control_server.turtles("run", 7, "craft", "lantern", 2, "--wait")
-    assert lacks.text.endswith(
-        "for 2 minecraft:lantern, the storage lacks 2 minecraft:raw_iron, 2 minecraft:coal, 1 minecraft:oak_log"
-    )
+    assert lacks.text.endswith(": the storage lacks 2 minecraft:raw_iron, 2 minecraft:coal, 1 minecraft:oak_log")
+    # It has made the first of these already.
+    both = '{"computercraft:turtle_normal": 1, "chest": 1}'
+    lacks = await control_server.turtles("run", 7, "craft_all", both, "--wait")
+    assert lacks.text.endswith(": the storage lacks 2 minecraft:oak_log")
 
 
 async def test_a_turtle_smelts_in_every_furnace_and_puts_its_upgrade_back_on_after_crafting(

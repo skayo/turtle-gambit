@@ -31,7 +31,8 @@ The scripts work the same with both.
 ## A Refined Storage system
 
 The first version is a controller, a crafting grid, a disk drive with a 16k disk, an RS Bridge, an External Storage with a barrel, and 12 cables.
-Without the barrel, it takes 106 nether quartz, 82 iron ingots, 70 redstone dust, 36 glass, 12 gold ingots, 12 string, 9 copper ingots, 7 diamonds, 6 slimeballs, 5 chests, 5 glowstone dust, 4 stone, and a crafting table.
+Without the barrel, it takes 106 nether quartz, 86 iron ingots, 70 redstone dust, 36 glass, 12 gold ingots, 12 string, 9 copper ingots, 7 diamonds, 6 slimeballs, 5 chests, 5 glowstone dust, 4 stone, and a crafting table.
+A turtle makes all of it out of these and 16 coal, as "Crafting and smelting" says.
 
 Its blocks join by touching, and it grows one block at a time:
 
@@ -112,11 +113,13 @@ It needs no crafting grid or furnace of the system for that.
 
 - `craft(turtle, item, count)` makes an item, and first every part that the storage lacks, as in `turtles run 9 craft computercraft:turtle_normal`.
   If something is missing in the end, the job fails before it uses anything up, and names all of it.
+- `craft_all(turtle, items)` makes as many of several items as the storage lacks, as in `turtles run 9 craft_all '{"chest": 2, "barrel": 4}'`.
+  So it also tells what is left to gather for everything on such a list.
 - `smelt(turtle, item, count)` smelts an item, as in `turtles run 9 smelt raw_iron 64`.
   It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
   A furnace takes 10 seconds for each item, so several save time.
 - The recipes are in `scripts/recipes.py`, a line for each, copied from the game.
-  It has the parts of a turtle, its Geo Scanner, modems, and cables, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
+  It has the parts of a turtle, its Geo Scanner, modems, and cables, a Refined Storage system with its generator and Extractor, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
   A recipe that is added there works in the next job.
 - Where any wood will do, it takes the one that the storage has most of.
 - The turtle needs a crafting table, which it puts on and off by itself.

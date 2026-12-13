@@ -1,6 +1,7 @@
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager, nullcontext
+from itertools import chain
 from math import ceil
 
 from msgspec import Struct
@@ -31,70 +32,79 @@ def craft(turtle: Turtle, item: str, count: int = 1) -> str:
     It first makes the parts that the storage lacks, and smelts some of them if it has to. An item of the game itself
     goes by its short name, such as `chest`, and one of a mod by its ID.
     """
+    return make(turtle, {named(item): count}, besides_those_there=True)
+
+
+def make(turtle: Turtle, wanted: Mapping[str, int], besides_those_there: bool = False) -> str:
+    """Goes home and makes what the storage there lacks of each of these items, or that many more of them."""
     go_home(turtle)
     Storage(turtle).put_everything()
-    name = named(item)
-    steps = steps_to_make(name, count, Storage(turtle).counts(*parts_of(name)))
+    stock = Storage(turtle).counts(*parts_of(wanted))
+    if not _wears_a_table(turtle):
+        stock -= Counter([TABLE])  # it puts that one on
+    if besides_those_there:
+        wanted = {item: stock[item] + count for item, count in wanted.items()}
+    steps = steps_to_have(wanted, stock)
     with _wearing_a_crafting_table(turtle) if any(step.recipe for step in steps) else nullcontext():
         for step in steps:
             if step.smelted_from is not None:
                 smelt(turtle, step.smelted_from, step.times)
             elif step.recipe is not None:
                 _craft(turtle, step.item, step.recipe, step.times)
-    return f"the storage has {Storage(turtle).counts(name)[name]} {name} now"
+    counts = Storage(turtle).counts(*wanted)
+    return f"the storage has {', '.join(f'{counts[item]} {item}' for item in wanted)} now"
 
 
-def parts_of(item: str) -> set[str]:
-    """All that can go into making an item, with the parts of its parts and every kind of wood."""
-    found: set[str] = set()
-    left = [item]
-    while left:
-        part = left.pop()
-        if part in found:
-            continue
-        found.add(part)
-        source = smelted_from(part)
-        if source is not None:
-            left += [source, *COAL]
-        for wood in WOODS:
-            recipe = recipe_for(part, wood)
-            left += recipe.parts if recipe is not None else ()
-    return found
+def parts_of(items: Iterable[str], woods: Iterable[str] = WOODS) -> list[str]:
+    """These items and all that can go into making them, each one after its own parts."""
+    found: dict[str, None] = {}
+    seen: set[str] = set()
+
+    def find(item: str) -> None:
+        if item in seen:
+            return
+        seen.add(item)
+        source = smelted_from(item)
+        recipes = [recipe for wood in woods if (recipe := recipe_for(item, wood)) is not None]
+        for part in [source, *COAL] if source is not None else chain(*(recipe.parts for recipe in recipes)):
+            find(part)
+        found[item] = None
+
+    for item in items:
+        find(item)
+    return list(found)
 
 
-def steps_to_make(item: str, count: int, stock: Counter[str]) -> list[Step]:
-    """What to craft and smelt, one after another, or a ScriptFailed that names all that is missing."""
+def steps_to_have(wanted: Mapping[str, int], stock: Counter[str]) -> list[Step]:
+    """What to craft and smelt, one after another, for the stock to have this many of each of these items.
+
+    If that takes more than there is, it raises a ScriptFailed that names all that is missing.
+    """
     wood = max(WOODS, key=lambda wood: stock[f"minecraft:{wood}_planks"] + 4 * stock[f"minecraft:{wood}_log"])
-    left = Counter(stock)
+    needed = Counter(wanted)
+    missing: dict[str, int] = {}
     steps: list[Step] = []
-    missing: Counter[str] = Counter()
-
-    def make(item: str, count: int) -> None:
+    # An item comes before its parts here, so once a part is reached, all that is needed of it is known. It is then
+    # made in one go, which takes less coal and keeps every furnace busy.
+    for item in reversed(parts_of(wanted, [wood])):
+        short = needed[item] - stock[item]
+        if short <= 0:
+            continue
         source, recipe = smelted_from(item), recipe_for(item, wood)
         if source is not None:
-            use(source, count)
-            use(*fuel_for(count, left))
-            steps.append(Step(item, count, smelted_from=source))
+            coal, coals = fuel_for(short, stock - needed)
+            needed.update({source: short, coal: coals})
+            steps.append(Step(item, short, smelted_from=source))
         elif recipe is not None:
-            times = ceil(count / recipe.makes)
-            for part, number in recipe.parts.items():
-                use(part, number * times)
+            times = ceil(short / recipe.makes)
+            needed.update({part: number * times for part, number in recipe.parts.items()})
             steps.append(Step(item, times, recipe))
-            left[item] += times * recipe.makes - count
         else:
-            missing[item] += count
-
-    def use(item: str, count: int) -> None:
-        there = min(left[item], count)
-        left[item] -= there
-        if there < count:
-            make(item, count - there)
-
-    make(item, count)
+            missing[item] = short
     if missing:
-        lacks = ", ".join(f"{count} {name}" for name, count in missing.most_common())
-        raise ScriptFailed(f"for {count} {item}, the storage lacks {lacks}")
-    return steps
+        most_first = Counter(dict(reversed(missing.items()))).most_common()
+        raise ScriptFailed(f"the storage lacks {', '.join(f'{count} {item}' for item, count in most_first)}")
+    return steps[::-1]
 
 
 def _craft(turtle: Turtle, item: str, recipe: Recipe, times: int) -> None:
@@ -116,10 +126,10 @@ def _craft(turtle: Turtle, item: str, recipe: Recipe, times: int) -> None:
 @contextmanager
 def _wearing_a_crafting_table(turtle: Turtle) -> Generator[None]:
     """Within this, the turtle wears one from the storage, where whatever it took off for that waits."""
-    worn = turtle.equipment
-    if TABLE in (worn.left, worn.right):
+    if _wears_a_table(turtle):
         yield
         return
+    worn = turtle.equipment
     if not Storage(turtle).take(TABLE, 1):
         raise ScriptFailed("the turtle wears no crafting table, and the storage has none")
     put_on(turtle, TABLE)
@@ -134,3 +144,7 @@ def _wearing_a_crafting_table(turtle: Turtle) -> Generator[None]:
             Storage(turtle).take(upgrade, 1)
             put_on(turtle, upgrade)
             Storage(turtle).put_everything()
+
+
+def _wears_a_table(turtle: Turtle) -> bool:
+    return TABLE in (turtle.equipment.left, turtle.equipment.right)
