@@ -1,0 +1,50 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #fff;
+  color: #000;
+  font:
+    500 14px / 1.4 -apple-system,
+    BlinkMacSystemFont,
+    Inter,
+    sans-serif;
+}
+
+#map {
+  position: fixed;
+  inset: 0;
+}
+
+#map canvas {
+  display: block;
+}
+
+#sample {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  border: 1px solid #000;
+  background: #fff;
+  transform: translateX(-50%);
+}
+
+#sample a {
+  padding: 8px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+#sample a[aria-current] {
+  background: #000;
+  color: #fff;
+}
+
+#sample a:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 3px;
+}
