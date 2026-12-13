@@ -32,6 +32,10 @@ class ScriptFailed(Exception):
     """What a script raises when it cannot go on. Its text tells a person why."""
 
 
+class NoWay(ScriptFailed):
+    """What `go_to` raises when no way leads to the place."""
+
+
 class Blocked(CommandFailed):
     """A move that failed because something is in the way."""
 
@@ -124,9 +128,17 @@ class Turtle:
 
     def _dig(self, action: str) -> None:
         reason = failure_in(self._command(action, self._looks_around))
-        if reason is not None:
-            kind = {"Nothing to dig here": NothingToDig, "No tool to dig with": CommandFailed}.get(reason, CannotDig)
-            raise kind(f"{action} failed: {reason}")
+        match reason:
+            case None:
+                return
+            case "Nothing to dig here":
+                kind = NothingToDig
+            case "Cannot break unbreakable block":
+                kind = CannotDig
+            case _:
+                # Such as a block in someone's claim, where a script should stop instead of trying the one beside it.
+                kind = CommandFailed
+        raise kind(f"{action} failed: {reason}")
 
     def _inspect(self, action: str) -> Block:
         found, block = self._command(action, False)

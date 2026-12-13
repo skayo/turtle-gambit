@@ -112,3 +112,12 @@ async def test_a_turtle_with_just_enough_fuel_gets_home(control_server: ControlS
     home = await control_server.turtles("run", 7, "go_home", "--wait")
     assert home.exit_code == 0, home.text
     assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_a_turtle_goes_over_a_hill_to_a_column_at_any_height(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks |= {(x, y, z): STONE for x in range(-9, 10) for z in range(-9, -2) for y in range(60, 66 - z)}
+    there = await control_server.turtles("run", 7, "go_to", 0, "null", -6, "--wait")
+    assert there.exit_code == 0, there.text
+    assert turtle.position is not None
+    assert turtle.position.place == (0, 72, -6)
+    assert turtle.fuel == 1000 - 6 - 8

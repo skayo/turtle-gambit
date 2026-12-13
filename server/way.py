@@ -12,13 +12,15 @@ type Step = Literal["forward", "up", "down", "turnLeft", "turnRight"]
 type IsOpen = Callable[[Place], bool | None]
 """Whether a turtle can move into a place, or None where no turtle has looked."""
 type Pose = tuple[Place, Facing]
+type Goal = tuple[int, int | None, int]
+"""A place, or None for y where any height will do."""
 
 MOST_SEARCHED = 200_000
 LARGEST_ROOM = 2_000
 FAR_MORE_THAN_A_TURN = 1_000_000
 
 
-def find_way(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None:
+def find_way(start: Position, goal: Goal, is_open: IsOpen) -> list[Step] | None:
     """The quickest way to a place, or None if none was found.
 
     A place no turtle has looked at may turn out to be blocked, and then the turtle has to come back. So a way through
@@ -32,7 +34,7 @@ def find_way(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None
     return guess
 
 
-def find_way_on_least_fuel(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None:
+def find_way_on_least_fuel(start: Position, goal: Goal, is_open: IsOpen) -> list[Step] | None:
     """The way with the fewest moves through places known to be open, or None if none was found."""
     is_open = cache(is_open)
     return _cheapest(start, goal, lambda place: is_open(place) is True, move_cost=FAR_MORE_THAN_A_TURN)
@@ -59,16 +61,15 @@ def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:
     return None if way is None else len(way)
 
 
-def _cheapest(
-    start: Position, goal: Place, may_enter: Callable[[Place], bool], move_cost: int = 1
-) -> list[Step] | None:
-    if not may_enter(goal) or _is_walled_off(goal, start.place, may_enter):
+def _cheapest(start: Position, goal: Goal, may_enter: Callable[[Place], bool], move_cost: int = 1) -> list[Step] | None:
+    x, y, z = goal
+    if y is not None and (not may_enter((x, y, z)) or _is_walled_off((x, y, z), start.place, may_enter)):
         return None
 
     def least_left(pose: Pose) -> int:
         place, facing = pose
-        turns = _fewest_turns(facing, _sign(goal[0] - place[0]), _sign(goal[2] - place[2]))
-        return move_cost * distance(place, goal) + turns
+        turns = _fewest_turns(facing, _sign(x - place[0]), _sign(z - place[2]))
+        return move_cost * distance(place, (x, place[1] if y is None else y, z)) + turns
 
     return _search((start.place, start.facing), lambda pose: _steps_from(pose, may_enter, move_cost), least_left)
 

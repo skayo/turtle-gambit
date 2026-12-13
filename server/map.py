@@ -57,6 +57,17 @@ class Map:
             return True
         return False if seen >= blocks_since else None
 
+    def ores(self, low: Place, high: Place) -> list[Place]:
+        """Every place between two corners, themselves included, where a turtle last saw ore."""
+        (x1, y1, z1), (x2, y2, z2) = low, high
+        with self._lock:
+            names = [name for name, tags in self._tags.items() if Block(name, tags=tags).is_ore]
+            return self._db.execute(
+                "SELECT x, y, z FROM map WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ? AND y BETWEEN ? AND ? "
+                f"AND block IN ({', '.join('?' * len(names))})",
+                (x1, x2, z1, z2, y1, y2, *names),
+            ).fetchall()
+
     def see(self, place: Place, block: Block) -> None:
         with self._lock:
             # Every block with the same name has the same tags, so they are kept once.

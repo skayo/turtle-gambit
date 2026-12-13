@@ -41,6 +41,12 @@ def test_a_wall_is_gone_around():
     assert walk(START, way, world).place == (0, 64, -4)
 
 
+def test_at_any_height_the_lowest_way_over_a_wall_will_do():
+    world = wall(range(-30, 31), range(40, 70), -2)
+    way = find_way(START, (0, None, -4), world.get)
+    assert walk(START, way, world).place == (0, 70, -4)
+
+
 def test_there_is_no_way_into_or_out_of_a_closed_room():
     goal = (9, 64, 9)
     assert find_way(START, goal, room(goal).get) is None

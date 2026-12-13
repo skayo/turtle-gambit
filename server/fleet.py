@@ -50,7 +50,7 @@ class TooLittleFuel(CommandFailed):
 
 
 class CannotDig(CommandFailed):
-    """The block is one that no turtle digs, or one that the game keeps from breaking."""
+    """The block is one that no turtle digs, or one that nothing can break, such as bedrock."""
 
 
 class NothingToDig(CommandFailed):

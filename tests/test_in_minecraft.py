@@ -194,6 +194,26 @@ async def test_a_vein_is_dug_to_its_end(control_server: ControlServer, minecraft
     assert_map_matches(control_server, minecraft)
 
 
+async def test_a_strip_mine_leaves_no_ore_it_saw_and_the_map_right(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 4, -40, 4)
+    minecraft.run("fill 5 -60 5 24 -48 24 minecraft:deepslate")
+    minecraft.run("fill 5 -47 5 24 -43 24 minecraft:gravel")
+    chance = random.Random(4)
+    for _ in range(60):
+        x, y, z = chance.randrange(7, 20), chance.randrange(-57, -51), chance.randrange(7, 22)
+        ore = chance.choice(["deepslate_iron_ore", "deepslate_redstone_ore", "deepslate_diamond_ore"])
+        minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
+    minecraft.run("setblock 8 -54 12 minecraft:chest")
+
+    minecraft.run("tick rate 1000")
+    await run(control_server, "strip_mine", 8, 8, 18, 20, -54)
+    assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
+    assert minecraft.is_block("minecraft:chest", 8, -54, 12)
+    assert_map_matches(control_server, minecraft)
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
+    assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
+
+
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 8)
     for _ in range(3):

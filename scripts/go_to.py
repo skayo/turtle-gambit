@@ -4,13 +4,13 @@ from contextlib import nullcontext
 
 from scripts.dig_step import INSPECT, dig_step
 from server.fleet import CannotDig, TooLittleFuel
-from server.messages import Place, Position, written
-from server.script import Blocked, ScriptFailed, Turtle
-from server.way import IsOpen, Step, distance, find_way, find_way_on_least_fuel
+from server.messages import Place, written
+from server.script import Blocked, NoWay, ScriptFailed, Turtle
+from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
 
-def go_to(turtle: Turtle, x: int, y: int, z: int, look: bool = True, dig: bool = False) -> None:
-    """Goes to a place around whatever is in the way.
+def go_to(turtle: Turtle, x: int, y: int | None, z: int, look: bool = True, dig: bool = False) -> None:
+    """Goes to a place around whatever is in the way. With None for y, any height there will do.
 
     Without looking it is faster, and it learns of a block only by bumping into it.
     With digging, it goes straight through the blocks it may dig, unless an open way is at most twice as long.
@@ -19,7 +19,9 @@ def go_to(turtle: Turtle, x: int, y: int, z: int, look: bool = True, dig: bool =
         _travel(turtle, (x, y, z), dig)
 
 
-def _travel(turtle: Turtle, goal: Place, dig: bool) -> None:
+def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
+    if _is_at(turtle.position.place, goal):
+        return
     started = time.time()
     obstructed: set[Place] = set()
 
@@ -43,13 +45,13 @@ def _travel(turtle: Turtle, goal: Place, dig: bool) -> None:
     steps_left = 4 * len(first_way) + 100
 
     too_little_fuel: TooLittleFuel | None = None
-    while turtle.position.place != goal:
+    while not _is_at(turtle.position.place, goal):
         # The fuel rule always lets a turtle go home on the least fuel, since that is the way the rule counts.
         way = find() if too_little_fuel is None else find_way_on_least_fuel(turtle.position, goal, is_open)
         if way is None:
-            raise too_little_fuel or ScriptFailed(_why_there_is_no_way(turtle, goal, dig))
+            raise too_little_fuel or NoWay(_why_there_is_no_way(turtle, goal, dig))
         if steps_left <= 0:
-            raise ScriptFailed(f"gave up on finding a way to {written(goal)}")
+            raise NoWay(f"gave up on finding a way to {_named(goal)}")
         try:
             steps_left -= _follow(turtle, way, dig_step if dig else Turtle.move, may_be_open, obstructed)
         except TooLittleFuel as refusal:
@@ -83,15 +85,18 @@ def _follow(
     return len(way)
 
 
-def _refuse_if_too_far(turtle: Turtle, goal: Place, way: list[Step], is_open: IsOpen) -> None:
+def _refuse_if_too_far(turtle: Turtle, goal: Goal, way: list[Step], is_open: IsOpen) -> None:
     home = turtle.home.place
     if goal == home:
         return
-    way_home = find_way(Position(*goal, turtle.position.facing), home, is_open)
-    needed = _moves(way) + (distance(goal, home) if way_home is None else _moves(way_home))
+    there = turtle.position
+    for step in way:
+        there = there.after(step)
+    way_home = find_way(there, home, is_open)
+    needed = _moves(way) + (distance(there.place, home) if way_home is None else _moves(way_home))
     if needed > turtle.fuel:
         raise ScriptFailed(
-            f"going to {written(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
+            f"going to {_named(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
         )
 
 
@@ -99,8 +104,19 @@ def _moves(way: list[Step]) -> int:
     return sum(step in ("forward", "up", "down") for step in way)
 
 
-def _why_there_is_no_way(turtle: Turtle, goal: Place, dig: bool) -> str:
-    block = turtle.map.at(goal)
+def _why_there_is_no_way(turtle: Turtle, goal: Goal, dig: bool) -> str:
+    x, y, z = goal
+    block = None if y is None else turtle.map.at((x, y, z))
     if block is not None and not block.is_open:
-        return f"the turtle cannot go to {written(goal)}, where there is {block.name}"
-    return f"no way leads to {written(goal)}" + ("" if dig else " without digging")
+        return f"the turtle cannot go to {_named(goal)}, where there is {block.name}"
+    return f"no way leads to {_named(goal)}" + ("" if dig else " without digging")
+
+
+def _is_at(place: Place, goal: Goal) -> bool:
+    x, y, z = goal
+    return place == (x, place[1] if y is None else y, z)
+
+
+def _named(goal: Goal) -> str:
+    x, y, z = goal
+    return f"{x} {z} at any height" if y is None else written((x, y, z))
