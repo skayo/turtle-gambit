@@ -16,6 +16,8 @@ function turtle(state: Partial<Turtle>): Turtle {
     job: null,
     slots: [],
     selectedSlot: 1,
+    isAdvanced: false,
+    upgrades: { left: null, right: null },
     ...state,
   };
 }

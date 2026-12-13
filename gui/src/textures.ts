@@ -1,6 +1,6 @@
 import { flatColorOf, looksLikeGround } from "./colors.ts";
 import { nameFromId } from "./names.ts";
-import { type Tile, WHITE } from "./shape.ts";
+import { boxQuads, type Quad, type Tile, WHITE } from "./shape.ts";
 
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
@@ -13,6 +13,7 @@ type Index = {
   blocks: Record<string, Tiles>;
   /** The ores again, with their rock as pale as the map draws the ground. */
   ores: Record<string, Tiles>;
+  turtles: Record<string, Quad[]>;
   items: Record<string, Tile>;
   ground: string[];
   names: Record<string, string>;
@@ -23,6 +24,11 @@ export type Look = {
   color: string;
   isGround: boolean;
 };
+
+const PLAIN_TURTLE = [
+  ...boxQuads([2 / 16, 2 / 16, 2 / 16], [14 / 16, 14 / 16, 13 / 16]),
+  ...boxQuads([3 / 16, 6 / 16, 13 / 16], [13 / 16, 13 / 16, 15 / 16]),
+];
 
 /**
  * How blocks and items look and what they're called in the game. Without the
@@ -69,6 +75,21 @@ export class Textures {
           color: flatColorOf(block),
           isGround: looksLikeGround(block),
         };
+  }
+
+  turtleShape(isAdvanced: boolean): readonly Quad[] {
+    const kind = isAdvanced ? "advanced" : "normal";
+    return this.index.turtles[`computercraft:turtle_${kind}`] ?? PLAIN_TURTLE;
+  }
+
+  /** The pixels of an item's flat picture, if it has one. */
+  pixelsOf(item: string): ImageData | undefined {
+    const tile = this.index.items[item];
+    if (!tile || !this.itemSheet) return undefined;
+    const pen = new OffscreenCanvas(16, 16).getContext("2d");
+    const [x, y] = [tile[0] * 16, tile[1] * 16];
+    pen?.drawImage(this.itemSheet, x, y, 16, 16, 0, 0, 16, 16);
+    return pen?.getImageData(0, 0, 16, 16);
   }
 
   nameOf(id: string): string {
@@ -127,6 +148,7 @@ export class Textures {
     const index: Index = {
       blocks: {},
       ores: {},
+      turtles: {},
       items: {},
       ground: [],
       names: {},

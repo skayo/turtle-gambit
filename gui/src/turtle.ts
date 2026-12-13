@@ -15,6 +15,9 @@ export type Turtle = {
   job: string | null;
   slots: readonly (Stack | null)[];
   selectedSlot: number;
+  isAdvanced: boolean;
+  /** The item ID of what it carries on each side, such as a pickaxe. */
+  upgrades: { left: string | null; right: string | null };
 };
 
 /** A command, with what the turtle's function returned or why there is nothing. */

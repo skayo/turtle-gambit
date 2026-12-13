@@ -5,9 +5,9 @@
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nameFromId } from "../../src/names.ts";
-import type { Tile } from "../../src/shape.ts";
+import type { Quad, Tile } from "../../src/shape.ts";
 import { CHESTS, chestFront, chestTop } from "./chest.ts";
-import { type Face, type Faces, facesOf, layersOf } from "./models.ts";
+import { type Face, type Faces, facesOf, layersOf, quadsOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
 import {
@@ -65,8 +65,14 @@ for (const model of pack.models.keys()) {
   if (layers.length > 0) layersByItem.set(item, layers);
 }
 
+const turtles = ["normal", "advanced"].map((kind) => ({
+  block: `computercraft:turtle_${kind}`,
+  quads: quadsOf(pack, `computercraft:block/turtle_${kind}`),
+}));
+
 const pictures = pack.textures(
   new Set([
+    ...turtles.flatMap(({ quads }) => quads.map(({ texture }) => texture)),
     ...[...facesByBlock.values()].flatMap(({ top, side, bottom }) =>
       [top, side, bottom].map((face) => face.texture),
     ),
@@ -96,6 +102,14 @@ for (const [chest, texture] of Object.entries(CHESTS)) {
     blockSheet.add(`${chest} ${side}`, () => shrinking(opaque(picture)));
   const top = add("top", chestTop(sheet));
   blocks[chest] = [top, add("front", chestFront(sheet)), top];
+}
+
+const turtleShapes: Record<string, Quad[]> = {};
+for (const { block, quads } of turtles) {
+  turtleShapes[block] = quads.map(({ texture, isTinted, ...quad }) => ({
+    ...quad,
+    tile: tile({ texture, isTinted }),
+  }));
 }
 
 const itemSheet = new Sheet();
@@ -128,6 +142,7 @@ writeFileSync(
   JSON.stringify({
     blocks,
     ores,
+    turtles: turtleShapes,
     items,
     ground: [...plainGround],
     names,

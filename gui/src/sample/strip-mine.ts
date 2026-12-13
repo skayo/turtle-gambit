@@ -211,6 +211,8 @@ class PretendTurtle {
       job,
       slots: [...slots],
       selectedSlot: 1,
+      isAdvanced: false,
+      upgrades: { left: "minecraft:diamond_pickaxe", right: null },
     };
   }
 }

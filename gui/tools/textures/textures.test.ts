@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { zipSync } from "fflate";
 import { PNG } from "pngjs";
-import { facesOf, layersOf } from "./models.ts";
+import { facesOf, layersOf, quadsOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import { decode, type Picture, shrinkingOre, toTile } from "./tile.ts";
 
@@ -82,6 +82,36 @@ test("a block's faces come from its model and that model's parents", () => {
     side: face("mod:block/door"),
     bottom: face("mod:block/lid"),
   });
+});
+
+test("a face shows its piece of the picture, turned as the model says", () => {
+  const side = (rotation?: number) => ({
+    "assets/mod/models/block/peg": {
+      textures: { wood: "mod:block/wood" },
+      elements: [
+        {
+          from: [4, 0, 4],
+          to: [12, 8, 12],
+          faces: { north: { texture: "#wood", rotation }, up: undefined },
+        },
+      ],
+    },
+  });
+  const uvOf = (rotation?: number) => {
+    const pack = packOf(side(rotation), ["block/wood"]);
+    const [quad, ...others] = quadsOf(pack, "mod:block/peg");
+    assert.deepEqual(others, []);
+    return quad?.uv;
+  };
+
+  const upright = [
+    [0.25, 0.5],
+    [0.25, 1],
+    [0.75, 1],
+    [0.75, 0.5],
+  ];
+  assert.deepEqual(uvOf(), upright);
+  assert.deepEqual(uvOf(90), [...upright.slice(1), upright[0]]);
 });
 
 test("a block with no shape of its own uses the picture it breaks into", () => {

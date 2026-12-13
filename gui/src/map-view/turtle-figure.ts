@@ -1,26 +1,24 @@
 import {
-  BoxGeometry,
-  type BufferGeometry,
-  Color,
+  BufferGeometry,
   Float32BufferAttribute,
   GreaterDepth,
   Group,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  ShaderMaterial,
+  type Texture,
   Vector3,
 } from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { DIRECTIONS, type Quad } from "../shape.ts";
+import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import type { Facing } from "../world.ts";
+import { type Facing, type Position, SIDES } from "../world.ts";
+import { carriedItem } from "./carried-item.ts";
 import { progressOf } from "./motion.ts";
+import { PICTURE } from "./sheet-picture.ts";
 
 const MOVE_MS = 400;
-
-const SHELL = "#2f9e44";
-const SHELL_TOP = "#3fbf58";
-const SKIN = "#a6d96a";
-const EYE = "#16301b";
 const BEHIND_ROCK = "#8fd3a0";
 
 const YAW: Record<Facing, number> = {
@@ -30,25 +28,65 @@ const YAW: Record<Facing, number> = {
   east: -Math.PI / 2,
 };
 
-/** The turtle on the map, with its head toward the way it faces. */
+const vertexShader = /* glsl */ `
+  attribute vec3 tile;
+  attribute vec3 color;
+  flat varying vec3 vTile;
+  varying vec3 vColor;
+  varying vec2 vAt;
+
+  // The game lights what moves with two lamps overhead, and not by its sides.
+  const vec3 LAMP = normalize(vec3(0.2, 1.0, -0.7));
+  const vec3 OTHER_LAMP = normalize(vec3(-0.2, 1.0, 0.7));
+
+  void main() {
+    vec3 facing = normalize(mat3(modelMatrix) * normal);
+    float lamps = max(dot(facing, LAMP), 0.0) + max(dot(facing, OTHER_LAMP), 0.0);
+    vTile = tile;
+    vColor = color * min(0.4 + 0.6 * lamps, 1.0);
+    vAt = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  flat varying vec3 vTile;
+  varying vec3 vColor;
+  varying vec2 vAt;
+
+  ${PICTURE}
+
+  void main() {
+    gl_FragColor = vec4(picture(vTile, vAt).rgb * vColor, 1.0);
+  }
+`;
+
+/** The turtle on the map, as the mod draws it, with what it carries. */
 export class TurtleFigure {
   readonly object = new Group();
 
-  private readonly silhouette: Mesh;
+  private readonly textures: Textures;
+  private readonly body: Mesh<BufferGeometry, ShaderMaterial>;
+  private readonly silhouette: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private look = "";
   private readonly start = new Vector3();
   private readonly end = new Vector3();
   private startYaw = 0;
   private turnBy = 0;
   private startedAt = Number.NEGATIVE_INFINITY;
 
-  constructor() {
-    const geometry = turtleGeometry();
-    const body = new Mesh(
-      geometry,
-      new MeshBasicMaterial({ vertexColors: true }),
+  constructor(textures: Textures, sheet: Texture) {
+    this.textures = textures;
+    this.body = new Mesh(
+      new BufferGeometry(),
+      new ShaderMaterial({
+        uniforms: { sheet: { value: sheet } },
+        vertexShader,
+        fragmentShader,
+      }),
     );
     this.silhouette = new Mesh(
-      geometry,
+      this.body.geometry,
       new MeshBasicMaterial({
         color: BEHIND_ROCK,
         depthFunc: GreaterDepth,
@@ -58,8 +96,8 @@ export class TurtleFigure {
     // After the blocks, so it knows where they hide the turtle, and before the
     // body, so it never draws over it.
     this.silhouette.renderOrder = 1;
-    body.renderOrder = 2;
-    this.object.add(this.silhouette, body);
+    this.body.renderOrder = 2;
+    this.object.add(this.silhouette, this.body);
     this.object.visible = false;
   }
 
@@ -67,15 +105,16 @@ export class TurtleFigure {
     this.silhouette.visible = visible;
   }
 
-  moveTo({ position, facing }: Turtle, now: number): void {
-    const { x, y, z } = position;
+  moveTo(turtle: Turtle, now: number): void {
+    const { x, y, z } = turtle.position;
     const firstSight = !this.object.visible;
     this.object.visible = true;
+    this.dress(turtle);
 
     this.start.copy(this.object.position);
     this.end.set(x, y, z);
     this.startYaw = this.object.rotation.y;
-    this.turnBy = shortestTurn(this.startYaw, YAW[facing]);
+    this.turnBy = shortestTurn(this.startYaw, YAW[turtle.facing]);
 
     const isOneMove = this.start.distanceTo(this.end) < 1.5;
     this.startedAt = isOneMove && !firstSight ? now : Number.NEGATIVE_INFINITY;
@@ -89,40 +128,55 @@ export class TurtleFigure {
     this.object.rotation.y = this.startYaw + this.turnBy * progress;
     return progress < 1;
   }
+
+  private dress({ isAdvanced, upgrades }: Turtle): void {
+    const look = JSON.stringify([isAdvanced, upgrades]);
+    if (look === this.look) return;
+    this.look = look;
+
+    const carried = (["left", "right"] as const).flatMap((side) => {
+      const item = upgrades[side];
+      const picture = item && this.textures.pixelsOf(item);
+      return picture ? carriedItem(picture, side) : [];
+    });
+    this.body.geometry.dispose();
+    this.body.geometry = geometryOf([
+      ...this.textures.turtleShape(isAdvanced),
+      ...carried,
+    ]);
+    this.silhouette.geometry = this.body.geometry;
+  }
 }
 
 function shortestTurn(from: number, to: number): number {
   return MathUtils.euclideanModulo(to - from + Math.PI, Math.PI * 2) - Math.PI;
 }
 
-function turtleGeometry(): BufferGeometry {
-  const foot = (x: number, z: number) =>
-    box([0.2, 0.14, 0.2], [x, -0.43, z], SKIN);
-  return mergeGeometries([
-    box([0.74, 0.26, 0.78], [0, -0.23, 0.06], SHELL),
-    box([0.52, 0.16, 0.56], [0, -0.02, 0.06], SHELL_TOP),
-    box([0.3, 0.26, 0.28], [0, -0.16, -0.45], SKIN),
-    box([0.32, 0.07, 0.07], [0, -0.1, -0.53], EYE),
-    foot(0.36, -0.24),
-    foot(-0.36, -0.24),
-    foot(0.36, 0.36),
-    foot(-0.36, 0.36),
-  ]);
+function geometryOf(quads: readonly Quad[]): BufferGeometry {
+  const atCorners = (valuesOf: (quad: Quad) => readonly number[]) =>
+    quads.flatMap((quad) => quad.corners.flatMap(() => valuesOf(quad)));
+  const position = quads
+    .flatMap((quad) => quad.corners.flat())
+    .map((end) => end - 0.5);
+  const normal = atCorners(normalOf);
+  const uv = quads.flatMap((quad) => quad.uv.flat());
+  const tile = atCorners((quad) => quad.tile);
+  const color = atCorners((quad) => quad.color ?? [1, 1, 1]);
+  const index = quads.flatMap((_, i) =>
+    [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner),
+  );
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+  geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 3));
+  geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
-function box(
-  size: [number, number, number],
-  center: [number, number, number],
-  color: string,
-): BufferGeometry {
-  const geometry = new BoxGeometry(...size).translate(...center);
-  const normals = geometry.getAttribute("normal");
-  const colors: number[] = [];
-  for (let i = 0; i < normals.count; i++) {
-    const shade =
-      normals.getY(i) > 0.5 ? 1 : normals.getX(i) === 0 ? 0.84 : 0.7;
-    colors.push(...new Color(color).multiplyScalar(shade).toArray());
-  }
-  geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-  return geometry;
+function normalOf({ direction }: Quad): readonly number[] {
+  const { x, y, z } = SIDES[DIRECTIONS.indexOf(direction)] as Position;
+  return [x, y, z];
 }

@@ -29,7 +29,7 @@ export class MapView {
   private readonly camera = new PerspectiveCamera(30, 1, 1, 4000);
   private readonly controls: OrbitControls;
   private readonly cubes: BlockCubes;
-  private readonly turtle = new TurtleFigure();
+  private readonly turtle: TurtleFigure;
   private readonly tag = document.createElement("button");
   private readonly label = document.createElement("div");
   private pointer: { x: number; y: number } | undefined;
@@ -46,7 +46,9 @@ export class MapView {
     this.container = container;
     this.seen = seen;
     this.textures = textures;
-    this.cubes = new BlockCubes(textures, sheetTexture(textures.blockSheet));
+    const sheet = sheetTexture(textures.blockSheet);
+    this.cubes = new BlockCubes(textures, sheet);
+    this.turtle = new TurtleFigure(textures, sheet);
     this.renderer.setClearColor("#ffffff");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(this.cubes.object, this.turtle.object);
