@@ -50,6 +50,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
 - Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.
+- Clicking a turtle opens a copy of the screen it has in the game, so that the page matches the map and a player already knows how to read it.
 - The textures and fonts belong to Mojang and the mods' authors, so each person builds them from their own Minecraft install and git ignores them.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
 
