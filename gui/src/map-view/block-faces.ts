@@ -80,12 +80,12 @@ const unseenShader = /* glsl */ `
 
 /** What's seen in a section and right beside it, looked up once for each place. */
 class SightsAround {
-  private readonly seen: SeenWorld;
+  private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly origin: Position;
   private readonly sights: Sight[] = [];
   private readonly isLookedUp = new Uint8Array((SECTION + 2) ** 3);
 
-  constructor(seen: SeenWorld, origin: Position) {
+  constructor(seen: Pick<SeenWorld, "blockAt">, origin: Position) {
     this.seen = seen;
     this.origin = origin;
   }
@@ -111,14 +111,14 @@ class SightsAround {
 export class BlockFaces {
   readonly object = new Group();
 
-  private readonly seen: SeenWorld;
+  private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly shapes: BlockShapes;
   private readonly materials: ShaderMaterial[];
   private readonly sections = new Map<string, Section>();
   private readonly outdated = new Set<Section>();
 
   constructor(
-    seen: SeenWorld,
+    seen: Pick<SeenWorld, "blockAt">,
     shapes: BlockShapes,
     { uniforms }: SheetPictures,
   ) {

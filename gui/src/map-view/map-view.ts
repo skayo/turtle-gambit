@@ -1,5 +1,5 @@
 import { Frustum, Scene, WebGLRenderer } from "three";
-import type { SeenWorld } from "../seen-world.ts";
+import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { NOT_SEEN } from "../words.ts";
@@ -58,7 +58,8 @@ export class MapView {
     this.seen = seen;
     this.textures = textures;
     this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
-    this.faces = new BlockFaces(seen, textures.shapes, this.pictures);
+    const blocks = { blockAt: (position: Position) => this.blockAt(position) };
+    this.faces = new BlockFaces(blocks, textures.shapes, this.pictures);
     this.turtles = new ShownTurtles(textures, this.pictures, onOpen, () =>
       this.goBack(),
     );
@@ -211,6 +212,13 @@ export class MapView {
       if (isShortcut || event.repeat) return;
       if (event.key.toLowerCase() === "f") this.goBack();
     });
+  }
+
+  /** What's seen at a place, apart from turtles that show where they are now. */
+  private blockAt(position: Position): Sight {
+    const sight = this.seen.blockAt(position);
+    const isTurtle = sight?.name.startsWith("computercraft:turtle_");
+    return isTurtle && this.turtles.get(Number(sight?.state.id)) ? null : sight;
   }
 
   private fit(): void {
