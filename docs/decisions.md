@@ -49,14 +49,13 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The top layer of work is called a goal, since the name "order" was unclear.
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
-- In the small cubes view, a block that would hide a turtle shrinks instead of disappearing, so that every block around the turtle stays in view.
-- In the small cubes view, a tunnel's ceiling is drawn only near a turtle, so that it doesn't crowd the map, and ore in a ceiling is drawn everywhere, so that none is missed.
-- The four views of cubes keep rock pale, so that ore and turtles stand out.
+- Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.
 - The textures belong to Mojang and the mods' authors, so each person builds them from their own Minecraft install and git ignores them.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
 
 ## Rejected
 
+- Views of the map that shrink or cut away the blocks in the way, since the map is meant to look like spectator mode.
 - Uploading whole programs that run on a turtle alone for hours, since each would have to save and resume its own state, and would plan without knowing what the other turtles are doing.
 - A simulated turtle for testing scripts, since the private Minecraft server runs them on real ones.
 

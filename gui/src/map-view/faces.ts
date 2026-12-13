@@ -1,5 +1,5 @@
 import { Color } from "three";
-import type { SeenWorld } from "../seen-world.ts";
+import type { SeenWorld, Sight } from "../seen-world.ts";
 import {
   boxFace,
   DIRECTIONS,
@@ -47,10 +47,7 @@ const SIDES_OF_CUBE = DIRECTIONS.map((direction, i) => ({
 type SideOfCube = (typeof SIDES_OF_CUBE)[number];
 
 /** A block shows a face only toward open space. */
-export function showsFace(
-  block: string | null | undefined,
-  beyond: string | null | undefined,
-): block is string {
+export function showsFace(block: Sight, beyond: Sight): block is string {
   return typeof block === "string" && beyond === null;
 }
 

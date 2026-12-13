@@ -1,4 +1,4 @@
-import { keyOf, type Position, plus, SIDES } from "./world.ts";
+import { keyOf, type Position } from "./world.ts";
 
 /** A block's ID, null for open space, or undefined where no turtle has looked. */
 export type Sight = string | null | undefined;
@@ -16,14 +16,5 @@ export class SeenWorld {
     if (this.blockAt(position) === block) return false;
     this.seen.set(keyOf(position), block);
     return true;
-  }
-
-  /** One bit for each of SIDES, set where the turtles have seen open space. */
-  openSides(position: Position): number {
-    let sides = 0;
-    SIDES.forEach((side, i) => {
-      if (this.blockAt(plus(position, side)) === null) sides |= 1 << i;
-    });
-    return sides;
   }
 }

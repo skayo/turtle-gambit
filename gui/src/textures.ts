@@ -1,4 +1,4 @@
-import { flatColorOf, looksLikeGround } from "./colors.ts";
+import { flatColorOf } from "./colors.ts";
 import { nameFromId } from "./names.ts";
 import { boxQuads, type Quad, type Tile, WHITE } from "./shape.ts";
 
@@ -11,19 +11,14 @@ type Matrix = [number, number, number, number, number, number];
 
 type Index = {
   blocks: Record<string, Tiles>;
-  /** The ores again, with their rock as pale as the four cube views draw it. */
-  ores: Record<string, Tiles>;
   turtles: Record<string, Quad[]>;
   items: Record<string, Tile>;
-  ground: string[];
   names: Record<string, string>;
 };
 
 export type Look = {
   tiles: Tiles;
-  paleTiles: Tiles;
   color: string;
-  isGround: boolean;
 };
 
 const PLAIN_TURTLE = [
@@ -39,7 +34,6 @@ export class Textures {
   readonly blockSheet: readonly ImageBitmap[];
   private readonly itemSheet: ImageBitmap | undefined;
   private readonly index: Index;
-  private readonly ground: ReadonlySet<string>;
   private readonly icons = new Map<string, string>();
 
   private constructor(
@@ -50,7 +44,6 @@ export class Textures {
     this.index = index;
     this.blockSheet = blockSheet;
     this.itemSheet = itemSheet;
-    this.ground = new Set(index.ground);
   }
 
   static async load(): Promise<Textures> {
@@ -69,20 +62,9 @@ export class Textures {
   /** How the map draws a block. */
   lookOf(block: string): Look {
     const tiles = this.index.blocks[block];
-    if (tiles) {
-      return {
-        tiles,
-        paleTiles: this.index.ores[block] ?? tiles,
-        color: "#ffffff",
-        isGround: this.ground.has(block),
-      };
-    }
-    return {
-      tiles: [WHITE, WHITE, WHITE],
-      paleTiles: [WHITE, WHITE, WHITE],
-      color: flatColorOf(block),
-      isGround: looksLikeGround(block),
-    };
+    return tiles
+      ? { tiles, color: "#ffffff" }
+      : { tiles: [WHITE, WHITE, WHITE], color: flatColorOf(block) };
   }
 
   turtleShape(isAdvanced: boolean): readonly Quad[] {
@@ -155,10 +137,8 @@ export class Textures {
     );
     const index: Index = {
       blocks: {},
-      ores: {},
       turtles: {},
       items: {},
-      ground: [],
       names: {},
     };
     return new Textures(index, blockSheet);

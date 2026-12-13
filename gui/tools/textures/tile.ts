@@ -1,5 +1,4 @@
 import { PNG } from "pngjs";
-import { GROUND_PALE } from "../../src/pale.ts";
 
 export const TILE_SIZE = 16;
 export const LEVELS = [0, 1, 2, 3, 4];
@@ -89,38 +88,6 @@ export function shrinking(tile: Picture): Picture[] {
   return LEVELS.map((level) => scaled(tile, tile.width >> level));
 }
 
-/**
- * An ore as the map draws it. Its rock is as pale as the ground around it, and
- * its flecks keep their color. Farther away the flecks take over, since an even
- * mix would be as gray as the rock.
- */
-export function shrinkingOre(ore: Picture): Picture[] {
-  const usual = median(pixelsOf(ore).map(brightness));
-  const fleck = (pixel: readonly number[]) => {
-    const standsOut = chroma(pixel) + Math.abs(brightness(pixel) - usual) / 2;
-    return Math.min(Math.max((standsOut - 25) / 35, 0), 1);
-  };
-  const brightestFlecks = mapPixels(ore, (pixel) => [
-    ...pixel.slice(0, 3),
-    fleck(pixel) * Math.min(chroma(pixel) + 20, 255),
-  ]);
-  const fleckColor = averageOf(brightestFlecks);
-  const onPaleRock = mapPixels(ore, (pixel) => {
-    const pale = GROUND_PALE * (1 - fleck(pixel));
-    return [...pixel.slice(0, 3).map((c) => mix(c, 255, pale)), 255];
-  });
-
-  const fleckShare = [0, 0.65, 1, 1, 1];
-  return shrinking(onPaleRock).map((smaller, level) =>
-    mapPixels(smaller, (pixel) => [
-      ...[0, 1, 2].map((c) =>
-        mix(pixel[c] ?? 0, fleckColor[c] ?? 0, fleckShare[level] ?? 1),
-      ),
-      255,
-    ]),
-  );
-}
-
 export function draw(onto: Picture, picture: Picture, x: number, y: number) {
   for (let row = 0; row < picture.height; row++) {
     const start = row * picture.width * 4;
@@ -200,14 +167,6 @@ function isGray(tile: Picture): boolean {
 
 function chroma([r = 0, g = 0, b = 0]: readonly number[]): number {
   return Math.max(r, g, b) - Math.min(r, g, b);
-}
-
-function brightness([r = 0, g = 0, b = 0]: readonly number[]): number {
-  return 0.3 * r + 0.59 * g + 0.11 * b;
-}
-
-function median(values: number[]): number {
-  return values.toSorted((a, b) => a - b)[values.length >> 1] ?? 0;
 }
 
 function mix(from: number, to: number, share: number): number {

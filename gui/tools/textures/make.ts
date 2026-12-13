@@ -18,7 +18,6 @@ import {
   over,
   type Picture,
   shrinking,
-  shrinkingOre,
   TILE_SIZE,
   tinted,
   toTile,
@@ -26,13 +25,6 @@ import {
 
 const OUTPUT = join(import.meta.dirname, "../../public/textures");
 const WATER = [63, 118, 228] as const;
-
-// What caves are carved through, with ore and water taken back out.
-const GROUND = [
-  "minecraft:overworld_carver_replaceables",
-  "minecraft:nether_carver_replaceables",
-];
-const ALSO_GROUND = ["bedrock", "cobblestone", "cobbled_deepslate", "clay"];
 
 const paths = process.argv.slice(2);
 if (paths.length === 0) {
@@ -48,9 +40,6 @@ const jars = paths.flatMap((path) =>
 );
 console.log(`Reading ${jars.length} jars`);
 const pack = new Pack(jars);
-
-const taggedOre = pack.blocksTagged("c:ores");
-const isOre = (id: string) => taggedOre.has(id) || /_ores?$/.test(id);
 
 const facesByBlock = new Map<string, Faces>();
 for (const block of pack.blocks.keys()) {
@@ -87,12 +76,9 @@ blockSheet.add("white", () => shrinking(white));
 
 type Tiles = [top: Tile, side: Tile, bottom: Tile];
 const blocks: Record<string, Tiles> = {};
-const ores: Record<string, Tiles> = {};
 let unreadable = 0;
 for (const [block, { top, side, bottom }] of facesByBlock) {
   blocks[block] = [tile(top), tile(side), tile(bottom)];
-  if (isOre(block))
-    ores[block] = [oreTile(top), oreTile(side), oreTile(bottom)];
 }
 for (const [chest, texture] of Object.entries(CHESTS)) {
   const png = pictures.get(texture);
@@ -120,12 +106,6 @@ for (const [item, layers] of layersByItem) {
   ]);
 }
 
-const ground = GROUND.flatMap((tag) => [...pack.blocksTagged(tag)]);
-const plainGround = new Set([
-  ...ground.filter((id) => !isOre(id) && !/water|lava|:raw_/.test(id)),
-  ...ALSO_GROUND.map((name) => `minecraft:${name}`),
-]);
-
 const names: Record<string, string> = {};
 for (const id of new Set([...Object.keys(blocks), ...Object.keys(items)])) {
   const name = gameNameOf(id);
@@ -141,10 +121,8 @@ writeFileSync(
   join(OUTPUT, "index.json"),
   JSON.stringify({
     blocks,
-    ores,
     turtles: turtleShapes,
     items,
-    ground: [...plainGround],
     names,
   }),
 );
@@ -157,12 +135,6 @@ function tile(face: Face): Tile {
   const { texture, isTinted } = face;
   return blockSheet.add(`${texture} ${isTinted}`, () =>
     shrinking(colored(face)),
-  );
-}
-
-function oreTile(face: Face): Tile {
-  return blockSheet.add(`${face.texture} ore`, () =>
-    shrinkingOre(colored(face)),
   );
 }
 

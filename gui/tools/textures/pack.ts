@@ -4,8 +4,7 @@ import { unzipSync } from "fflate";
 // biome-ignore lint/suspicious/noExplicitAny: mods put every shape of JSON here
 export type Json = any;
 
-const WANTED =
-  /^(assets\/[^/]+\/(blockstates|models|lang\/en_us\.json)|data\/[^/]+\/tags\/blocks?\/)/;
+const WANTED = /^assets\/[^/]+\/(blockstates|models|lang\/en_us\.json)/;
 const TEXTURE = /^assets\/([^/]+)\/textures\/(.+)\.png$/;
 
 /** What a Minecraft install's jars say about its blocks and items. */
@@ -13,7 +12,6 @@ export class Pack {
   readonly blocks = new Map<string, Json>();
   readonly models = new Map<string, Json>();
   readonly names: Record<string, string> = {};
-  private readonly tags = new Map<string, string[]>();
   private readonly jarOfTexture = new Map<string, string>();
 
   constructor(jars: readonly string[]) {
@@ -40,21 +38,6 @@ export class Pack {
     return found;
   }
 
-  /** Every block in a tag, counting the tags inside it. */
-  blocksTagged(tag: string, seen = new Set<string>()): Set<string> {
-    const blocks = new Set<string>();
-    if (seen.has(tag)) return blocks;
-    seen.add(tag);
-    for (const entry of this.tags.get(tag) ?? []) {
-      if (!entry.startsWith("#")) blocks.add(withNamespace(entry));
-      else {
-        const inner = this.blocksTagged(withNamespace(entry.slice(1)), seen);
-        for (const block of inner) blocks.add(block);
-      }
-    }
-    return blocks;
-  }
-
   private read(jar: string): void {
     const files = unzipSync(readFileSync(jar), {
       filter: ({ name }) => {
@@ -74,13 +57,6 @@ export class Pack {
     if (kind === "blockstates") this.blocks.set(id, json);
     else if (kind === "models") this.models.set(id, json);
     else if (kind === "lang") Object.assign(this.names, json);
-    else if (kind === "tags") {
-      const tag = `${namespace}:${path.slice(1).join("/")}`;
-      const entries = (json.values ?? []).map((value: Json) =>
-        typeof value === "string" ? value : value.id,
-      );
-      this.tags.set(tag, [...(this.tags.get(tag) ?? []), ...entries]);
-    }
   }
 }
 

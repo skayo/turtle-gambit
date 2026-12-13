@@ -110,40 +110,6 @@ main {
   display: none;
 }
 
-#views {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  display: flex;
-  margin: 0;
-  padding: 0;
-  border: 1px solid #000;
-  background: #fff;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-#views label {
-  padding: 8px 16px;
-  cursor: pointer;
-  user-select: none;
-}
-
-#views label:hover {
-  background: #eee;
-}
-
-#views label:has(:checked) {
-  background: #000;
-  color: #fff;
-}
-
-#views input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
 #sample {
   position: absolute;
   top: 16px;

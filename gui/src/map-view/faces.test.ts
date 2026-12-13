@@ -9,9 +9,7 @@ const HERE: Position = { x: 0, y: 0, z: 0 };
 const PLAIN = {
   lookOf: () => ({
     tiles: [WHITE, WHITE, WHITE] as const,
-    paleTiles: [WHITE, WHITE, WHITE] as const,
     color: "#ffffff",
-    isGround: true,
   }),
 };
 

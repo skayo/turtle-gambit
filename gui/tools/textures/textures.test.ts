@@ -7,7 +7,7 @@ import { zipSync } from "fflate";
 import { PNG } from "pngjs";
 import { facesOf, layersOf, quadsOf } from "./models.ts";
 import { Pack } from "./pack.ts";
-import { decode, type Picture, shrinkingOre, toTile } from "./tile.ts";
+import { decode, type Picture, toTile } from "./tile.ts";
 
 const ROCK = [80, 80, 85];
 const FLECK = [60, 220, 210];
@@ -145,23 +145,6 @@ test("an item is the layers of its icon", () => {
   assert.deepEqual(layersOf(pack, "mod:potion"), Object.values(layers));
 });
 
-test("a tag holds the blocks of the tags inside it, even in a circle", () => {
-  const pack = packOf(
-    {
-      "data/c/tags/block/ores": {
-        values: ["#c:ores/tin", { id: "mod:lead_ore", required: false }],
-      },
-      "data/c/tags/block/ores/tin": { values: ["mod:tin_ore", "#c:ores"] },
-    },
-    [],
-  );
-
-  assert.deepEqual([...pack.blocksTagged("c:ores")].toSorted(), [
-    "mod:lead_ore",
-    "mod:tin_ore",
-  ]);
-});
-
 test("a picture with stray bytes after its end still reads", () => {
   const png = Buffer.concat([pngOf(16, 16, () => ROCK), Buffer.from("junk")]);
 
@@ -183,14 +166,4 @@ test("an animation's tile is its first frame", () => {
   const frames = pngOf(16, 48, (_, y) => (y < 16 ? FLECK : ROCK));
 
   assert.deepEqual(pixel(toTile(decode(frames)), 8, 15), FLECK);
-});
-
-test("an ore's rock goes pale, and its flecks win from far away", () => {
-  const isFleck = (x: number, y: number) => x > 5 && x < 9 && y > 5 && y < 9;
-  const ore = decode(pngOf(16, 16, (x, y) => (isFleck(x, y) ? FLECK : ROCK)));
-  const [near, , , , far] = shrinkingOre(ore) as [Picture, ...Picture[]];
-
-  assert.deepEqual(pixel(near, 7, 7), FLECK);
-  assert.ok((pixel(near, 0, 0)[0] ?? 0) > 130);
-  assert.deepEqual(pixel(far as Picture, 0, 0), FLECK);
 });

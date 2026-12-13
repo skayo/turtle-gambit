@@ -8,7 +8,7 @@ import {
   type Texture,
   Vector3,
 } from "three";
-import type { SeenWorld } from "../seen-world.ts";
+import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, showsFace } from "./faces.ts";
@@ -118,7 +118,7 @@ export class BlockFaces {
 
   /** The block whose face a ray from the eye meets first. */
   blockAt(eye: Vector3, toward: Vector3): Position | undefined {
-    let last: string | null | undefined;
+    let last: Sight;
     for (const cell of cellsAlong(eye, toward, REACH)) {
       const block = this.seen.blockAt(cell);
       if (showsFace(block, last)) return cell;

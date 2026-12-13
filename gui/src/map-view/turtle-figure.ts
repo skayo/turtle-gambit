@@ -1,11 +1,9 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
-  GreaterDepth,
   Group,
   MathUtils,
   Mesh,
-  MeshBasicMaterial,
   ShaderMaterial,
   type Texture,
   Vector3,
@@ -19,7 +17,6 @@ import { progressOf } from "./motion.ts";
 import { PICTURE } from "./sheet-picture.ts";
 
 const MOVE_MS = 400;
-const BEHIND_ROCK = "#8fd3a0";
 
 const YAW: Record<Facing, number> = {
   north: 0,
@@ -67,7 +64,6 @@ export class TurtleFigure {
 
   private readonly textures: Textures;
   private readonly body: Mesh<BufferGeometry, ShaderMaterial>;
-  private readonly silhouette: Mesh<BufferGeometry, MeshBasicMaterial>;
   private look = "";
   private readonly start = new Vector3();
   private readonly end = new Vector3();
@@ -85,24 +81,8 @@ export class TurtleFigure {
         fragmentShader,
       }),
     );
-    this.silhouette = new Mesh(
-      this.body.geometry,
-      new MeshBasicMaterial({
-        color: BEHIND_ROCK,
-        depthFunc: GreaterDepth,
-        depthWrite: false,
-      }),
-    );
-    // After the blocks, so it knows where they hide the turtle, and before the
-    // body, so it never draws over it.
-    this.silhouette.renderOrder = 1;
-    this.body.renderOrder = 2;
-    this.object.add(this.silhouette, this.body);
+    this.object.add(this.body);
     this.object.visible = false;
-  }
-
-  showThroughRock(visible: boolean): void {
-    this.silhouette.visible = visible;
   }
 
   moveTo(turtle: Turtle, now: number): void {
@@ -144,7 +124,6 @@ export class TurtleFigure {
       ...this.textures.turtleShape(isAdvanced),
       ...carried,
     ]);
-    this.silhouette.geometry = this.body.geometry;
   }
 }
 

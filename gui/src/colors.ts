@@ -1,7 +1,7 @@
 const GROUND =
   /stone|slate|tuff|granite|diorite|andesite|dirt|gravel|(^|_)sand|bedrock/;
 
-export function looksLikeGround(block: string): boolean {
+function looksLikeGround(block: string): boolean {
   return GROUND.test(block) && !/_ore$|redstone/.test(block);
 }
 

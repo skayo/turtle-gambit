@@ -9,15 +9,12 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { SeenWorld } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { type Position, plus, SIDES } from "../world.ts";
+import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
-import { BlockCubes, type CubeView } from "./block-cubes.ts";
 import { BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
 import { sheetTexture } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
-
-export type View = "spectator" | CubeView;
 
 const FIRST_VIEW_FROM = new Vector3(3.5, 4, 5.5);
 const FIELD_OF_VIEW = 70;
@@ -38,14 +35,11 @@ export class MapView {
   private readonly backdrop = new Backdrop();
   private readonly faces: BlockFaces;
   private readonly outline = new BlockOutline();
-  private readonly cubes: BlockCubes;
   private readonly turtle: TurtleFigure;
   private readonly tag = document.createElement("button");
   private readonly label = document.createElement("div");
   private pointer: { x: number; y: number } | undefined;
-  private isNaming = false;
   private hasTurtle = false;
-  private isSpectating = true;
   private frameRequested = false;
 
   constructor(
@@ -59,15 +53,12 @@ export class MapView {
     this.textures = textures;
     const sheet = sheetTexture(textures.blockSheet);
     this.faces = new BlockFaces(seen, textures, sheet);
-    this.cubes = new BlockCubes(textures, sheet);
     this.turtle = new TurtleFigure(textures, sheet);
-    this.renderer.setClearColor("#ffffff");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(
       this.backdrop.object,
       this.faces.object,
       this.outline.object,
-      this.cubes.object,
       this.turtle.object,
     );
 
@@ -89,14 +80,6 @@ export class MapView {
   }
 
   blockChanged(position: Position): void {
-    const block = this.seen.blockAt(position);
-    if (block) this.cubes.draw(position, block);
-    else this.cubes.erase(position);
-
-    const touching = SIDES.map((side) => plus(position, side));
-    for (const cell of [position, ...touching]) {
-      this.cubes.setOpenSides(cell, this.seen.openSides(cell));
-    }
     this.faces.changed(position);
     this.requestFrame();
   }
@@ -115,17 +98,6 @@ export class MapView {
   markSelected(isSelected: boolean): void {
     this.tag.ariaExpanded = String(isSelected);
     if (!isSelected) this.tag.focus();
-  }
-
-  show(view: View): void {
-    this.isSpectating = view === "spectator";
-    this.faces.object.visible = this.isSpectating;
-    this.backdrop.object.visible = this.isSpectating;
-    this.cubes.object.visible = !this.isSpectating;
-    if (view !== "spectator") this.cubes.show(view, performance.now());
-    this.turtle.showThroughRock(view === "solid");
-    this.point(undefined, "");
-    this.requestFrame();
   }
 
   private listenForClicks(onTurtleClick: () => void): void {
@@ -222,46 +194,33 @@ export class MapView {
 
   private draw(): void {
     const now = performance.now();
-    let moving = this.cubes.advance(now);
+    let isMoving = false;
     this.followTurtle(() => {
-      moving = this.turtle.advance(now) || moving;
+      isMoving = this.turtle.advance(now);
     });
     this.controls.update();
-    this.cubes.keepInView(this.turtle.object.position, this.camera.position);
+    this.camera.updateMatrixWorld();
     this.backdrop.surround(this.camera.position);
-    if (this.isSpectating) this.faces.refresh();
-    this.renderer.render(this.scene, this.camera);
+    this.faces.refresh();
     this.placeTag();
     this.nameBlockPointedAt();
-    if (moving) this.requestFrame();
+    this.renderer.render(this.scene, this.camera);
+    if (isMoving) this.requestFrame();
   }
 
-  private async nameBlockPointedAt(): Promise<void> {
-    if (this.isNaming) return;
-    this.isNaming = true;
-    const { pointer, camera, renderer } = this;
+  private nameBlockPointedAt(): void {
+    const { pointer } = this;
     const isOnBlock = pointer && !this.isTurtleAt(pointer.x, pointer.y);
-    const position = !isOnBlock
-      ? undefined
-      : this.isSpectating
-        ? this.faces.blockAt(camera.position, this.toward(pointer))
-        : await this.cubes.blockAt(pointer, camera, renderer);
-    this.isNaming = false;
+    const position = isOnBlock
+      ? this.faces.blockAt(this.camera.position, this.toward(pointer))
+      : undefined;
+    this.outline.around(position);
 
     const block = position && this.seen.blockAt(position);
     const { x, y, z } = position ?? {};
     const name = block ? `${this.textures.nameOf(block)} ${x} ${y} ${z}` : "";
-    if (this.label.textContent !== name) {
-      this.point(position, name);
-      this.requestFrame();
-    }
+    if (this.label.textContent !== name) this.label.textContent = name;
     if (pointer) this.placeLabel(pointer.x, pointer.y);
-  }
-
-  private point(position: Position | undefined, name: string): void {
-    this.label.textContent = name;
-    this.cubes.outline(position);
-    this.outline.around(this.isSpectating ? position : undefined);
   }
 
   private placeLabel(x: number, y: number): void {

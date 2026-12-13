@@ -1,6 +1,6 @@
 import "./style.css";
 import { Deeds } from "./deeds.ts";
-import { MapView, type View } from "./map-view/map-view.ts";
+import { MapView } from "./map-view/map-view.ts";
 import { playStripMine } from "./sample/play.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";
@@ -23,14 +23,6 @@ const panel = new TurtlePanel(
   textures,
   (isOpen) => map.markSelected(isOpen),
 );
-
-for (const choice of document.querySelectorAll<HTMLInputElement>(
-  "#views input",
-)) {
-  const show = () => map.show(choice.value as View);
-  choice.addEventListener("change", show);
-  if (choice.checked) show();
-}
 
 playStripMine(receive);
 
