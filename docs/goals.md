@@ -50,6 +50,13 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
 - While it is under way, the GUI outlines on its map what it has left.
   To find that out, the control server runs the function to its end whenever one of its jobs starts or ends.
 
+## Dividing work between turtles
+
+- Name one job for each part of the work, and every idle turtle takes the next part that no other one is on.
+  `goals/quarry.py` does that with a mine, whose `parts()` are areas side by side.
+- Make each part worth several loads, since a script with `@in_trips` goes home at its end.
+- Let a job's arguments say where it works, such as the corners and the height of what it digs, so that `turtles list` and the GUI can show that.
+
 ## When something goes wrong
 
 - **A job that fails** goes to the same turtle once more.

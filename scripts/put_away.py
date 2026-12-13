@@ -1,5 +1,6 @@
 from math import ceil
 
+from scripts.burn_fuel import burn_fuel
 from scripts.go_home import go_home
 from scripts.storage import Storage
 from server.script import Turtle
@@ -30,7 +31,7 @@ def put_away(turtle: Turtle, keep: tuple[str, ...] = ()) -> None:
     """
     go_home(turtle, look=False)
     storage = Storage(turtle)
-    burn_coal(turtle)
+    burn_fuel(turtle)
     for slot, stack in enumerate(turtle.slots, 1):
         if stack is None or stack.name in keep:
             continue
@@ -40,18 +41,8 @@ def put_away(turtle: Turtle, keep: tuple[str, ...] = ()) -> None:
     _take_coal(turtle, storage)
 
 
-def burn_coal(turtle: Turtle) -> bool:
-    """Burns the coal that the turtle holds, as far as its tank has room, and returns whether there was any."""
-    fuel = turtle.fuel
-    for slot, stack in enumerate(turtle.slots, 1):
-        if stack is not None and stack.name in COAL:
-            turtle.select(slot)
-            turtle.refuel()
-    return turtle.fuel > fuel
-
-
 def _take_coal(turtle: Turtle, storage: Storage) -> None:
     for coal in COAL:
         missing = ceil((ENOUGH_FUEL - turtle.fuel) / FUEL_IN_COAL)
         if missing > 0 and storage.take(coal, missing):
-            burn_coal(turtle)
+            burn_fuel(turtle)

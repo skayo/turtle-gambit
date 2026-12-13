@@ -19,7 +19,13 @@ GROUND = {
     for y in range(50, 64)
     for z in range(-14, 1)
 }
-MINE = ("mine_levels", 3, -11, 13, -2, "[60,55]", 8, -6)
+MINE = ("strip_mine", "hill", "[60,55]")
+BASE = """
+[mines.hill]
+corners = [[3, -11], [13, -2]]
+top = 62
+shafts = [[8, -6]]
+"""
 
 type Slots = list[dict[str, Any] | None]
 
@@ -56,10 +62,11 @@ class Network:
                     "returned": [{name: self.system[name] for wanted in filters for name in self._matching(wanted)}]
                 }
             case "refuel", [_]:
-                coal = self._turtle.slots[self._turtle.selected]
-                assert coal
-                self._turtle.fuel += 80 * coal["count"]
-                self._turtle.slots[self._turtle.selected] = None
+                fuel = self._turtle.slots[self._turtle.selected]
+                assert fuel
+                is_lava = fuel["name"] == "minecraft:lava_bucket"
+                self._turtle.fuel += 1000 if is_lava else 80 * fuel["count"]
+                self._turtle.slots[self._turtle.selected] = stack("bucket", 1) if is_lava else None
                 return {"returned": [True]}
             case _:
                 return self._turtle.obey(command)
@@ -398,9 +405,14 @@ async def test_a_turtle_says_what_is_missing_at_its_home(control_server: Control
 async def test_a_mine_brings_everything_home_and_lives_on_the_coal_there(
     control_server: ControlServer, turtle: FakeTurtle
 ):
+    control_server.write_base(BASE)
     turtle.blocks = dict(GROUND)
     turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 640), size=108)}, room=1024)
-    await run(control_server, *MINE)
+    await control_server.turtles("goal", *MINE)
+    await control_server.wait_for("running strip_mine")
+    async with asyncio.timeout(60):
+        while "2 jobs done, done at" not in (await control_server.turtles("goals")).text:
+            await asyncio.sleep(0.1)
 
     assert turtle.position == HOME
     assert turtle.slots == [None] * 16
@@ -414,21 +426,24 @@ async def test_a_mine_brings_everything_home_and_lives_on_the_coal_there(
 async def test_a_mine_stops_at_home_when_its_fuel_is_low_and_the_coal_is_gone(
     control_server: ControlServer, turtle: FakeTurtle
 ):
+    control_server.write_base(BASE)
     turtle.blocks = dict(GROUND)
     turtle.answers = Network(turtle, {"minecraft:chest_0": chest(size=108)}, room=1024)
-    reason = await failure_of(control_server, *MINE)
-    assert reason.startswith("the storage has no coal left, and the turtle has ")
+    turtle.fuel = 300
+    await control_server.turtles("goal", *MINE)
+    await control_server.wait_for("needs help: the storage has no coal left, and going to ", seconds=60)
     assert turtle.position == HOME
 
 
 async def test_a_goal_has_a_turtle_mine_every_height_whatever_cuts_it_off(
     control_server: ControlServer, turtle: FakeTurtle
 ):
+    control_server.write_base(BASE)
     turtle.blocks = dict(GROUND)
     turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 640), size=108)}, room=1024)
     turtle.seconds_per_command = 0.002
     await control_server.turtles("goal", *MINE)
-    await control_server.wait_for("-?\\d+ 6\\d -\\d+ \\w+, fuel \\d+, running mine_levels")
+    await control_server.wait_for("-?\\d+ 6\\d -\\d+ \\w+, fuel \\d+, running strip_mine")
     await turtle.leave()
     await control_server.wait_for("turtle 7, offline")
     turtle.seconds_per_command = 0

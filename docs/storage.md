@@ -125,9 +125,10 @@ It needs no crafting grid or furnace of the system for that.
 
 ## Scripts that use it
 
+- Every script with `@in_trips` above it, such as a mine or a quarry, brings its loads here, as `docs/scripts.md` says.
 - `put_away(turtle)` goes home and puts everything the turtle holds into the storage.
   With `keep=("minecraft:bucket",)`, an item that the turtle needs for its work stays in it.
-  It burns the coal that the turtle holds, and takes more out of the storage while the turtle has less than 3,000 fuel.
+  It burns the coal and lava that the turtle holds, and takes coal out of the storage while the turtle has less than 3,000 fuel.
 - `fetch(turtle, item, count)` goes home and takes exactly that many out, or fails and takes none if there are fewer.
   An item of the game itself goes by its short name, as in `turtles run 5 fetch coal 16`.
 - `storage(turtle)` goes home and returns how many there are of each item.

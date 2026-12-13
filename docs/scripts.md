@@ -60,12 +60,41 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 `refuel_with_lava(turtle, x, y, z)` goes to a cauldron at that place, burns the lava in it, and comes home.
 
 - The turtle has to carry an empty bucket.
-  It keeps the bucket, also when `mine_levels` puts away what it dug.
+  A turtle that works in trips puts its bucket into the storage, and `fetch bucket` gets one back.
 - It waits until it has got at least one bucket of lava, which is 1,000 fuel.
   With `at_least=20000`, it waits for more until it has that much or its tank is full.
 - If no lava comes for 10 minutes, the job fails.
 - With the cauldron right beside its home, a turtle can refuel there even when its tank is empty.
 - "Lava as fuel" in `docs/pack.md` says how to build a cauldron that keeps filling up.
+
+## Working in trips
+
+A script whose work takes more than one load, or more than one tank of fuel, has `@in_trips` above it and holds only its own work:
+
+```python
+# scripts/trench.py
+from scripts.go_to import go_to
+from scripts.in_trips import in_trips
+from server.script import Turtle
+
+
+@in_trips
+def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> None:
+    """Digs a row of blocks, and brings them home."""
+    for x in range(x1, x2 + 1):
+        if turtle.has_to_dig((x, y, z)):
+            go_to(turtle, x, y, z, dig=True)
+```
+
+- **A turtle that is full or low on fuel** goes home, puts all it carries into the storage, refuels, and starts the script over.
+  So the script has to find out what is left each time, and `turtle.has_to_dig(place)` tells it from the map.
+  It looks at what is open, and not at what was seen, since a turtle with a Geo Scanner sees rock that nobody has dug.
+- **At the end**, and before the job fails for any reason, the turtle comes home too.
+  So every such job starts and ends at home with an empty turtle, and any other can follow it.
+- **Without coal in the storage**, the turtle goes on until its fuel no longer lasts for the way there and back, and then the job fails and says so.
+  Lava and coal that someone puts into the turtle are burned when it carries on.
+- **Without room in the storage**, the job fails right away.
+- `docs/storage.md` says what a home needs for this.
 
 ## Digging
 
@@ -81,25 +110,12 @@ In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down t
 - `vein(turtle)` digs the ore that touches the turtle and all ore that touches that, and comes back to where it started.
   It follows ore from face to face only.
   In a simulation with the pack's ore settings, that found 98% or more of a vein of 10 blocks and up, and 75% of the smallest ones.
-- `strip_mine(turtle, x1, z1, x2, z2, y)` digs tunnels all over an area at one height, takes the ore it sees, and comes home.
-  It flies from home to the corner with the lowest x and z and goes down a shaft there, so the turtle's home has to be in the open.
-  A corridor leads from the shaft to the tunnels, and mines at several heights share the shaft.
-  The map tells it what is already dug, so started again after it stopped, it carries on from there.
+- `strip_mine(turtle, x1, z1, x2, z2, y)` digs tunnels all over an area of a mine at one height, and takes the ore it sees.
   `docs/pack.md` says which ore lies at which height.
-- `mine_levels(turtle, x1, z1, x2, z2, heights, shaft_x, shaft_z)` strip mines an area at each of the heights, one after another, and puts all that it finds into the storage at home.
-  Its only shaft can be anywhere in the area.
-  The turtle goes home whenever its slots are full or its fuel runs low, burns the coal it digs, and takes more from the storage.
-  When the storage has no room or no coal left, it stays at home and the job fails with the reason.
-  The goal of the same name gives this job to a turtle, and again after a lost connection.
-- `quarry(turtle, x1, z1, x2, z2, heights, shaft_x, shaft_z, chests)` digs out all the rock of an area, three blocks high around each of the heights, and brings it to chests that stand near its home.
-  It is for stone in bulk, such as `heights=[26,22]` and `chests=[[120,64,-40],[120,64,-38]]`.
-  Its only shaft can be anywhere in the area.
-  The turtle burns the coal it digs, and drops the rest into the chests from above, the first one first.
-  That includes the empty buckets of any lava it was given.
-  When they have no room left or its fuel runs low, it comes home and the job fails with the reason.
-  Before `turtles resume`, make room in the chests, or put coal, charcoal, or lava into the turtle, which burns it by itself.
-  Give every turtle an area and a shaft of its own, since turtles that meet can get stuck.
+- `quarry(turtle, x1, z1, x2, z2, y)` digs out all the rock of such an area, three blocks high around that height.
   Gravel that falls in from above stays on the floor.
+
+The goals `strip_mine` and `quarry` do the same for a whole mine, at each of several heights, and several turtles can share them.
 
 ## Keeping items and fetching them
 
@@ -107,7 +123,7 @@ In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down t
 
 - `put_away(turtle)` and `fetch(turtle, item, count)` go home and put items into the storage or take them out.
 - `craft(turtle, item, count)` and `smelt(turtle, item, count)` make things out of what is in it.
-- `burn_coal(turtle)` burns the coal that the turtle holds, as far as its tank has room.
+- `burn_fuel(turtle)` burns the coal and lava that the turtle holds, as far as its tank has room.
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
   Gravel often falls into a tunnel behind a turtle, and one without an empty slot could not dig its way back.
@@ -240,6 +256,6 @@ The same line without `--preview` starts it, and `turtles hide 5` takes it off t
 
 - The control server reads a script anew for every job, together with the scripts it calls.
   A change to anything in `server/` takes a restart, which fails the jobs that are running.
-- Run a new script on the private Minecraft server first, as `docs/testing.md` says.
+- Run a new script once on the private Minecraft server, as `docs/testing.md` says.
 - This repo is public, so keep a script that holds something private, such as where a base is, in `~/.turtle-gambit/scripts/`.
   It runs the same from there.

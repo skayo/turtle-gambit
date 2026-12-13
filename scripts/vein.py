@@ -17,10 +17,10 @@ def vein(turtle: Turtle) -> None:
         raise ScriptFailed("no ore touches the turtle")
 
 
-def dig_vein(turtle: Turtle, places: Iterable[Place]) -> bool:
+def dig_vein(turtle: Turtle, places: Iterable[Place], top: int | None = None) -> bool:
     """Digs the ore at these places beside the turtle and all ore that touches it, face to face, then comes back.
 
-    Returns whether there was any.
+    It leaves what lies above `top`. Returns whether there was any.
     """
     start = turtle.position
     dug: set[Place] = set()
@@ -29,7 +29,7 @@ def dig_vein(turtle: Turtle, places: Iterable[Place]) -> bool:
     vein = set(places)
 
     def is_wanted(place: Place) -> bool:
-        if place not in vein or place in cannot_dig:
+        if place not in vein or place in cannot_dig or (top is not None and place[1] > top):
             return False
         block = turtle.map.at(place)
         return block is None or block.is_ore

@@ -1,22 +1,22 @@
 from collections.abc import Iterator
 
-from scripts.dig_strip import Area, dig_strip
-from scripts.go_home import go_home
-from scripts.go_to import go_to
+from scripts import strip_mine as script
+from server import base
 from server.goals import NextJob, job
 from server.script import Turtle
 
+# Far enough apart that the tunnels at one height don't see the ore that the ones above it took.
+APART = 6
 
-def strip_mine(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> Iterator[NextJob]:
-    """Digs tunnels all over an area at one height, and takes the ore that the turtles see."""
+
+def strip_mine(turtle: Turtle, mine: str, heights: tuple[int, ...] = ()) -> Iterator[NextJob]:
+    """Digs tunnels all over a mine at each of the heights, takes the ore that the turtles see, and brings it home.
+
+    Without heights, it starts at the top of the mine and goes all the way down.
+    """
     turtle.must_carry("pickaxe")
-    area = Area.between(x1, z1, x2, z2, y)
-    for strip in area.strips_left(turtle.map):
-        yield job(dig_strip, x1, z1, x2, z2, y, strip)
-    if turtle.position == turtle.home:
-        return
-    if area.holds(turtle.position.place) and turtle.position.place != area.shaft:
-        # Gravel can have fallen into a tunnel behind the turtle.
-        yield job(go_to, *area.shaft, dig=True)
-    else:
-        yield job(go_home)
+    place = base.load().mine(mine)
+    for y in place.levels(heights, APART):
+        for part in place.parts():
+            if script.Area.between(*part, y).strips_left(turtle):
+                yield job(script.strip_mine, *part, y)

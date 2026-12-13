@@ -1,6 +1,7 @@
 """Real turtles in a real Minecraft server. `docs/testing.md` says how to install one."""
 
 import asyncio
+import json
 import random
 import re
 import shutil
@@ -494,6 +495,9 @@ async def test_a_strip_mine_leaves_no_ore_it_saw_and_the_map_right(control_serve
         ore = chance.choice(["deepslate_iron_ore", "deepslate_redstone_ore", "deepslate_diamond_ore"])
         minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
     minecraft.run("setblock 8 -54 12 minecraft:chest")
+    build_storage(minecraft, 4, -40, 5)
+    minecraft.run("item replace block 3 -40 5 container.0 with minecraft:coal 64")
+    control_server.write_base("[mines.hill]\ncorners = [[8, 8], [18, 20]]\ntop = -48\nshafts = [[8, 8]]\n")
 
     minecraft.run("tick rate 1000")
     await run(control_server, "strip_mine", 8, 8, 18, 20, -54)
@@ -776,11 +780,13 @@ async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server:
         minecraft.run(f"fill {x} {y} {z} {x + 1} {high} {deep} minecraft:{ore}")
         ground |= {(a, b, c): ore for a in (x, x + 1) for b in (y, high) for c in (z, deep)}
 
+    control_server.write_base("[mines.hill]\ncorners = [[8, 8], [18, 20]]\ntop = -42\nshafts = [[13, 14]]\n")
     minecraft.run("tick rate 1000")
-    await run(control_server, "mine_levels", 8, 8, 18, 20, [-50, -55], 13, 14)
+    await control_server.turtles("goal", "strip_mine", "hill", "[-50,-55]")
+    await goal_says(control_server, "2 jobs done, done at", seconds=120)
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     shown = (await control_server.turtles("show", 7)).text
-    assert "holds 1 minecraft:bucket, 15 slots empty" in shown
+    assert "holds nothing, 16 slots empty" in shown
     # The only way in is the shaft, with none above the corner where each height starts.
     assert minecraft.is_block("minecraft:air", 13, -41, 14)
     assert minecraft.is_block("minecraft:deepslate", 8, -41, 8)
@@ -804,6 +810,7 @@ async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server:
     }.items():
         assert dug[kind] == counts[f"minecraft:{item}"], kind
     assert dug["deepslate"] > 100
+    assert counts["minecraft:bucket"] == 1
     assert {"minecraft:raw_copper", "minecraft:redstone", "minecraft:lapis_lazuli"} <= counts.keys()
 
 
@@ -812,10 +819,12 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
     minecraft.run("fill 5 -60 5 40 -41 40 minecraft:deepslate")
     build_storage(minecraft, 4, -40, 5)
     minecraft.run("tick rate 1000")
-    mine = ("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, 6, "--wait")
-
+    control_server.write_base("[mines.hill]\ncorners = [[6, 6], [38, 38]]\ntop = -42\nshafts = [[6, 6]]\n")
+    # What the turtle starts with lasts for one height, and for a part of the next.
+    await run(control_server, "strip_mine", 6, 6, 38, 38, -48)
+    mine = ("run", 7, "strip_mine", 6, 6, 38, 38, -54, "--wait")
     tired = await control_server.turtles(*mine)
-    assert re.search(r"the storage has no coal left, and the turtle has \d+ fuel$", tired.text), tired.text
+    assert re.search(r"the storage has no coal left, and going to .* and the turtle has \d+$", tired.text), tired.text
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
 
     minecraft.run("item replace block 3 -40 5 container.0 with minecraft:coal 64")
@@ -829,7 +838,7 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
     assert_map_matches(control_server, minecraft)
 
 
-async def test_a_quarry_fills_the_chests_and_lives_on_its_coal(control_server: ControlServer, minecraft: Minecraft):
+async def test_a_quarry_fills_the_storage_and_lives_on_its_coal(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -38, 4)
     minecraft.run("fill 4 -60 8 20 -40 24 minecraft:stone")
     minecraft.run("fill 7 -55 12 16 -55 15 minecraft:diorite")
@@ -837,13 +846,13 @@ async def test_a_quarry_fills_the_chests_and_lives_on_its_coal(control_server: C
     minecraft.run("fill 9 -48 12 12 -45 14 minecraft:gravel")
     minecraft.run("fill 13 -51 11 14 -49 12 minecraft:coal_ore")
     minecraft.run("setblock 10 -50 16 minecraft:chest")
-    chests = [(6, -38, 2), (10, -38, 2)]
-    for x, y, z in chests:
-        minecraft.run(f"setblock {x} {y} {z} minecraft:chest")
+    build_storage(minecraft, 8, -38, 5)
     minecraft.fill_turtle(8, -38, 4, slot3="minecraft:lava_bucket 1")
+    control_server.write_base("[mines.hill]\ncorners = [[7, 10], [16, 19]]\ntop = -43\nshafts = [[8, 10]]\n")
 
     minecraft.run("tick rate 1000")
-    await run(control_server, "quarry", 7, 10, 16, 19, [-50, -55, -44], 8, 10, [list(chest) for chest in chests])
+    await control_server.turtles("goal", "quarry", "hill", "[-50,-55,-44]")
+    await goal_says(control_server, "3 jobs done, done at", seconds=120)
     assert minecraft.turtle_is_at(7, 8, -38, 4, "north")
     assert "holds nothing, 16 slots empty" in (await control_server.turtles("show", 7)).text
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
@@ -858,14 +867,47 @@ async def test_a_quarry_fills_the_chests_and_lives_on_its_coal(control_server: C
     assert minecraft.is_block("minecraft:air", 8, -40, 10)
     assert minecraft.is_block("minecraft:stone", 8, -40, 11)
 
-    stored = "".join(minecraft.run(f"data get block {x} {y} {z} Items") for x, y, z in chests)
+    counts = await stored(control_server)
     log = sqlite3.connect(control_server.home / "turtles.db")
     [[totals]] = log.execute("SELECT json_extract(totals, '$.dug') FROM turtles")
     coal = 12
-    assert sum(map(int, re.findall(r"count: (\d+)", stored))) == totals - coal + 1
-    assert '"minecraft:bucket"' in stored
-    assert '"minecraft:diorite"' in stored
-    assert '"minecraft:coal"' not in stored
+    assert counts.total() == totals - coal + 1
+    assert counts["minecraft:bucket"] == 1
+    assert counts["minecraft:diorite"] > 0
+    assert "minecraft:coal" not in counts
+
+
+async def test_two_turtles_share_a_quarry_and_leave_the_third_one_out(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    minecraft.run("fill 4 -60 8 40 -40 20 minecraft:stone")
+    homes = {7: 12, 8: 13, 9: 14}
+    for id, x in homes.items():
+        minecraft.run(f"setblock {x} -39 5 minecraft:barrel")
+        minecraft.run(f"setblock {x} -38 5 computercraft:wired_modem_full[peripheral=true]")
+        await install(control_server, minecraft, id, x, -38, 4)
+        minecraft.fill_turtle(x, -38, 4, slot0="minecraft:coal 30")
+    control_server.write_base("[mines.hill]\ncorners = [[6, 9], [35, 18]]\ntop = -45\nshafts = [[12, 10], [14, 10]]\n")
+
+    minecraft.run("tick rate 1000")
+    heights = (-46, -50, -54)
+    is_set = await control_server.turtles("goal", "quarry", "hill", json.dumps(heights), "--turtles", 7, 8)
+    assert is_set.exit_code == 0, is_set.text
+    # Two parts at each height.
+    done = await goal_says(control_server, "6 jobs done, .*done at", seconds=180)
+    assert "failed" not in done, (await control_server.turtles("goals")).text
+    jobs = (await control_server.turtles("jobs")).text
+    assert "on turtle 7" in jobs
+    assert "on turtle 8" in jobs
+    assert "on turtle 9" not in jobs
+
+    rock = [(x, y + up, z) for y in heights for up in (-1, 0, 1) for x in range(6, 36) for z in range(9, 19)]
+    assert not [place for place in rock if not minecraft.is_block("minecraft:air", *place)]
+    log = sqlite3.connect(control_server.home / "turtles.db")
+    [[dug]] = log.execute("SELECT sum(json_extract(totals, '$.dug')) FROM turtles")
+    assert await stored(control_server) == {"minecraft:cobblestone": dug}
+    for id, x in homes.items():
+        assert minecraft.turtle_is_at(id, x, -38, 4, "north")
 
 
 async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_server: ControlServer, minecraft: Minecraft):
@@ -873,7 +915,10 @@ async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_serve
     minecraft.run("fill 5 -60 5 24 -44 24 minecraft:deepslate")
     for x, y, z in [(8, -53, 14), (8, -52, 14), (11, -55, 16), (14, -54, 18), (17, -53, 12)]:
         minecraft.run(f"setblock {x} {y} {z} minecraft:deepslate_iron_ore")
-    await control_server.turtles("goal", "strip_mine", 8, 8, 18, 20, -54)
+    build_storage(minecraft, 4, -40, 5)
+    minecraft.run("item replace block 3 -40 5 container.0 with minecraft:coal 64")
+    control_server.write_base("[mines.hill]\ncorners = [[8, 8], [18, 20]]\ntop = -46\nshafts = [[8, 8]]\n")
+    await control_server.turtles("goal", "strip_mine", "hill", "[-54]")
 
     # Each of these cuts its job off, and nobody gives it another command.
     await asyncio.sleep(25)
@@ -881,7 +926,7 @@ async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_serve
     await control_server.start()
     await asyncio.sleep(25)
     await unload(minecraft)
-    await control_server.wait_for("running dig_strip", seconds=60)
+    await control_server.wait_for("running strip_mine", seconds=60)
     minecraft.run("tick rate 200")
 
     async with asyncio.timeout(120):
@@ -890,7 +935,7 @@ async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_serve
             await asyncio.sleep(0.5)
     assert "cut off" in (await control_server.turtles("jobs")).text
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
-    assert "5 minecraft:raw_iron" in (await control_server.turtles("show", 7)).text
+    assert (await stored(control_server))["minecraft:raw_iron"] == 5
     assert_map_matches(control_server, minecraft)
 
 

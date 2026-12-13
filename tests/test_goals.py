@@ -9,7 +9,8 @@ import pytest
 from server.messages import Position
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import CHEST, IRON
-from tests.test_strip_mine import AREA, GROUND, VEINS, dug, mine
+from tests.test_storage import Network, chest, stack
+from tests.test_strip_mine import BASE, GROUND, VEINS, dug, mine
 
 # Sends turtles to look at places in a row, one job for each. They are far enough apart not to be seen from one another.
 VISIT = """
@@ -85,24 +86,36 @@ async def test_a_goal_gives_a_turtle_one_job_after_another_until_none_is_left(
     assert "on turtle 7, for goal 1, go_to x=12" in (await control_server.turtles("jobs")).text.partition("\n")[0]
 
 
-async def test_the_strip_mine_goal_digs_the_whole_area_and_brings_the_turtle_home(
+@pytest.fixture
+def network(control_server: ControlServer, turtle: FakeTurtle) -> Network:
+    """Ground with a mine in it, and a storage at the turtle's home."""
+    control_server.write_base(BASE)
+    turtle.blocks = GROUND | dict.fromkeys(VEINS, IRON)
+    turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 64))})
+    return network
+
+
+@pytest.mark.usefixtures("network")
+async def test_the_strip_mine_goal_digs_the_whole_mine_and_brings_the_turtle_home(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    turtle.blocks = GROUND | dict.fromkeys(VEINS, IRON)
-    await control_server.turtles("goal", "strip_mine", *AREA)
-    # Two strips, the way to the shaft, and the way home.
-    await goal_says(control_server, "4 jobs done, done at", seconds=30)
+    await control_server.turtles("goal", "strip_mine", "hill", "[52]")
+    await goal_says(control_server, 'goal 1, strip_mine mine="hill" heights=\\[52\\], 1 job done, done at', seconds=30)
     assert dug(turtle) == mine()
     assert turtle.position == Position(0, 64, 0, "north")
 
 
-async def test_the_goal_ends_when_home_lies_right_beside_the_mine(control_server: ControlServer, turtle: FakeTurtle):
-    turtle.blocks = {place: kept for place, kept in GROUND.items() if place != (0, 58, 0)}
-    await control_server.turtles("position", 7, 0, 58, 0, "north")
-    await control_server.turtles("home", 7)
-    await control_server.turtles("goal", "strip_mine", *AREA)
-    await goal_says(control_server, "done at", seconds=30)
-    assert turtle.position == Position(0, 58, 0, "north")
+async def test_a_goal_for_a_mine_that_nobody_wrote_down_says_which_there_are(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    is_set = await control_server.turtles("goal", "strip_mine", "cave")
+    assert re.search("is set\nit cannot go on: \\S+/base.toml has no mine called cave, only none at all$", is_set.text)
+    assert is_set.exit_code == 1
+    await goal_says(control_server, "cannot go on: \\S+/base.toml has no mine called cave, only none at all")
+    control_server.write_base(BASE)
+    await goal_says(control_server, "cannot go on: \\S+/base.toml has no mine called cave, only hill")
+    control_server.write_base(BASE.replace("[3, -12]]", "[3, 12]]"))
+    await goal_says(control_server, "base.toml is wrong: .*the shaft at 3 12 is outside the corners")
 
 
 @pytest.mark.usefixtures("reach")
@@ -157,11 +170,12 @@ async def test_a_job_whose_goal_was_dropped_gets_no_second_try(control_server: C
     await control_server.wait_for("needs help: only at 65")
 
 
-async def test_a_turtle_whose_job_failed_waits_for_a_person(control_server: ControlServer, turtle: FakeTurtle):
-    turtle.blocks = GROUND | dict.fromkeys(VEINS, IRON)
-    turtle.slots = [{"name": "minecraft:dirt", "count": 64}] * 14 + [None, None]
-    await control_server.turtles("goal", "strip_mine", *AREA)
-    await control_server.wait_for("needs help: turtle 7 has no empty slot left")
+async def test_a_turtle_whose_job_failed_waits_for_a_person(
+    control_server: ControlServer, turtle: FakeTurtle, network: Network
+):
+    network.containers["minecraft:chest_0"] = chest(stack("coal", 64), size=1)
+    await control_server.turtles("goal", "strip_mine", "hill", "[52]")
+    await control_server.wait_for("needs help: the storage has no room left for minecraft:")
     await goal_says(control_server, "waiting for an idle turtle")
 
     # A person can use it in the meantime, and the goal still waits, and so would another.
@@ -173,7 +187,7 @@ async def test_a_turtle_whose_job_failed_waits_for_a_person(control_server: Cont
     await asyncio.sleep(2)
     assert "0 64 0 north" in await control_server.wait_for("waits for `turtles resume 7`")
 
-    turtle.slots = [None] * 16
+    network.containers["minecraft:chest_1"] = chest()
     await control_server.turtles("resume", 7)
     await goal_says(control_server, "done at", seconds=30)
     assert dug(turtle) == mine()
@@ -448,9 +462,8 @@ async def test_a_dropped_goal_gives_no_more_jobs(control_server: ControlServer, 
 
 
 async def test_a_goal_that_cannot_be_set_is_refused(control_server: ControlServer, turtle: FakeTurtle):
-    assert (
-        await control_server.turtles("goal", "dance")
-    ).text == "there is no goal called dance, only mine_levels, strip_mine, tree_farm, visit"
+    unknown = (await control_server.turtles("goal", "dance")).text
+    assert re.fullmatch("there is no goal called dance, only .*, visit", unknown)
     assert (await control_server.turtles("goal", "visit", "far")).text == (
         "visit takes (count: int): count: Expected `int`, got `str`"
     )
