@@ -43,6 +43,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - A turtle keeps its position in its label, since Minecraft saves the label together with the turtle, at the cost of naming turtles in the game.
 - Scripts run inside the control server and never in an agent's shell, so there is one place to log, check, and stop what they do.
 - Scripts are Python to keep them apart from the GUI's TypeScript, and the control server is Python because scripts run inside it.
+- Each call in a script is one command, spelled as the mod's docs spell it, and a call that fails ends the script unless the script handles it.
+- Resuming a stopped turtle carries on with its job, so that stopping one to look at it loses no work, and `turtles cancel` ends a job for good.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
@@ -51,6 +53,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 ## Rejected
 
 - Uploading whole programs that run on a turtle alone for hours, since each would have to save and resume its own state, and would plan without knowing what the other turtles are doing.
+- A simulated turtle for testing scripts, since the private Minecraft server runs them on real ones.
 
 ## Open choices for the fleet
 

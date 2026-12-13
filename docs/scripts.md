@@ -1,0 +1,47 @@
+# Writing a script
+
+A script is a Python function that works one turtle, in a file of the same name in `scripts/`.
+
+```python
+# scripts/climb.py
+from server.script import Turtle
+
+
+def climb(turtle: Turtle, height: int) -> None:
+    """Climbs straight up as far as it can."""
+    for _ in range(height):
+        if turtle.detectUp():
+            break
+        turtle.up()
+```
+
+`turtles run 5 climb 20` starts it as a job on turtle 5, and `--wait` waits until the job ends.
+The values on the command line go to the parameters after the turtle, in order or by name, as in `height=20`.
+Give every parameter a type, so that a wrong value is refused before the job starts.
+
+## What a call does
+
+`Turtle` in `server/script.py` lists the calls.
+Each is one command, and returns once the turtle is done.
+
+- **A call that fails** raises `CommandFailed`.
+  Unless the script catches it, the job ends there, the turtle parks, and its status shows the reason.
+  A move into something raises `Blocked`, which is a kind of `CommandFailed`.
+- **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
+- **While the turtle is stopped**, a call waits until someone resumes the turtle.
+- **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
+
+## The map
+
+- `turtle.map.at((x, y, z))` is the block last seen there, which is `minecraft:air` for open space, or `None` where no turtle has looked.
+- After a move, the blocks in front, above, and below are already on the map, so read them there instead of calling `inspect`, which takes another command.
+- `with turtle.not_looking():` skips that look.
+  On the private Minecraft server, a move then took 0.4 seconds instead of 0.55, and the map learned only where the turtle went.
+
+## Changing and testing one
+
+- The control server reads a script anew for every job, together with the scripts it calls.
+  A change to anything in `server/` takes a restart, which fails the jobs that are running.
+- Run a new script on the private Minecraft server first, as `docs/testing.md` says.
+- This repo is public, so keep a script that holds something private, such as where a base is, in `~/.turtle-gambit/scripts/`.
+  It runs the same from there.

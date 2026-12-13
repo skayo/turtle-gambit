@@ -1,0 +1,203 @@
+"""Scripts run as jobs, on a pretend turtle that answers as fast as it is asked."""
+
+import asyncio
+import re
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+import pytest
+
+from server.messages import Position
+from tests.conftest import ControlServer, FakeTurtle
+
+STONE: dict[str, Any] = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
+
+CLIMB = """
+def climb(turtle, height: int) -> None:
+    for _ in range(height):
+        turtle.up()
+"""
+
+STUCK = """
+from pathlib import Path
+
+def stuck(turtle, file: str) -> None:
+    try:
+        while True:
+            try:
+                sum(range(50))
+            except Exception:
+                pass
+    finally:
+        Path(file).write_text("ended")
+"""
+
+
+@pytest.fixture(autouse=True)
+async def at_home(control_server: ControlServer, turtle: FakeTurtle) -> None:
+    control_server.write_script("climb", CLIMB)
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+
+
+async def test_jobs_wait_in_line_until_the_one_before_is_done(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    first = await control_server.turtles("run", 7, "climb", 5)
+    second = await control_server.turtles("run", 7, "climb", 2)
+    assert first.text.endswith("climb height=5, running")
+    assert second.text.endswith("climb height=2, waiting")
+    await control_server.wait_for("fuel 993$")
+    assert turtle.position == Position(0, 71, 0, "north")
+
+
+async def test_jobs_behind_one_that_fails_are_dropped(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    turtle.blocks[0, 67, 0] = STONE
+    await control_server.turtles("run", 7, "climb", 5)
+    behind = await control_server.turtles("run", 7, "climb", 1, "--wait")
+    assert behind.exit_code == 1
+    assert "cancelled" in behind.text
+    assert "up failed: Movement obstructed" in (await control_server.turtles("list")).text
+    assert turtle.position == Position(0, 66, 0, "north")
+
+
+async def test_a_stopped_job_carries_on_once_resumed(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "climb", 12)
+    await asyncio.sleep(0.5)
+    await control_server.turtles("stop", 7)
+    await asyncio.sleep(0.2)
+    stopped_at = turtle.position
+    assert stopped_at is not None
+    assert 64 < stopped_at.y < 76
+    paused = (await control_server.turtles("list")).text
+    assert f"stopped, 0 {stopped_at.y} 0 north" in paused
+    assert "paused in climb height=12" in paused
+    await asyncio.sleep(0.5)
+    assert turtle.position == stopped_at
+
+    await control_server.turtles("resume", 7)
+    await control_server.wait_for("0 76 0 north, fuel 988$")
+
+
+@pytest.mark.parametrize("paused", [False, True])
+async def test_a_cancelled_job_ends_and_leaves_the_turtle_free(
+    control_server: ControlServer, turtle: FakeTurtle, paused: bool
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "climb", 100)
+    waiting = await control_server.turtles("run", 7, "climb", 1)
+    if paused:
+        await control_server.turtles("stop", 7)
+    cancelled = await control_server.turtles("cancel", 7)
+    assert "climb height=100, cancelled" in cancelled.text
+    await control_server.turtles("resume", 7)
+
+    await asyncio.sleep(0.3)
+    ended_at = turtle.position
+    await asyncio.sleep(0.5)
+    assert turtle.position == ended_at
+    assert (await control_server.turtles("cancel", 7)).text == "turtle 7 has no job"
+    [waiting_job] = re.findall(r"job \d+", waiting.text)
+    assert re.search(f"{waiting_job} .*cancelled", (await control_server.turtles("jobs")).text)
+
+    turtle.seconds_per_command = 0
+    assert (await control_server.turtles("run", 7, "climb", 1, "--wait")).exit_code == 0
+    assert not turtle.hung_up_on
+
+
+async def test_a_script_that_never_returns_holds_up_nothing_and_can_be_cancelled(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_script("stuck", STUCK)
+    ended = control_server.home / "ended"
+    await control_server.turtles("run", 7, "stuck", ended)
+
+    other = FakeTurtle(control_server, 8)
+    await other.connect()
+    await control_server.wait_for("turtle 8, online")
+    assert (await control_server.turtles("send", 8, "detect")).exit_code == 0
+    await other.leave()
+
+    assert not ended.exists()
+    await control_server.turtles("cancel", 7)
+    async with asyncio.timeout(5):
+        while not ended.exists():
+            await asyncio.sleep(0.05)
+
+
+async def test_a_job_fails_when_its_turtle_goes_offline(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "climb", 100)
+    await asyncio.sleep(0.5)
+    await turtle.leave()
+    await control_server.wait_for("offline, .* needs help: the connection closed before the turtle answered")
+
+
+async def test_a_turtle_with_a_job_takes_no_other_commands(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "climb", 10)
+    for refused in (
+        await control_server.turtles("send", 7, "detect"),
+        await control_server.turtles("position", 7, 1, 2, 3, "north"),
+    ):
+        assert refused.text == "turtle 7 is busy with climb, and `turtles cancel 7` ends that"
+
+
+async def test_a_bug_in_a_script_is_reported_with_its_line(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script("broken", "def broken(turtle):\n    turtle.up()\n    turtle.fly()\n")
+    failed = await control_server.turtles("run", 7, "broken", "--wait")
+    assert "AttributeError in broken.py, line 3: 'Turtle' object has no attribute 'fly'" in failed.text
+
+
+async def test_a_script_that_exits_fails_its_job(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script("leaves", "import sys\n\ndef leaves(turtle):\n    sys.exit('done here')\n")
+    failed = await control_server.turtles("run", 7, "leaves", "--wait")
+    assert failed.exit_code == 1
+    assert "done here" in failed.text
+
+
+async def test_a_changed_script_takes_no_restart(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script(
+        "calls", "from scripts.climb import climb\n\ndef calls(turtle):\n    climb(turtle, 1)\n"
+    )
+    await control_server.turtles("run", 7, "calls", "--wait")
+    control_server.write_script("climb", CLIMB.replace("turtle.up()", "turtle.turnLeft()"))
+    await control_server.turtles("run", 7, "calls", "--wait")
+    assert turtle.position == Position(0, 65, 0, "west")
+
+
+async def test_a_job_that_cannot_start_is_refused(control_server: ControlServer, turtle: FakeTurtle):
+    async def refusal(*arguments: object) -> str:
+        refused = await control_server.turtles("run", 7, *arguments)
+        assert refused.exit_code == 1
+        return refused.text
+
+    assert (await refusal("dance")).startswith("there is no script called dance, only climb")
+    assert await refusal("climb") == "climb takes (height: int): missing a required argument: 'height'"
+    assert await refusal("climb", "high") == "climb takes (height: int): height: Expected `int`, got `str`"
+    assert await refusal("climb", 1, "dig=true") == (
+        "climb takes (height: int): got an unexpected keyword argument 'dig'"
+    )
+    control_server.write_script("unreadable", "def unreadable(turtle:\n")
+    assert await refusal("unreadable") == (
+        "unreadable.py cannot be loaded: SyntaxError: '(' was never closed (unreadable.py, line 1)"
+    )
+    assert "needs help" not in (await control_server.turtles("list")).text
+
+
+@pytest.mark.parametrize("end", [ControlServer.stop, ControlServer.crash])
+async def test_a_job_cut_off_by_the_end_of_the_control_server_has_failed(
+    control_server: ControlServer, turtle: FakeTurtle, end: Callable[[ControlServer], Awaitable[None]]
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "climb", 100)
+    await control_server.turtles("run", 7, "climb", 1)
+    await end(control_server)
+    await control_server.start()
+    assert (
+        "needs help: the control server stopped while this job was running"
+        in (await control_server.turtles("list")).text
+    )
+    last, first = (await control_server.turtles("jobs")).text.splitlines()
+    assert "cancelled" in last
+    assert "failed" in first

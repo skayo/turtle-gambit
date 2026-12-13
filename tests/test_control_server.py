@@ -1,90 +1,17 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
 from time import monotonic
-from typing import Any
 
 import aiohttp
-import msgspec
 import pytest
 
-from server.fleet import MOVES
-from server.messages import Place, Position
-from tests.conftest import ControlServer
-
-type Command = dict[str, Any]
+from server.messages import Position
+from tests.conftest import ControlServer, FakeTurtle
 
 FURNACE = {
     "name": "minecraft:furnace",
     "state": {"facing": "east", "lit": False},
     "tags": {"minecraft:mineable/pickaxe": True},
 }
-
-
-class FakeTurtle:
-    """Speaks for a turtle program, in a world that is empty apart from `blocks`."""
-
-    def __init__(self, server: ControlServer, id: int):
-        self._server = server
-        self._id = id
-        self.blocks: dict[Place, dict[str, Any]] = {}
-        self.position: Position | None = None
-        self.fuel = 1000
-        self.seen: list[Command] = []
-        self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
-
-    def obey(self, command: Command) -> dict[str, Any] | None:
-        action = command["action"]
-        if action == "setPosition":
-            self.position = Position(*command["arguments"])
-        elif action in MOVES:
-            assert self.position
-            after = self.position.after(action)
-            if after.place in self.blocks:
-                return {"returned": [False, "Movement obstructed"]}
-            self.fuel -= after.place != self.position.place
-            self.position = after
-            return {"returned": [True]}
-        return {"returned": []}
-
-    async def connect(self, token: str = ControlServer.token) -> None:
-        self._client = aiohttp.ClientSession()
-        try:
-            self._socket = await self._client.ws_connect(
-                f"{self._server.address}/turtles/{self._id}", headers={"Authorization": f"Bearer {token}"}
-            )
-        except aiohttp.WSServerHandshakeError:
-            await self._client.close()
-            raise
-        self._running = asyncio.create_task(self._run())
-
-    async def _run(self) -> None:
-        async for message in self._socket:
-            command = message.json()
-            self.seen.append(command)
-            answer = self.answers(command)
-            if answer is not None:
-                state = {"position": msgspec.to_builtins(self.position), "fuel": self.fuel}
-                await self._socket.send_json({"id": command["id"], "seen": self._look(command)} | state | answer)
-
-    def _look(self, command: Command) -> dict[str, Any]:
-        return {side: self.blocks.get(self.position.beside(side)) for side in command.get("look", []) if self.position}
-
-    async def leave(self) -> None:
-        await self._socket.close()
-        await self._client.close()
-
-    @property
-    def hung_up_on(self) -> bool:
-        return self._running.done()
-
-
-@pytest.fixture
-async def turtle(control_server: ControlServer) -> AsyncIterator[FakeTurtle]:
-    turtle = FakeTurtle(control_server, 7)
-    await turtle.connect()
-    await control_server.wait_for("turtle 7, online, no position yet, fuel 1000")
-    yield turtle
-    await turtle.leave()
 
 
 async def test_a_command_changes_the_state_and_lands_in_the_log(control_server: ControlServer, turtle: FakeTurtle):

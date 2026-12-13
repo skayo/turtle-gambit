@@ -6,6 +6,7 @@ from aiohttp import web
 
 from server import config
 from server.fleet import Fleet
+from server.jobs import Jobs
 from server.local import local_app
 from server.map import Map
 from server.public import public_app
@@ -25,9 +26,10 @@ async def serve(settings: config.Config) -> None:
         asyncio.get_running_loop().add_signal_handler(number, stopped.set)
 
     database = config.home() / "turtles.db"
-    fleet = Fleet(Store(database), Map(database))
+    store, map = Store(database), Map(database)
+    fleet, jobs = Fleet(store, map), Jobs(store, map)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
-    local = web.AppRunner(local_app(fleet), access_log=None)
+    local = web.AppRunner(local_app(fleet, jobs), access_log=None)
     try:
         # A second control server fails here, before it could take over the first one's socket file.
         await public.setup()
@@ -37,6 +39,7 @@ async def serve(settings: config.Config) -> None:
         log.info("listening on port %d", settings.port)
         await stopped.wait()
     finally:
+        jobs.close()
         for turtle in fleet:
             turtle.hang_up()
         await local.cleanup()

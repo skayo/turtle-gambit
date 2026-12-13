@@ -68,6 +68,15 @@ class Block(Struct, frozen=True):
 AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
 
 
+def failure_in(returned: list[Any]) -> str | None:
+    """A turtle function fails with false and a reason. A false alone answers a question, such as detect."""
+    match returned:
+        case [False, str(reason)]:
+            return reason
+        case _:
+            return None
+
+
 class Result(Struct, omit_defaults=True):
     """What a turtle answers: the values the action returned, or the error it raised."""
 

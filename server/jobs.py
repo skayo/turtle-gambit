@@ -1,0 +1,182 @@
+import asyncio
+import concurrent.futures
+import ctypes
+import logging
+import threading
+import time
+import traceback
+from collections import defaultdict, deque
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal
+
+from server.connection import CommandFailed
+from server.fleet import Turtle, TurtleStopped
+from server.map import Map
+from server.script import FOLDERS, JobRefused, Script, ScriptFailed, arguments_for, load
+from server.script import Turtle as ScriptTurtle
+from server.store import Job, Store
+
+log = logging.getLogger(__name__)
+
+CUT_OFF = "the control server stopped while this job was running"
+
+
+class Jobs:
+    """Runs scripts on turtles, one at a time on each, while the turtle's other jobs wait in line."""
+
+    def __init__(self, store: Store, map: Map):
+        self._store = store
+        self._map = map
+        self._lines: defaultdict[int, deque[_Run]] = defaultdict(deque)
+        """Each turtle's jobs, where the first one is running."""
+        for job in store.unfinished_jobs():
+            if job.state == "running":
+                job.state, job.problem = "failed", CUT_OFF
+            else:
+                job.state = "cancelled"
+            job.ended = time.time()
+            store.save_job(job)
+
+    async def start(self, turtle: Turtle, name: str, values: list[Any], options: dict[str, Any]) -> Job:
+        script = await asyncio.to_thread(load, name)
+        job = self._store.add_job(turtle.state.id, name, arguments_for(script, values, options))
+        run = _Run(job, script, turtle, self._map, self._store, self._move_up)
+        line = self._lines[turtle.state.id]
+        line.append(run)
+        if line[0] is run:
+            run.begin()
+        return job
+
+    def cancel(self, turtle: Turtle) -> Job:
+        """Ends the turtle's job for good, and drops the jobs behind it."""
+        line = self._lines[turtle.state.id]
+        if not line:
+            raise JobRefused(f"turtle {turtle.state.id} has no job")
+        run = line[0]
+        run.interrupt("cancelled")
+        return run.job
+
+    def close(self) -> None:
+        """Ends every job, since none outlives the control server."""
+        for line in self._lines.values():
+            if line:
+                line[0].interrupt("failed", CUT_OFF)
+
+    def get(self, id: int) -> Job | None:
+        return self._store.job(id)
+
+    def last(self, count: int) -> list[Job]:
+        return self._store.last_jobs(count)
+
+    def running(self, turtle: Turtle) -> Job | None:
+        line = self._lines[turtle.state.id]
+        return line[0].job if line else None
+
+    def running_or_failed(self, turtle: Turtle) -> Job | None:
+        """The job a turtle is busy with, or the one that failed and left it parked."""
+        job = self._store.last_started_job(turtle.state.id)
+        return job if job is not None and job.state in ("running", "failed") else None
+
+    def _move_up(self, ended: Job) -> None:
+        line = self._lines[ended.turtle]
+        line.popleft()
+        if ended.state != "done":
+            # The jobs behind it were counting on it.
+            for waiting in line:
+                waiting.drop()
+            line.clear()
+        elif line:
+            line[0].begin()
+
+
+class _Interrupted(BaseException):
+    """Raised inside a script to end it. A script's `except Exception` does not catch it."""
+
+
+class _Run:
+    """A script at work in a thread of its own, where one that never returns holds up nothing else."""
+
+    def __init__(
+        self, job: Job, script: Script, turtle: Turtle, map: Map, store: Store, when_ended: Callable[[Job], None]
+    ):
+        self.job = job
+        self._script = script
+        self._turtle = turtle
+        self._map = map
+        self._store = store
+        self._when_ended = when_ended
+        self._loop = asyncio.get_running_loop()
+        self._thread = threading.Thread(target=self._work, name=f"job {job.id}", daemon=True)
+        self._pause: asyncio.Future[None] | None = None
+
+    def begin(self) -> None:
+        self.job.state, self.job.started = "running", time.time()
+        log.info("job %d on turtle %d started: %s", self.job.id, self.job.turtle, self.job.script)
+        self._store.save_job(self.job)
+        self._thread.start()
+
+    def drop(self) -> None:
+        """Ends a job that is still waiting."""
+        self.job.state, self.job.ended = "cancelled", time.time()
+        self._store.save_job(self.job)
+
+    def interrupt(self, state: Literal["failed", "cancelled"], problem: str | None = None) -> None:
+        self._end(state, problem)
+        if self._pause is not None:
+            self._pause.cancel()
+        # A script that is busy with something other than a command has to be interrupted.
+        if self._thread.ident is not None and self._thread.is_alive():
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                ctypes.c_ulong(self._thread.ident), ctypes.py_object(_Interrupted)
+            )
+
+    def _end(self, state: Literal["done", "failed", "cancelled"], problem: str | None = None) -> None:
+        if self.job.state != "running":
+            return
+        self.job.state, self.job.problem, self.job.ended = state, problem, time.time()
+        log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
+        self._store.save_job(self.job)
+        self._when_ended(self.job)
+
+    def _work(self) -> None:
+        """Runs in the script's thread."""
+        try:
+            self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
+        except _Interrupted:
+            return
+        except (CommandFailed, ScriptFailed) as failure:
+            outcome = "failed", str(failure)
+        except BaseException as bug:
+            log.exception("job %d ran into a bug in its script", self.job.id)
+            outcome = "failed", _where_it_broke(bug)
+        else:
+            outcome = "done", None
+        self._loop.call_soon_threadsafe(self._end, *outcome)
+
+    def _command(self, action: str, look: bool) -> list[Any]:
+        """Runs in the script's thread, and returns what the turtle's function returned."""
+        try:
+            return asyncio.run_coroutine_threadsafe(self._send(action, look), self._loop).result()
+        except concurrent.futures.CancelledError:
+            raise _Interrupted from None
+
+    async def _send(self, action: str, look: bool) -> list[Any]:
+        while True:
+            # An interruption cuts this pause short. A command under way still runs to its end, since giving up on one
+            # hangs up on the turtle.
+            self._pause = asyncio.ensure_future(self._turtle.until_resumed())
+            await self._pause
+            if self.job.state != "running":
+                raise asyncio.CancelledError
+            try:
+                return await self._turtle.command(action, [], look=look)
+            except TurtleStopped:
+                continue
+
+
+def _where_it_broke(bug: BaseException) -> str:
+    frames = traceback.extract_tb(bug.__traceback__)
+    in_scripts = [frame for frame in frames if Path(frame.filename).parent in FOLDERS]
+    frame = (in_scripts or frames)[-1]
+    return f"{type(bug).__name__} in {Path(frame.filename).name}, line {frame.lineno}: {bug}"

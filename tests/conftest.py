@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import os
 import re
 import shutil
@@ -6,11 +7,17 @@ import signal
 import socket
 import sys
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+import aiohttp
+import msgspec
 import pytest
+
+from server.fleet import INSPECTIONS, MOVES
+from server.messages import Place, Position
 
 PROGRAMS = Path(sys.executable).parent
 
@@ -31,6 +38,8 @@ class ControlServer:
         self.address = f"http://127.0.0.1:{self.port}"
         self._environment = os.environ | {"TURTLE_GAMBIT_HOME": str(home)}
         self._log = home / "control-server.log"
+        self.home = home
+        (home / "scripts").mkdir()
         (home / "config.toml").write_text(
             f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\n',
         )
@@ -48,6 +57,10 @@ class ControlServer:
         self._process.send_signal(signal.SIGTERM)
         await asyncio.wait_for(self._process.wait(), 10)
 
+    async def crash(self) -> None:
+        self._process.kill()
+        await self._process.wait()
+
     async def turtles(self, *arguments: object) -> Answer:
         process = await asyncio.create_subprocess_exec(
             PROGRAMS / "turtles",
@@ -59,6 +72,9 @@ class ControlServer:
         output, _ = await process.communicate()
         assert process.returncode is not None
         return Answer(output.decode().strip(), process.returncode)
+
+    def write_script(self, name: str, text: str) -> None:
+        (self.home / f"scripts/{name}.py").write_text(text)
 
     async def wait_for(self, pattern: str, seconds: float = 10) -> str:
         """Returns the first line of `turtles list` that matches."""
@@ -84,3 +100,80 @@ def free_port() -> int:
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         return free.getsockname()[1]
+
+
+type Command = dict[str, Any]
+
+
+class FakeTurtle:
+    """Speaks for a turtle program, in a world that is empty apart from `blocks`."""
+
+    def __init__(self, server: ControlServer, id: int):
+        self._server = server
+        self._id = id
+        self.blocks: dict[Place, dict[str, Any]] = {}
+        self.position: Position | None = None
+        self.fuel = 1000
+        self.seconds_per_command = 0.0
+        self.seen: list[Command] = []
+        self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
+
+    def obey(self, command: Command) -> dict[str, Any] | None:
+        action = command["action"]
+        if action == "setPosition":
+            self.position = Position(*command["arguments"])
+        elif action in MOVES:
+            assert self.position
+            after = self.position.after(action)
+            if after.place in self.blocks:
+                return {"returned": [False, "Movement obstructed"]}
+            self.fuel -= after.place != self.position.place
+            self.position = after
+            return {"returned": [True]}
+        elif action in INSPECTIONS:
+            assert self.position
+            block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
+            return {"returned": [True, block] if block else [False, "No block to inspect"]}
+        return {"returned": []}
+
+    async def connect(self, token: str = ControlServer.token) -> None:
+        self._client = aiohttp.ClientSession()
+        try:
+            self._socket = await self._client.ws_connect(
+                f"{self._server.address}/turtles/{self._id}", headers={"Authorization": f"Bearer {token}"}
+            )
+        except aiohttp.WSServerHandshakeError:
+            await self._client.close()
+            raise
+        self._running = asyncio.create_task(self._run())
+
+    async def _run(self) -> None:
+        async for message in self._socket:
+            command = message.json()
+            self.seen.append(command)
+            await asyncio.sleep(self.seconds_per_command)
+            answer = self.answers(command)
+            if answer is not None:
+                state = {"position": msgspec.to_builtins(self.position), "fuel": self.fuel}
+                with contextlib.suppress(ConnectionResetError):
+                    await self._socket.send_json({"id": command["id"], "seen": self._look(command)} | state | answer)
+
+    def _look(self, command: Command) -> dict[str, Any]:
+        return {side: self.blocks.get(self.position.beside(side)) for side in command.get("look", []) if self.position}
+
+    async def leave(self) -> None:
+        await self._socket.close()
+        await self._client.close()
+
+    @property
+    def hung_up_on(self) -> bool:
+        return self._running.done()
+
+
+@pytest.fixture
+async def turtle(control_server: ControlServer) -> AsyncIterator[FakeTurtle]:
+    turtle = FakeTurtle(control_server, 7)
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online, no position yet, fuel 1000")
+    yield turtle
+    await turtle.leave()

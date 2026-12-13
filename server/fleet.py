@@ -32,6 +32,14 @@ STATUS_INTERVAL = 30.0  # Cloudflare drops a connection after 125 of silence, an
 STATUS_LIMIT = 10.0
 
 
+class TurtleStopped(CommandFailed):
+    """The command was never sent, because someone stopped the turtle."""
+
+
+class TooLittleFuel(CommandFailed):
+    """The move was never sent, because it would leave too little fuel to get home."""
+
+
 class Turtle:
     def __init__(self, state: State, store: Store, map: Map):
         self.state = state
@@ -39,6 +47,9 @@ class Turtle:
         self._map = map
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
+        self._resumed = asyncio.Event()
+        if not state.stopped:
+            self._resumed.set()
         self._most_moves_home: int | None = None
         """The way home takes no more moves than this, or nobody has counted them yet."""
 
@@ -73,11 +84,16 @@ class Turtle:
 
     def stop(self) -> None:
         self.state.stopped = True
+        self._resumed.clear()
         self._store.save(self.state)
 
     def resume(self) -> None:
         self.state.stopped = False
+        self._resumed.set()
         self._store.save(self.state)
+
+    async def until_resumed(self) -> None:
+        await self._resumed.wait()
 
     def last_commands(self, count: int) -> list[LoggedCommand]:
         return self._store.last_commands(self.state.id, count)
@@ -115,7 +131,7 @@ class Turtle:
             await self._check_move(action)
         # This comes last, since someone can stop the turtle while the map is searched.
         if self.state.stopped:
-            raise CommandFailed(f"turtle {self.state.id} is stopped")
+            raise TurtleStopped(f"turtle {self.state.id} is stopped")
 
     async def _check_move(self, move: Move) -> None:
         position, home, fuel = self.state.position, self.state.home, self.state.fuel
@@ -134,7 +150,7 @@ class Turtle:
             return
         moves_home = await self._moves_between(place, home.place)
         if moves_home > fuel_left:
-            raise CommandFailed(
+            raise TooLittleFuel(
                 f"the move would leave turtle {self.state.id} with {fuel_left} fuel, "
                 f"and it needs {moves_home} to get home from there"
             )

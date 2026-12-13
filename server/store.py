@@ -1,7 +1,8 @@
 import sqlite3
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import msgspec
 from msgspec import Struct
@@ -27,6 +28,17 @@ CREATE TABLE IF NOT EXISTS commands (
     failure TEXT
 );
 CREATE INDEX IF NOT EXISTS commands_by_turtle ON commands (turtle, id);
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    turtle INTEGER NOT NULL,
+    script TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    state TEXT NOT NULL,
+    problem TEXT,
+    started REAL,
+    ended REAL
+);
+CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
 """
 
 
@@ -48,8 +60,20 @@ class LoggedCommand(Struct):
     failure: str | None
 
 
+class Job(Struct):
+    id: int
+    turtle: int
+    script: str
+    arguments: dict[str, Any]
+    state: Literal["waiting", "running", "done", "failed", "cancelled"] = "waiting"
+    problem: str | None = None
+    """Why the job failed."""
+    started: float | None = None
+    ended: float | None = None
+
+
 class Store:
-    """The state of every turtle, and the log of every command and its result."""
+    """The state of every turtle, its jobs, and the log of every command and its result."""
 
     def __init__(self, path: Path):
         self._db = sqlite3.connect(path, autocommit=True)
@@ -96,6 +120,41 @@ class Store:
             LoggedCommand(id, action, msgspec.json.decode(arguments), sent, _decode(result, Result), failure)
             for id, action, arguments, sent, result, failure in rows
         ]
+
+    def add_job(self, turtle: int, script: str, arguments: dict[str, Any]) -> Job:
+        cursor = self._db.execute(
+            "INSERT INTO jobs (turtle, script, arguments, state) VALUES (?, ?, ?, 'waiting')",
+            (turtle, script, _encode(arguments)),
+        )
+        assert cursor.lastrowid is not None
+        return Job(cursor.lastrowid, turtle, script, arguments)
+
+    def save_job(self, job: Job) -> None:
+        self._db.execute(
+            "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ? WHERE id = ?",
+            (job.state, job.problem, job.started, job.ended, job.id),
+        )
+
+    def job(self, id: int) -> Job | None:
+        return next(self._jobs("WHERE id = ?", id), None)
+
+    def last_jobs(self, count: int) -> list[Job]:
+        return list(self._jobs("ORDER BY id DESC LIMIT ?", count))
+
+    def last_started_job(self, turtle: int) -> Job | None:
+        return next(self._jobs("WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1", turtle), None)
+
+    def unfinished_jobs(self) -> list[Job]:
+        return list(self._jobs("WHERE state IN ('waiting', 'running')"))
+
+    def _jobs(self, which: str, *values: int) -> Iterator[Job]:
+        rows = self._db.execute(
+            f"SELECT id, turtle, script, arguments, state, problem, started, ended FROM jobs {which}", values
+        )
+        return (
+            Job(id, turtle, script, msgspec.json.decode(arguments), *rest)
+            for id, turtle, script, arguments, *rest in rows
+        )
 
 
 def _encode(value: Any) -> str | None:

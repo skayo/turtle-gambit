@@ -9,7 +9,9 @@ from msgspec import Struct
 
 from server.connection import CommandFailed
 from server.fleet import DEFAULT_LIMIT, Fleet, Turtle
+from server.jobs import Jobs
 from server.messages import Position
+from server.script import JobRefused
 
 
 class CommandRequest(Struct):
@@ -18,7 +20,16 @@ class CommandRequest(Struct):
     limit: float = DEFAULT_LIMIT
 
 
-def local_app(fleet: Fleet) -> web.Application:
+class JobRequest(Struct):
+    script: str
+    arguments: list[Any] = []
+    options: dict[str, Any] = {}
+
+
+def local_app(fleet: Fleet, jobs: Jobs) -> web.Application:
+    def described(turtle: Turtle) -> dict[str, Any]:
+        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": jobs.running_or_failed(turtle)}
+
     def named(request: web.Request) -> Turtle:
         id = int(request.match_info["id"])
         turtle = fleet.get(id)
@@ -26,41 +37,67 @@ def local_app(fleet: Fleet) -> web.Application:
             raise CommandFailed(f"no turtle with the ID {id} has ever connected")
         return turtle
 
+    def idle(request: web.Request) -> Turtle:
+        turtle = named(request)
+        job = jobs.running(turtle)
+        if job is not None:
+            raise JobRefused(
+                f"turtle {job.turtle} is busy with {job.script}, and `turtles cancel {job.turtle}` ends that"
+            )
+        return turtle
+
     def chosen(request: web.Request) -> list[Turtle]:
         return [named(request)] if "id" in request.match_info else list(fleet)
 
     async def turtles(request: web.Request) -> web.Response:
-        return _json([_described(turtle) for turtle in fleet])
+        return _json([described(turtle) for turtle in fleet])
 
     async def turtle(request: web.Request) -> web.Response:
         turtle = named(request)
-        return _json(_described(turtle) | {"last_commands": turtle.last_commands(10)})
+        return _json(described(turtle) | {"last_commands": turtle.last_commands(10)})
 
     async def command(request: web.Request) -> web.Response:
-        turtle = named(request)
+        turtle = idle(request)
         asked = msgspec.json.decode(await request.read(), type=CommandRequest)
         returned = await turtle.command(asked.action, asked.arguments, asked.limit)
-        return _json(_described(turtle) | {"returned": returned})
+        return _json(described(turtle) | {"returned": returned})
 
     async def position(request: web.Request) -> web.Response:
-        turtle = named(request)
+        turtle = idle(request)
         await turtle.set_position(msgspec.json.decode(await request.read(), type=Position))
-        return _json(_described(turtle))
+        return _json(described(turtle))
 
     async def home(request: web.Request) -> web.Response:
         turtle = named(request)
         turtle.set_home()
-        return _json(_described(turtle))
+        return _json(described(turtle))
+
+    async def start_job(request: web.Request) -> web.Response:
+        asked = msgspec.json.decode(await request.read(), type=JobRequest)
+        return _json(await jobs.start(named(request), asked.script, asked.arguments, asked.options))
+
+    async def cancel(request: web.Request) -> web.Response:
+        return _json(jobs.cancel(named(request)))
+
+    async def last_jobs(request: web.Request) -> web.Response:
+        return _json(jobs.last(20))
+
+    async def job(request: web.Request) -> web.Response:
+        id = int(request.match_info["id"])
+        found = jobs.get(id)
+        if found is None:
+            raise JobRefused(f"there is no job {id}")
+        return _json(found)
 
     async def stop(request: web.Request) -> web.Response:
         for turtle in chosen(request):
             turtle.stop()
-        return _json([_described(turtle) for turtle in chosen(request)])
+        return _json([described(turtle) for turtle in chosen(request)])
 
     async def resume(request: web.Request) -> web.Response:
         for turtle in chosen(request):
             turtle.resume()
-        return _json([_described(turtle) for turtle in chosen(request)])
+        return _json([described(turtle) for turtle in chosen(request)])
 
     async def block(request: web.Request) -> web.Response:
         x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
@@ -76,6 +113,10 @@ def local_app(fleet: Fleet) -> web.Application:
             web.put(r"/turtles/{id:-?\d+}/home", home),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
+            web.post(r"/turtles/{id:-?\d+}/jobs", start_job),
+            web.post(r"/turtles/{id:-?\d+}/cancel", cancel),
+            web.get("/jobs", last_jobs),
+            web.get(r"/jobs/{id:\d+}", job),
             web.post("/stop", stop),
             web.post("/resume", resume),
             web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),
@@ -88,14 +129,10 @@ def local_app(fleet: Fleet) -> web.Application:
 async def _report_failures(request: web.Request, handler: Handler) -> web.StreamResponse:
     try:
         return await handler(request)
-    except CommandFailed as failure:
+    except (CommandFailed, JobRefused) as failure:
         return _json({"error": str(failure)}, status=409)
     except msgspec.DecodeError as problem:
         return _json({"error": str(problem)}, status=400)
-
-
-def _described(turtle: Turtle) -> dict[str, Any]:
-    return msgspec.structs.asdict(turtle.state) | {"online": turtle.online}
 
 
 def _json(value: Any, status: int = 200) -> web.Response:

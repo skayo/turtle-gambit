@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, and the fuel rule, for turtles that take single commands.
-Not built yet: scripts, jobs, goals, the GUI, the dig rules, and everything that keeps track of an inventory.
+Built so far: the turtle program, the control server, the command line tool, the map, the fuel rule, and scripts that run as jobs.
+Not built yet: goals, the GUI, the dig rules, and everything that keeps track of an inventory.
 
 ## The modules
 
@@ -17,6 +17,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The control server** (`server/`, Python) makes the decisions.
   It holds every turtle's connection, runs the jobs, hands jobs from the goals to idle turtles, and checks every command before sending it.
 - **Scripts** (`scripts/`, Python) and **goals** (`goals/`, Python) are written by agents and run by the control server.
+  `docs/scripts.md` says how to write a script.
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
@@ -30,14 +31,16 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Scripts can call each other.
 - A **job** is one script running on one turtle.
   A turtle runs one job at a time, and its other jobs wait in a queue.
+  Until its job ends, it takes no single commands, since a move the script did not make would put the script off.
 - A **goal**, such as "strip mine this area", produces jobs.
   When a turtle is idle, the control server hands it the goal's next job.
 
 Scripts and goals always run inside the control server, and no agent takes part while they run.
+Each job's script has a thread of its own, so one that never returns holds up no other turtle.
 
 ## What the control server keeps
 
-- **State**: each turtle's position, facing, fuel, inventory, and job.
+- **State**: each turtle's position, facing, home, fuel, inventory, and jobs.
 - **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
@@ -59,11 +62,15 @@ It has three parts:
   If the map knows no such way, the rule counts the straight distance.
 - **The stop switch** halts a turtle at once, from the GUI or the command line tool.
   The action under way finishes, which takes at most 0.4 seconds, and every command after it is refused until someone resumes the turtle.
+  A job waits in the meantime, and carries on when the turtle is resumed.
+  `turtles cancel` ends the job for good instead.
 
 ## When a job fails
 
 A script deals with the problems it can.
 When it cannot, the turtle parks, its status says why, and the GUI shows that it needs help.
+The jobs waiting behind it are cancelled, since they were counting on it.
+A job also fails when its turtle goes offline and when the control server stops.
 The control server never starts an agent.
 
 ## Position

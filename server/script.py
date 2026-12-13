@@ -1,0 +1,161 @@
+"""What a script works with, and how the control server finds it. `docs/scripts.md` says how to write one."""
+
+import importlib
+import inspect
+import sys
+import threading
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, get_type_hints
+
+import msgspec
+
+import scripts
+from server import config, fleet
+from server.connection import CommandFailed
+from server.map import Map
+from server.messages import AIR, Block, Move, Position, failure_in
+
+# The second folder is for scripts that hold something private, since the repo is public.
+FOLDERS = [Path(__file__).parent.parent / "scripts", config.home() / "scripts"]
+
+type Script = Callable[..., None]
+
+
+class JobRefused(Exception):
+    """A job that cannot start. Its text says why."""
+
+
+class ScriptFailed(Exception):
+    """What a script raises when it cannot go on. Its text tells a person why."""
+
+
+class Blocked(CommandFailed):
+    """A move that failed because something is in the way."""
+
+
+class Turtle:
+    """The turtle a script works with.
+
+    Each call is one command, spelled as on https://tweaked.cc/module/turtle.html, and returns once the turtle is done.
+    A call that fails raises CommandFailed, which ends the script unless it catches that.
+    """
+
+    def __init__(self, turtle: fleet.Turtle, map: Map, command: Callable[[str, bool], list[Any]]):
+        self.map = map
+        self._turtle = turtle
+        self._command = command
+        self._looks_around = True
+
+    @property
+    def position(self) -> Position:
+        return self._known(self._turtle.state.position)
+
+    @property
+    def home(self) -> Position:
+        return self._known(self._turtle.state.home)
+
+    @property
+    def fuel(self) -> int:
+        return self._turtle.state.fuel or 0
+
+    def forward(self) -> None:
+        self.move("forward")
+
+    def back(self) -> None:
+        self.move("back")
+
+    def up(self) -> None:
+        self.move("up")
+
+    def down(self) -> None:
+        self.move("down")
+
+    def turnLeft(self) -> None:
+        self.move("turnLeft")
+
+    def turnRight(self) -> None:
+        self.move("turnRight")
+
+    def move(self, move: Move) -> None:
+        """Does the named move, for a script that follows a list of them. Raises Blocked if something is in the way."""
+        reason = failure_in(self._command(move, self._looks_around))
+        if reason is not None:
+            kind = Blocked if reason == "Movement obstructed" else CommandFailed
+            raise kind(f"{move} failed: {reason}")
+
+    def detect(self) -> bool:
+        return self._command("detect", False)[0]
+
+    def detectUp(self) -> bool:
+        return self._command("detectUp", False)[0]
+
+    def detectDown(self) -> bool:
+        return self._command("detectDown", False)[0]
+
+    def inspect(self) -> Block:
+        return self._inspect("inspect")
+
+    def inspectUp(self) -> Block:
+        return self._inspect("inspectUp")
+
+    def inspectDown(self) -> Block:
+        return self._inspect("inspectDown")
+
+    @contextmanager
+    def not_looking(self) -> Generator[None]:
+        """Within this, the turtle does not look around after a move, which is faster and teaches the map less."""
+        before, self._looks_around = self._looks_around, False
+        try:
+            yield
+        finally:
+            self._looks_around = before
+
+    def _inspect(self, action: str) -> Block:
+        found, block = self._command(action, False)
+        return msgspec.convert(block, Block) if found else AIR
+
+    def _known(self, position: Position | None) -> Position:
+        if position is None:
+            raise CommandFailed(f"turtle {self._turtle.state.id} has no position yet")
+        return position
+
+
+_loading = threading.Lock()
+
+
+def load(name: str) -> Script:
+    """Reads a script and every script it calls anew, so that a change to one takes no restart."""
+    names = sorted(path.stem for folder in FOLDERS for path in folder.glob("*.py") if path.stem != "__init__")
+    if name not in names:
+        raise JobRefused(f"there is no script called {name}, only {', '.join(names)}")
+    with _loading:
+        scripts.__path__ = [str(folder) for folder in FOLDERS]
+        for module in [module for module in sys.modules if module.startswith("scripts.")]:
+            del sys.modules[module]
+        importlib.invalidate_caches()
+        try:
+            script = getattr(importlib.import_module(f"scripts.{name}"), name)
+        except Exception as problem:
+            raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
+    return script
+
+
+def arguments_for(script: Script, values: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+    """Gives each value the name of its parameter, and refuses one of the wrong type."""
+    _, *parameters = inspect.signature(script).parameters.values()
+    signature = inspect.Signature(parameters)
+    types = get_type_hints(script)
+    try:
+        arguments = signature.bind(*values, **options).arguments
+        return {name: _converted(name, value, types.get(name, Any)) for name, value in arguments.items()}
+    except TypeError as problem:
+        raise JobRefused(f"{script.__name__} takes {signature}: {problem}") from None
+
+
+def _converted(name: str, value: Any, type: Any) -> Any:
+    try:
+        return msgspec.convert(value, type)
+    except msgspec.ValidationError as problem:
+        raise TypeError(f"{name}: {problem}") from None

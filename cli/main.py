@@ -2,11 +2,13 @@ import argparse
 import json
 import socket
 import sys
+import time
 from datetime import datetime
 from http.client import HTTPConnection
 from typing import Any
 
 from server import config
+from server.messages import failure_in
 
 
 def main() -> None:
@@ -38,6 +40,24 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(run=_send)
 
     command = commands.add_parser(
+        "run",
+        help="start a script on a turtle, as a job",
+        description="SCRIPT is a file in scripts/. The job waits in line if the turtle has one already.",
+    )
+    command.add_argument("id", type=int, metavar="ID")
+    command.add_argument("script", metavar="SCRIPT")
+    command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 63 -40 look=false")
+    command.add_argument("--wait", action="store_true", help="wait until the job ends, and exit with 1 if it fails")
+    command.set_defaults(run=_run)
+
+    command = commands.add_parser("cancel", help="end a turtle's job for good, and drop the jobs behind it")
+    command.add_argument("id", type=int, metavar="ID")
+    command.set_defaults(run=_cancel)
+
+    command = commands.add_parser("jobs", help="show the last jobs of every turtle")
+    command.set_defaults(run=_jobs)
+
+    command = commands.add_parser(
         "position",
         help="tell a turtle where it is",
         description="Look at the turtle in the game with F3 open. The lines under Targeted Block show its coordinates "
@@ -60,7 +80,7 @@ def _parser() -> argparse.ArgumentParser:
 
     for switch, help in {
         "stop": "stop a turtle, or every turtle, until it is resumed",
-        "resume": "let a stopped turtle, or every turtle, take commands again",
+        "resume": "let a stopped turtle, or every turtle, carry on",
     }.items():
         command = commands.add_parser(switch, help=help)
         command.add_argument("id", type=int, metavar="ID", nargs="?")
@@ -94,6 +114,8 @@ def _list(asked: argparse.Namespace) -> int:
 def _show(asked: argparse.Namespace) -> int:
     turtle = _request("GET", f"/turtles/{asked.id}")
     print(f"{_described(turtle)}, {_home_of(turtle)}")
+    if turtle["job"]:
+        print(_job(turtle["job"]))
     for command in turtle["last_commands"]:
         sent = f"{command['action']} {_values(command['arguments'])}".strip()
         line = f"  {command['id']}  {_time(command['sent'])}  {sent}: {_outcome(command)}"
@@ -108,7 +130,36 @@ def _send(asked: argparse.Namespace) -> int:
     turtle = _request("POST", f"/turtles/{asked.id}/commands", body)
     print(_values(turtle["returned"]))
     print(_described(turtle))
-    return 1 if _is_failure(turtle["returned"]) else 0
+    return 0 if failure_in(turtle["returned"]) is None else 1
+
+
+def _run(asked: argparse.Namespace) -> int:
+    options = dict(argument.split("=", 1) for argument in asked.arguments if "=" in argument)
+    body = {
+        "script": asked.script,
+        "arguments": [_argument(argument) for argument in asked.arguments if "=" not in argument],
+        "options": {name: _argument(value) for name, value in options.items()},
+    }
+    job = _request("POST", f"/turtles/{asked.id}/jobs", body)
+    print(_job(job))
+    if not asked.wait:
+        return 0
+    while job["state"] in ("waiting", "running"):
+        time.sleep(0.2)
+        job = _request("GET", f"/jobs/{job['id']}")
+    print(_job(job))
+    return 0 if job["state"] == "done" else 1
+
+
+def _cancel(asked: argparse.Namespace) -> int:
+    print(_job(_request("POST", f"/turtles/{asked.id}/cancel")))
+    return 0
+
+
+def _jobs(asked: argparse.Namespace) -> int:
+    for job in _request("GET", "/jobs"):
+        print(_job(job))
+    return 0
 
 
 def _position(asked: argparse.Namespace) -> int:
@@ -155,9 +206,26 @@ def _described(turtle: dict[str, Any]) -> str:
     parts.append(_spot(position) if position else "no position yet")
     if turtle["fuel"] is not None:
         parts.append(f"fuel {turtle['fuel']}")
+    job = turtle["job"]
+    if job and job["state"] == "failed":
+        parts.append(f"needs help: {job['problem']}")
+    elif job:
+        parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job)}")
     if not turtle["online"] and turtle["last_seen"] is not None:
         parts.append(f"last seen {_time(turtle['last_seen'])}")
     return ", ".join(parts)
+
+
+def _job(job: dict[str, Any]) -> str:
+    took = (
+        "" if job["started"] is None or job["ended"] is None else f" after {job['ended'] - job['started']:.1f} seconds"
+    )
+    problem = f": {job['problem']}" if job["problem"] else ""
+    return f"job {job['id']} on turtle {job['turtle']}, {_call(job)}, {job['state']}{took}{problem}"
+
+
+def _call(job: dict[str, Any]) -> str:
+    return " ".join([job["script"], *(f"{name}={json.dumps(value)}" for name, value in job["arguments"].items())])
 
 
 def _home_of(turtle: dict[str, Any]) -> str:
@@ -180,11 +248,6 @@ def _outcome(command: dict[str, Any]) -> str:
 def _values(values: list[Any]) -> str:
     """Keeps text in quotes, since some of it comes from the game, where other players can write it."""
     return " ".join(map(json.dumps, values))
-
-
-def _is_failure(returned: list[Any]) -> bool:
-    """A turtle function fails with false and a reason. A false alone answers a question, such as detect."""
-    return len(returned) == 2 and returned[0] is False and isinstance(returned[1], str)
 
 
 def _time(seconds: float) -> str:
