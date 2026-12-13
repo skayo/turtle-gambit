@@ -78,7 +78,7 @@ The turtle program needs none, since the control server sends nothing while the 
 
 - Every ore of the game itself has the tag `c:ores` in what `turtle.inspect()` returns.
   In the pack's files, so do the other mods' ores, except a few that only have one below it, such as `c:ores/allthemodium`.
-  On the pack's server, each of the 13 kinds of ore that a turtle met by 2026-12-13 had it, from 8 mods.
+  On the pack's server, all 68 kinds of ore that a turtle met by 2026-12-13 had it, from the game itself and 12 mods.
 - A block is a peripheral to a turtle beside it if it is a turtle or a computer, or if it holds items, fluids, or energy.
   That goes for a chest, a furnace, and a hopper, and not for an ender chest.
   `turtle.inspect()` does not tell, so the turtle program asks `peripheral.isPresent` and adds the tag `turtle-gambit:peripheral`.
