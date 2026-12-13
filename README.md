@@ -7,6 +7,7 @@ The aim is a fleet that mines, builds, and grows itself from one turtle, by runn
 
 So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
 It also strip mines an area for hours, on the coal it finds, and brings the rest home to a storage that every turtle can take items from.
+With a Geo Scanner, it sees through the rock around it, and digs only the ores it is told to.
 Given a goal, such as strip mining or digging out a mine, several turtles share the work, and carry on after a lost connection.
 It sets up another turtle, which then joins the fleet by itself.
 A turtle with an axe goes around its trees, cuts down those that have grown, plants the next ones, and brings the wood home.
@@ -39,6 +40,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 6. Give the turtles a storage at home, as [`docs/storage.md`](docs/storage.md) says, and write down where they mine, as [`docs/jobs.md`](docs/jobs.md) says.
 7. Have them mine ore at heights 26 and 20 of a mine called hill with `uv run turtles goal strip_mine hill "[26,20]"`, or dig out all its stone with `uv run turtles goal quarry hill`.
    With `--preview` at the end, the page only shows on its map what that would dig.
+   Turtles with a Geo Scanner dig only its diamonds with `uv run turtles goal mine_ore hill '["diamond"]'`.
 8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
    [`docs/replication.md`](docs/replication.md) says what the first turtle has to carry for that.
 

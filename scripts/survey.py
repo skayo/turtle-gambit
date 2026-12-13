@@ -4,16 +4,14 @@ from itertools import batched
 
 from scripts.go_home import go_home
 from scripts.go_to import go_to
+from server.base import Column
 from server.fleet import TooLittleFuel
 from server.map import Map
 from server.messages import AIR
-from server.script import NoWay, Turtle
+from server.script import SCAN_REACH, NoWay, Turtle
 from server.way import Goal
 
-REACH = 8
-SPAN = 2 * REACH + 1  # how wide and how high a scan is
-
-type Column = tuple[int, int]
+SPAN = 2 * SCAN_REACH + 1  # how wide and how high a scan is
 
 
 def survey(turtle: Turtle, x1: int, z1: int, x2: int, z2: int) -> None:
@@ -44,6 +42,11 @@ def squares(x1: int, z1: int, x2: int, z2: int) -> Iterator[list[Column]]:
             yield [(x, z) for x in xs for z in zs]
 
 
+def middle_of(square: list[Column]) -> Column:
+    (west, north), (east, south) = square[0], square[-1]
+    return (west + east) // 2, (north + south) // 2
+
+
 def _survey(turtle: Turtle, square: list[Column]) -> None:
     tried: set[Goal] = set()
     while (
@@ -60,7 +63,7 @@ def _survey(turtle: Turtle, square: list[Column]) -> None:
 def _rise_above_what_is_around(turtle: Turtle) -> None:
     """Where no turtle has looked yet, trees and walls are found only by bumping into them."""
     x, y, z = turtle.position.place
-    top = turtle.map.highest_block((x - REACH, z - REACH), (x + REACH, z + REACH))
+    top = turtle.map.highest_block((x - SCAN_REACH, z - SCAN_REACH), (x + SCAN_REACH, z + SCAN_REACH))
     if top is not None and top >= y:
         with suppress(NoWay):
             go_to(turtle, x, top + 1, z, look=False)
@@ -68,8 +71,7 @@ def _rise_above_what_is_around(turtle: Turtle) -> None:
 
 def _places_to_scan(map: Map, square: list[Column]) -> Iterator[Goal]:
     """Where a scan would show more of the land in a square, the best place first."""
-    (west, north), (east, south) = square[0], square[-1]
-    x, z = middle = (west + east) // 2, (north + south) // 2
+    x, z = middle = middle_of(square)
     tops = {column: map.highest(*column) for column in square}
     for unseen_x, unseen_z in sorted(
         (column for column, top in tops.items() if top is None), key=lambda column: _apart(column, middle)
@@ -78,7 +80,7 @@ def _places_to_scan(map: Map, square: list[Column]) -> Iterator[Goal]:
     # Something that reaches up to the top of what is known can go on above it.
     covered = [top for column, top in tops.items() if top is not None and not _is_air(map, column, top)]
     if covered:
-        yield x, max(covered) + REACH, z
+        yield x, max(covered) + SCAN_REACH, z
     open_ends = [
         (column, bottom)
         for column, top in tops.items()

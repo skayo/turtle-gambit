@@ -26,6 +26,9 @@ from server.messages import AIR, Block, Equipment, Move, Place, Position, Stack,
 # The second folder of each is for what holds something private, since the repo is public.
 FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for kind in ("scripts", "goals")}
 
+SCAN_REACH = 8
+"""How far a Geo Scanner sees in each direction."""
+
 GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
 
@@ -190,7 +193,7 @@ class Turtle:
         return self._inspect("inspectDown")
 
     def scan(self) -> None:
-        """Puts every block up to 8 away in each direction on the map. It takes a Geo Scanner on one side.
+        """Puts every block up to SCAN_REACH away in each direction on the map. It takes a Geo Scanner on one side.
 
         The scanner rests for 2 seconds after each scan, and this waits until it is ready.
         """

@@ -114,8 +114,20 @@ In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down t
   `docs/pack.md` says which ore lies at which height.
 - `quarry(turtle, x1, z1, x2, z2, y)` digs out all the rock of such an area, three blocks high around that height.
   Gravel that falls in from above stays on the floor.
+- `mine_ore(turtle, x1, z1, x2, z2, y, ores)` digs only the ores you name out of such an area, as the next section says.
 
-The goals `strip_mine` and `quarry` do the same for a whole mine, at each of several heights, and several turtles can share them.
+The goals `strip_mine`, `quarry`, and `mine_ore` do the same for a whole mine, at each of several heights, and several turtles can share them.
+
+## Digging only the ores you name
+
+`turtles goal mine_ore hill '["diamond", "gold"]'` has the turtles with a Geo Scanner dig only those ores out of the mine, and bring them home.
+Each scans 17 by 17 blocks at a time, up to 8 above and below it, and always goes to the nearest of those ores next.
+
+- An ore goes by what comes after `c:ores/` in its tags, which is the same in every mod, and in stone and deepslate.
+  The goal refuses one that no turtle has seen yet, and names those that it knows.
+  To look for a new one, start the script `mine_ore` where it may be.
+- Without heights, the goal starts at the bottom of the mine and goes all the way up.
+  `docs/pack.md` says which ore lies at which height, and heights 17 apart leave nothing out.
 
 ## Keeping items and fetching them
 

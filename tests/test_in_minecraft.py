@@ -535,6 +535,36 @@ async def test_a_strip_mine_leaves_no_ore_it_saw_and_the_map_right(control_serve
     assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
 
 
+@has_scanners
+async def test_a_turtle_brings_home_only_the_ores_it_is_told_to(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 4, -38, 4, scans=True)
+    build_storage(minecraft, 4, -38, 5)
+    minecraft.run("item replace block 3 -38 5 container.0 with minecraft:coal 64")
+    minecraft.run("fill 5 -60 0 30 -40 24 minecraft:deepslate")
+    control_server.write_base("[mines.hill]\ncorners = [[6, 1], [25, 17]]\ntop = -41\nshafts = [[8, 4]]\n")
+    chance = random.Random(4)
+    for _ in range(60):
+        x, y, z = chance.randrange(6, 28), chance.randrange(-58, -44), chance.randrange(1, 22)
+        ore = chance.choice(["deepslate_iron_ore", "deepslate_gold_ore", "deepslate_diamond_ore", "gravel"])
+        minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
+
+    def count(ore: str) -> int:
+        area = [(x, y, z) for x in range(6, 26) for y in range(-58, -41) for z in range(1, 18)]
+        return sum(minecraft.is_block(f"minecraft:{ore}", *place) for place in area)
+
+    iron, diamonds, gold = (count(f"deepslate_{kind}_ore") for kind in ("iron", "diamond", "gold"))
+    minecraft.run("tick rate 200")
+    await run(control_server, "mine_ore", 6, 1, 25, 17, -50, '["diamond", "gold"]')
+    assert count("deepslate_diamond_ore") == count("deepslate_gold_ore") == 0
+    assert minecraft.turtle_is_at(7, 4, -38, 4, "north")
+    held = await stored(control_server)
+    assert (held["minecraft:diamond"], held["minecraft:raw_gold"]) == (diamonds, gold)
+    assert held["minecraft:raw_iron"] < iron / 2
+    assert held["minecraft:cobbled_deepslate"] < 5 * (diamonds + gold)
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_turtle_refuels_with_lava_from_a_cauldron_and_waits_for_more(
     control_server: ControlServer, minecraft: Minecraft
 ):

@@ -1,8 +1,9 @@
 import sqlite3
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from contextlib import closing
+from math import prod
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,11 @@ CREATE TABLE IF NOT EXISTS blocks (
     tags TEXT NOT NULL
 ) WITHOUT ROWID;
 """
+
+BETWEEN = "x BETWEEN ? AND ? AND z BETWEEN ? AND ? AND y BETWEEN ? AND ?"
+
+# Every mod tags its ores this way, with the kind behind it.
+ORES = "c:ores/"
 
 
 class Map:
@@ -62,16 +68,28 @@ class Map:
             return True
         return False if seen >= blocks_since else None
 
-    def ores(self, low: Place, high: Place) -> list[Place]:
-        """Every place between two corners, themselves included, where a turtle last saw ore."""
-        (x1, y1, z1), (x2, y2, z2) = low, high
+    def ores(self, low: Place, high: Place, kinds: Collection[str] | None = None) -> list[Place]:
+        """Every place between two corners, themselves included, where a turtle last saw ore.
+
+        With `kinds`, such as "diamond", only those where it is one of these.
+        """
         with self._lock:
-            names = [name for name, tags in self._tags.items() if Block(name, tags=tags).is_ore]
+            names = [name for name, tags in self._tags.items() if _is_ore(Block(name, tags=tags), kinds)]
             return self._db.execute(
-                "SELECT x, y, z FROM map WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ? AND y BETWEEN ? AND ? "
-                f"AND block IN ({', '.join('?' * len(names))})",
-                (x1, x2, z1, z2, y1, y2, *names),
+                f"SELECT x, y, z FROM map WHERE {BETWEEN} AND block IN ({', '.join('?' * len(names))})",
+                (*_bounds(low, high), *names),
             ).fetchall()
+
+    def kinds_of_ore(self) -> set[str]:
+        """Every kind that turtles have met, such as "diamond", which is the same in stone and in deepslate."""
+        with self._lock:
+            return {tag.removeprefix(ORES) for tags in self._tags.values() for tag in tags if tag.startswith(ORES)}
+
+    def knows(self, low: Place, high: Place) -> bool:
+        """Whether turtles have looked at every place between two corners, themselves included."""
+        with self._lock:
+            [(known,)] = self._db.execute(f"SELECT count(*) FROM map WHERE {BETWEEN}", _bounds(low, high))
+        return known == prod(b - a + 1 for a, b in zip(low, high, strict=True))
 
     def highest(self, x: int, z: int) -> int | None:
         """The height of the highest place with this x and z where a turtle has looked, or None if none has."""
@@ -167,6 +185,15 @@ class Map:
             return None
         name, state, seen = row
         return Block(name, msgspec.json.decode(state), self._tags[name]), seen
+
+
+def _bounds(low: Place, high: Place) -> tuple[int, ...]:
+    """What goes into BETWEEN."""
+    return tuple(bound for axis in (0, 2, 1) for bound in (low[axis], high[axis]))
+
+
+def _is_ore(block: Block, kinds: Collection[str] | None) -> bool:
+    return block.is_ore if kinds is None else any(ORES + kind in block.tags for kind in kinds)
 
 
 def _encode(values: Mapping[str, object]) -> str:
