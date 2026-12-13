@@ -12,12 +12,12 @@ Read the doc for the moment you are in, before you act:
 - Before you work on the connection between a turtle and the control server, read `docs/connection.md`.
 - Before you call a change to the turtle program or the control server done, read `docs/testing.md`, which says how to try it on real turtles without anyone in the game.
 - Before you work on a turtle making another turtle, read `docs/replication.md`.
-- Before you rely on chunk loading, claims, an Advanced Peripherals upgrade, or any other mod, read `docs/pack.md`.
+- Before you pick where to mine, or rely on chunk loading, claims, an Advanced Peripherals upgrade, or any other mod, read `docs/pack.md`.
 - Before you suggest, plan, or revisit a design choice, read `docs/decisions.md`.
 - When you doubt a fact in `docs/`, or a doc points there, read its source in `research/`.
   Those notes are dated and never updated.
 
-The facts in `docs/` were read from source code and config on 2026-12-12, and only those that say so have been tested in the game.
+The facts in `docs/` were read from source code and config on 2026-12-12 and 2026-12-13, and only those that say so have been tested in the game.
 The design depends on each fact marked **untested**, so test it in the game before you build on it.
 
 This repo is public, so write every file and commit message for a stranger to read.

@@ -30,6 +30,28 @@ A turtle equips each of these like any other upgrade, and its program reaches it
   Make sure the destination is empty, since the warp does not check.
   A failed warp still spends its fuel.
 
+## Ores
+
+These numbers come from a simulation that fills solid ground with the ore veins from the pack's files, so caves are left out.
+
+About 1 block in 20 is ore, in more than 40 kinds.
+Out of every 1,000 blocks at a height, these are:
+
+| Height | Iron | Coal | Redstone | Gold | Diamond | Every kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50 | 1 | 9 | 0 | 0 | 0 | 38 |
+| 26 | 5 | 5 | 0 | 0 | 0 | 46 |
+| 10 | 5 | 2 | 1 | 1 | 0 | 50 |
+| -10 | 3 | 0 | 1 | 2 | 1 | 59 |
+| -30 | 1 | 0 | 1 | 2 | 2 | 47 |
+| -54 | 1 | 0 | 4 | 1 | 2 | 37 |
+
+- The script `strip_mine` takes 10 to 15 ore blocks a minute.
+  Its tunnels are 3 blocks apart, and wider ones would be at most 14% faster and take less from the same area.
+- From height -30 to 0, a turtle's 16 slots are full after about 4 minutes of mining, with some 9 kinds of ore and 6 kinds of stone in them.
+- A mine of 48 by 48 blocks beside the turtle's home takes 2,700 to 4,600 fuel, with a trip home whenever the slots are full.
+  From height 26 up, it finds more than that in coal, and at -10 it finds none.
+
 ## Chunk loading
 
 A turtle runs only in a loaded chunk.
