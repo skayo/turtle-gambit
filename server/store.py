@@ -89,14 +89,18 @@ class LoggedCommand(Struct):
     failure: str | None
 
 
+type JobState = Literal["waiting", "running", "done", "failed", "cut off", "cancelled"]
+"""A job is cut off when its turtle loses its connection or the control server stops, with nothing wrong in the game."""
+
+
 class Job(Struct):
     id: int
     turtle: int
     script: str
     arguments: dict[str, Any]
-    state: Literal["waiting", "running", "done", "failed", "cancelled"] = "waiting"
+    state: JobState = "waiting"
     problem: str | None = None
-    """Why the job failed."""
+    """Why the job failed or was cut off."""
     started: float | None = None
     ended: float | None = None
 

@@ -125,13 +125,13 @@ async def test_a_script_that_never_returns_holds_up_nothing_and_can_be_cancelled
             await asyncio.sleep(0.05)
 
 
-async def test_a_job_fails_when_its_turtle_goes_offline(control_server: ControlServer, turtle: FakeTurtle):
+async def test_a_job_is_cut_off_when_its_turtle_goes_offline(control_server: ControlServer, turtle: FakeTurtle):
     turtle.seconds_per_command = 0.1
     await control_server.turtles("run", 7, "climb", 100)
     await asyncio.sleep(0.5)
     await turtle.leave()
     # The connection closes during a command or between two.
-    await control_server.wait_for("offline, .* needs help: (the connection closed before|turtle 7 is offline)")
+    await control_server.wait_for("offline, .* was cut off: (the connection closed before|turtle 7 is offline)")
 
 
 async def test_a_turtle_with_a_job_takes_no_other_commands(control_server: ControlServer, turtle: FakeTurtle):
@@ -200,7 +200,7 @@ async def test_a_job_that_cannot_start_is_refused(control_server: ControlServer,
 
 
 @pytest.mark.parametrize("end", [ControlServer.stop, ControlServer.crash])
-async def test_a_job_cut_off_by_the_end_of_the_control_server_has_failed(
+async def test_the_end_of_the_control_server_cuts_off_its_jobs(
     control_server: ControlServer, turtle: FakeTurtle, end: Callable[[ControlServer], Awaitable[None]]
 ):
     turtle.seconds_per_command = 0.1
@@ -208,10 +208,8 @@ async def test_a_job_cut_off_by_the_end_of_the_control_server_has_failed(
     await control_server.turtles("run", 7, "climb", 1)
     await end(control_server)
     await control_server.start()
-    assert (
-        "needs help: the control server stopped while this job was running"
-        in (await control_server.turtles("list")).text
-    )
+    reason = "was cut off: the control server stopped while this job was running"
+    assert reason in (await control_server.turtles("list")).text
     last, first = (await control_server.turtles("jobs")).text.splitlines()
     assert "cancelled" in last
-    assert "failed" in first
+    assert "cut off" in first

@@ -7,7 +7,7 @@ from typing import Any, TypeIs
 import msgspec
 from aiohttp.web import WebSocketResponse
 
-from server.connection import CommandFailed, Connection
+from server.connection import CommandFailed, Connection, ConnectionLost
 from server.feed import Feed
 from server.map import Map
 from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Side, chunk_of, written
@@ -224,7 +224,7 @@ class Turtle:
 
     async def _send(self, action: str, arguments: list[Any], limit: float, look: tuple[Side, ...] = ()) -> list[Any]:
         if self._connection is None:
-            raise CommandFailed(f"turtle {self.state.id} is offline")
+            raise ConnectionLost(f"turtle {self.state.id} is offline")
         id = self._store.log_command(self.state.id, action, arguments)
         try:
             result = await self._ask(Command(id, action, arguments, look), limit)
@@ -238,7 +238,7 @@ class Turtle:
 
     async def _ask(self, command: Command, limit: float) -> Result:
         if self._connection is None:
-            raise CommandFailed(f"turtle {self.state.id} is offline")
+            raise ConnectionLost(f"turtle {self.state.id} is offline")
         try:
             result = await self._connection.ask(command, limit)
         except CommandFailed:

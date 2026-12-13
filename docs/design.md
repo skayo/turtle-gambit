@@ -89,8 +89,11 @@ It has three parts:
 
 A script deals with the problems it can.
 When it cannot, the turtle parks, its status says why, and the GUI shows that it needs help.
-The jobs waiting behind it are cancelled, since they were counting on it.
-A job also fails when its turtle goes offline and when the control server stops.
+
+A job is cut off when its turtle loses its connection and when the control server stops.
+Nothing is wrong in the game then, so it only has to be started again.
+
+Either way, the jobs waiting behind it are cancelled, since they were counting on it.
 The control server never starts an agent.
 
 ## Position

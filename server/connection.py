@@ -10,6 +10,10 @@ class CommandFailed(Exception):
     """A command that was refused, went unanswered, or raised an error on the turtle. Its text says which."""
 
 
+class ConnectionLost(CommandFailed):
+    """The turtle is offline, or went offline before it answered."""
+
+
 class Connection:
     """A turtle's open socket, which carries one command at a time.
 
@@ -35,9 +39,9 @@ class Connection:
                 self.has_answered = True
                 return result
         except TimeoutError:
-            raise CommandFailed(f"no answer within {limit:g} seconds") from None
+            raise ConnectionLost(f"no answer within {limit:g} seconds") from None
         except ConnectionError:
-            raise CommandFailed("the connection closed before the command was sent") from None
+            raise ConnectionLost("the connection closed before the command was sent") from None
         finally:
             self._waiting = None
             if result is None:
@@ -56,7 +60,7 @@ class Connection:
             if self._waiting is not None:
                 _, answer = self._waiting
                 if not answer.done():
-                    answer.set_exception(CommandFailed("the connection closed before the turtle answered"))
+                    answer.set_exception(ConnectionLost("the connection closed before the turtle answered"))
 
     def hang_up(self) -> None:
         """Closes the connection without waiting for a turtle that may be gone."""

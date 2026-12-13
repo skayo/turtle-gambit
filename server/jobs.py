@@ -8,16 +8,16 @@ import traceback
 from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import msgspec
 
-from server.connection import CommandFailed
+from server.connection import CommandFailed, ConnectionLost
 from server.fleet import Turtle, TurtleStopped
 from server.map import Map
 from server.script import FOLDERS, JobRefused, Script, ScriptFailed, arguments_for, load
 from server.script import Turtle as ScriptTurtle
-from server.store import Job, Store
+from server.store import Job, JobState, Store
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ class Jobs:
         """Each turtle's jobs, where the first one is running."""
         for job in store.unfinished_jobs():
             if job.state == "running":
-                job.state, job.problem = "failed", CUT_OFF
+                job.state, job.problem = "cut off", CUT_OFF
             else:
                 job.state = "cancelled"
             job.ended = time.time()
@@ -63,7 +63,7 @@ class Jobs:
         """Ends every job, since none outlives the control server."""
         for line in self._lines.values():
             if line:
-                line[0].interrupt("failed", CUT_OFF)
+                line[0].interrupt("cut off", CUT_OFF)
 
     def get(self, id: int) -> Job | None:
         return self._store.job(id)
@@ -77,13 +77,12 @@ class Jobs:
 
     def described(self, turtle: Turtle) -> dict[str, Any]:
         """All that is known about a turtle, for the programs outside the control server."""
-        job = self.running_or_failed(turtle)
-        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": job}
+        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": self._job_of(turtle)}
 
-    def running_or_failed(self, turtle: Turtle) -> Job | None:
-        """The job a turtle is busy with, or the one that failed and left it parked."""
+    def _job_of(self, turtle: Turtle) -> Job | None:
+        """The job a turtle is busy with, the one that failed and left it parked, or the one that was cut off."""
         job = self._store.last_started_job(turtle.state.id)
-        return job if job is not None and job.state in ("running", "failed") else None
+        return job if job is not None and job.state in ("running", "failed", "cut off") else None
 
     def _move_up(self, ended: Job) -> None:
         line = self._lines[ended.turtle]
@@ -128,7 +127,7 @@ class _Run:
         self.job.state, self.job.ended = "cancelled", time.time()
         self._store.save_job(self.job)
 
-    def interrupt(self, state: Literal["failed", "cancelled"], problem: str | None = None) -> None:
+    def interrupt(self, state: JobState, problem: str | None = None) -> None:
         self._end(state, problem)
         if self._pause is not None:
             self._pause.cancel()
@@ -138,7 +137,7 @@ class _Run:
                 ctypes.c_ulong(self._thread.ident), ctypes.py_object(_Interrupted)
             )
 
-    def _end(self, state: Literal["done", "failed", "cancelled"], problem: str | None = None) -> None:
+    def _end(self, state: JobState, problem: str | None = None) -> None:
         if self.job.state != "running":
             return
         self.job.state, self.job.problem, self.job.ended = state, problem, time.time()
@@ -152,6 +151,8 @@ class _Run:
             self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
         except _Interrupted:
             return
+        except ConnectionLost as loss:
+            outcome: tuple[JobState, str | None] = "cut off", str(loss)
         except (CommandFailed, ScriptFailed) as failure:
             outcome = "failed", str(failure)
         except BaseException as bug:

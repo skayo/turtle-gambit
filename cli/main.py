@@ -210,10 +210,10 @@ def _described(turtle: dict[str, Any]) -> str:
     if turtle["fuel"] is not None:
         parts.append(f"fuel {turtle['fuel']}")
     job = turtle["job"]
-    if job and job["state"] == "failed":
-        parts.append(f"needs help: {job['problem']}")
-    elif job:
+    if job and job["state"] == "running":
         parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job)}")
+    elif job:
+        parts.append(f"{'needs help' if job['state'] == 'failed' else 'was cut off'}: {job['problem']}")
     if not turtle["online"] and turtle["last_seen"] is not None:
         parts.append(f"last seen {_time(turtle['last_seen'])}")
     return ", ".join(parts)
