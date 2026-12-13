@@ -155,6 +155,14 @@ async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlSe
     assert '"minecraft:replaceable":true' in tags["minecraft:water"]
     assert '"c:ores":true' in tags["minecraft:deepslate_diamond_ore"]
 
+    # It can take the scanner off for something else, and put it back on.
+    minecraft.fill_turtle(20, -55, 20, slot3="minecraft:crafting_table 1")
+    await run(control_server, "put_on", "minecraft:crafting_table")
+    refused = await control_server.turtles("send", 7, "scan")
+    assert refused.text.startswith('false "No Geo Scanner to scan with"')
+    assert (await control_server.turtles("send", 7, "getEquippedRight")).text.startswith('{"tags"')
+    await run(control_server, "put_on", "advancedperipherals:geo_scanner")
+
     # The scanner rests for 2 seconds after each scan.
     again = await control_server.turtles("send", 7, "scan")
     assert again.exit_code == 0, again.text

@@ -162,6 +162,9 @@ It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every
 - A scan shows other turtles as open space, since they move on.
 - A dig still looks at its block first, so the dig rules hold for what a scan found.
 
+`put_on(turtle, "advancedperipherals:geo_scanner")` puts a scanner on that the turtle carries, or any other upgrade, and keeps its tool on.
+A swap takes one tick, so a turtle can carry several upgrades and change them as it works.
+
 ## Changing and testing one
 
 - The control server reads a script anew for every job, together with the scripts it calls.

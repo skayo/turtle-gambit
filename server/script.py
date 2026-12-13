@@ -18,7 +18,7 @@ from server import config, fleet
 from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig
 from server.map import Map
-from server.messages import AIR, Block, Move, Position, Stack, failure_in
+from server.messages import AIR, Block, Equipment, Move, Position, Stack, failure_in
 
 # The second folder of each is for what holds something private, since the repo is public.
 FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for kind in ("scripts", "goals")}
@@ -87,6 +87,10 @@ class Turtle:
     def slots(self) -> list[Stack | None]:
         """What each of its 16 slots holds. The mod counts them from 1, so the first one here is `select(1)`."""
         return self._turtle.state.slots
+
+    @property
+    def equipment(self) -> Equipment:
+        return self._turtle.state.equipment
 
     def count(self, item: str) -> int:
         """How many of an item it holds."""
@@ -165,6 +169,13 @@ class Turtle:
     def getItemDetail(self, slot: int, detailed: bool = False) -> dict[str, Any] | None:
         """More about what a slot holds than `slots` tells, such as the name that an item shows in the game."""
         return self._command("getItemDetail", [slot, detailed], False)[0]
+
+    def equipLeft(self) -> None:
+        """Swaps what the turtle has on its left with the item in the selected slot."""
+        self._use("equipLeft")
+
+    def equipRight(self) -> None:
+        self._use("equipRight")
 
     def refuel(self, count: int = 64) -> None:
         self._use("refuel", count)
