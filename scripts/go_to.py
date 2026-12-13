@@ -46,12 +46,16 @@ def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
 
     too_little_fuel: TooLittleFuel | None = None
     while not _is_at(turtle.position.place, goal):
-        # The fuel rule always lets a turtle go home on the least fuel, since that is the way the rule counts.
-        way = find() if too_little_fuel is None else find_way_on_least_fuel(turtle.position, goal, is_open)
-        if way is None:
-            raise too_little_fuel or NoWay(_why_there_is_no_way(turtle, goal, dig))
-        if steps_left <= 0:
-            raise NoWay(f"gave up on finding a way to {_named(goal)}")
+        if steps_left > 0 and too_little_fuel is None:
+            way = find()
+            if way is None:
+                raise NoWay(_why_there_is_no_way(turtle, goal, dig))
+        else:
+            # Only a way that the map knows will do now. The fuel rule always lets a turtle go home on the one that takes
+            # the least fuel, since that is the way the rule counts.
+            way = find_way_on_least_fuel(turtle.position, goal, is_open)
+            if way is None:
+                raise too_little_fuel or NoWay(f"gave up on finding a way to {_named(goal)}")
         try:
             steps_left -= _follow(turtle, way, dig_step if dig else Turtle.move, may_be_open, obstructed)
         except TooLittleFuel as refusal:

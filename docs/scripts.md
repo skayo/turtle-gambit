@@ -43,6 +43,7 @@ Each is one command, and returns once the turtle is done.
 Call `go_to` and `go_home` to get anywhere without digging.
 They go around what is in the way, refuse a trip that takes too much fuel, and give up when no way leads to the place.
 Before giving up, they go and see whether the blocks on the map are still there.
+If the map knows only a long way, they first look for a shorter one through places that no turtle has seen, and take the long one if that takes too many steps.
 `go_to(turtle, x, None, z)` takes any height there, so it gets over ground that no turtle has seen.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 

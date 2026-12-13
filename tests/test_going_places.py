@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from server.messages import Place, Position
+from server.way import around
 from tests.conftest import ControlServer, FakeTurtle
 
 STONE: dict[str, Any] = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
@@ -87,6 +88,21 @@ async def test_a_turtle_gives_up_on_a_place_inside_rock(control_server: ControlS
     failed = await control_server.turtles("run", 7, "go_to", 0, 60, -20, "--wait")
     assert failed.text.endswith("gave up on finding a way to 0 60 -20")
     assert turtle.fuel > 750
+
+
+async def test_a_turtle_takes_the_long_way_it_knows_once_it_finds_no_shorter_one(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    # Two tunnels in rock, side by side, which meet only at their far end.
+    tunnels: set[Place] = {(x, 64, -z) for x in (0, 2) for z in range(101)} | {(1, 64, -100)}
+    turtle.blocks = {place: STONE for tunnel in tunnels for place in around(tunnel) if place not in tunnels}
+    for x, z in [(0, -100), (2, -100), (2, 0)]:
+        there = await control_server.turtles("run", 7, "go_to", x, 64, z, "--wait")
+        assert there.exit_code == 0, there.text
+
+    home = await control_server.turtles("run", 7, "go_home", "--wait")
+    assert home.exit_code == 0, home.text
+    assert turtle.position == Position(0, 64, 0, "north")
 
 
 async def test_a_trip_that_leaves_too_little_fuel_to_get_home_is_refused(
