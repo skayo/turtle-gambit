@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OneTurtle, send, type Told } from "./live.ts";
+import { send, type Told, updatesFrom } from "./live.ts";
 
 type ToldTurtle = Told["turtles"][number];
 
@@ -24,12 +24,12 @@ function told(id: number, state: Partial<ToldTurtle> = {}): ToldTurtle {
   };
 }
 
-const updatesFrom = (news: Partial<Told>, shown = new OneTurtle()) => [
-  ...shown.updatesFrom({ turtles: [], blocks: [], ...news }),
+const heardFrom = (news: Partial<Told>) => [
+  ...updatesFrom({ turtles: [], blocks: [], ...news }),
 ];
 
 test("a turtle is shown as the control server knows it", () => {
-  const [update] = updatesFrom({ turtles: [told(5)] });
+  const [update] = heardFrom({ turtles: [told(5)] });
 
   assert.deepEqual(update, {
     kind: "turtle",
@@ -59,7 +59,7 @@ test("air is open space", () => {
     { name: "minecraft:oak_log", state: { axis: "x" }, places: [[4, 5, 6]] },
   ] as const;
 
-  assert.deepEqual(updatesFrom({ blocks }), [
+  assert.deepEqual(heardFrom({ blocks }), [
     { kind: "block", position: { x: 1, y: 2, z: 3 }, block: null },
     {
       kind: "block",
@@ -77,7 +77,7 @@ test("a command tells what came of it, however it failed", () => {
     { ...command, result: null, failure: "no answer" },
   ];
 
-  const updates = updatesFrom({ turtles: [told(5, { commands })] });
+  const updates = heardFrom({ turtles: [told(5, { commands })] });
 
   const came = updates.flatMap((update) =>
     update.kind === "command"
@@ -95,7 +95,7 @@ test("a command tells when it was sent", () => {
   const command = { id: 1, action: "up", arguments: [], sent: 1797138000.5 };
   const commands = [{ ...command, result: null, failure: "offline" }];
 
-  const [update] = updatesFrom({ turtles: [told(5, { commands })] });
+  const [update] = heardFrom({ turtles: [told(5, { commands })] });
 
   assert.ok(update?.kind === "command");
   assert.deepEqual(update.command.sent, new Date("2026-12-13T05:00:00.500Z"));
@@ -105,7 +105,7 @@ test("the turtle's own news comes after its commands", () => {
   const command = { id: 1, action: "up", arguments: [], sent: 0 };
   const commands = [{ ...command, result: null, failure: "offline" }];
 
-  const updates = updatesFrom({ turtles: [told(5, { commands })] });
+  const updates = heardFrom({ turtles: [told(5, { commands })] });
 
   assert.deepEqual(
     updates.map(({ kind }) => kind),
@@ -113,22 +113,28 @@ test("the turtle's own news comes after its commands", () => {
   );
 });
 
-test("only the first turtle that knows where it is shows", () => {
-  const shown = new OneTurtle();
-  const kindsAndIds = (...turtles: ToldTurtle[]) =>
-    updatesFrom({ turtles }, shown).map((update) => {
-      if (update.kind === "turtle") return ["turtle", update.turtle.id];
-      return [update.kind, "id" in update ? update.id : undefined];
-    });
+test("every turtle is heard of, also one that has no position yet", () => {
+  const command = { id: 1, action: "up", arguments: [], sent: 0 };
+  const commands = [{ ...command, result: null, failure: "offline" }];
+  const turtles = [
+    told(3, { position: null, commands }),
+    told(5),
+    told(8, { commands }),
+  ];
 
-  const lost = told(3, { position: null });
-  assert.deepEqual(kindsAndIds(lost), [["unplaced", 3]]);
-  assert.deepEqual(kindsAndIds(lost, told(5), told(8)), [
+  const about = heardFrom({ turtles }).map((update) => {
+    if (update.kind === "turtle") return ["turtle", update.turtle.id];
+    if (update.kind === "command") return ["command", update.by];
+    return [update.kind, "id" in update && update.id];
+  });
+
+  assert.deepEqual(about, [
+    ["command", 3],
     ["unplaced", 3],
     ["turtle", 5],
+    ["command", 8],
+    ["turtle", 8],
   ]);
-  assert.deepEqual(kindsAndIds(told(8), lost), []);
-  assert.deepEqual(kindsAndIds(told(5)), [["turtle", 5]]);
 });
 
 test("what the control server refuses fails", async ({ mock }) => {

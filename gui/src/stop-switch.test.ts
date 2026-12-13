@@ -70,6 +70,39 @@ test("what changed before the screen opened doesn't hold up a press", ({
   assert.deepEqual(sent, ["resume"]);
 });
 
+test("a press for one turtle doesn't change what the next one's does", ({
+  mock,
+}) => {
+  mock.timers.enable({ apis: ["Date"] });
+  const { stopSwitch, sentTo, show, press } = switchOf({ isAnswered: true });
+  show({ stopped: true });
+  mock.timers.tick(1000);
+
+  press();
+  mock.timers.tick(100);
+  stopSwitch.startAnew();
+  show({ id: 8 });
+  press();
+
+  assert.deepEqual(sentTo, ["resume 5", "stop 8"]);
+});
+
+test("a press that fails late names the turtle it was for", async ({
+  mock,
+}) => {
+  mock.method(console, "error", () => {});
+  const { button, stopSwitch, show, press } = switchOf({ isAnswered: false });
+
+  press();
+  stopSwitch.startAnew();
+  show({ id: 8 });
+  await new Promise(setImmediate);
+  show({ id: 8 });
+
+  assert.equal(stopSwitch.problem, "Stop failed. Run turtles stop 5");
+  assert.doesNotMatch(button.dataset.tooltip ?? "", /failed/);
+});
+
 test("a press that failed can be repeated at once", async ({ mock }) => {
   mock.method(console, "error", () => {});
   const { stopSwitch, sent, press } = switchOf({ isAnswered: false });
@@ -85,17 +118,19 @@ test("a press that failed can be repeated at once", async ({ mock }) => {
 /** A switch for turtle 5, and a control server that does what it's told or not. */
 function switchOf({ isAnswered }: { isAnswered: boolean }) {
   const sent: Control[] = [];
+  const sentTo: string[] = [];
   const target = Object.assign(new EventTarget(), { dataset: {} });
   const button = target as unknown as HTMLElement;
-  const send = async (control: Control) => {
+  const send = async (control: Control, id: number) => {
     sent.push(control);
+    sentTo.push(`${control} ${id}`);
     if (!isAnswered) throw new Error("no answer");
-    show({ stopped: control === "stop" });
+    show({ id, stopped: control === "stop" });
   };
   const stopSwitch = new StopSwitch(button, send, () => {});
   const show = (state: Partial<Turtle>) =>
     stopSwitch.show({ id: 5, stopped: false, job: null, ...state } as Turtle);
   show({});
   const press = () => button.dispatchEvent(new Event("click"));
-  return { button, stopSwitch, sent, show, press };
+  return { button, stopSwitch, sent, sentTo, show, press };
 }

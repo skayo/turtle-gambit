@@ -23,15 +23,15 @@ const FIELD_OF_VIEW = 70;
 // How many blocks fit in the window's height from one block away.
 const BLOCKS_TALL_AT_1 = 2 * Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2));
 const SLIP_PX = 4;
-const RETURN_MS = 500;
+const GLIDE_MS = 500;
 // As fast as in the game from the usual distance, and faster from farther away.
 const DISTANCES_A_SECOND = 1.4;
 const TURN_A_SECOND = Math.PI / 2;
 const HALVINGS_A_SECOND = 2.5;
 
 /**
- * Where the map is seen from. It follows the turtle until someone drags or flies
- * it away, and then stays put until it's sent back.
+ * Where the map is seen from. It follows one turtle until someone drags or flies
+ * it away, and then stays put until it's sent back, or to another turtle.
  */
 export class Viewpoint {
   readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 100_000);
@@ -42,8 +42,8 @@ export class Viewpoint {
   private readonly turtle = new Vector3();
   private size: Size = { width: 1, height: 1 };
   private cover: Box | undefined;
-  private isFollowing = true;
-  private returning:
+  private isLetGo = false;
+  private glide:
     | { since: number; away: Vector3; from: number; to: number }
     | undefined;
 
@@ -95,15 +95,21 @@ export class Viewpoint {
     return narrowest(beside) > narrowest(above) ? beside : above;
   }
 
-  /** Brings the turtle back to the middle, from as far away as now. */
-  follow(now: number): void {
-    if (!this.isFollowing) this.comeBack(now, this.controls.getDistance());
+  /** Whether a turtle is in the middle, or on its way there. */
+  get isFollowing(): boolean {
+    return !this.isLetGo;
   }
 
-  /** Brings the turtle back to the middle, and up close. */
-  goToTurtle(now: number): void {
+  /** Brings a turtle to the middle and follows it, from as far away as now. */
+  follow(turtle: Vector3, now: number): void {
+    const isThere = this.isFollowing && this.slipFrom(turtle) <= SLIP_PX;
+    if (!isThere) this.glideTo(turtle, now, this.controls.getDistance());
+  }
+
+  /** Brings a turtle to the middle and follows it, from up close. */
+  goTo(turtle: Vector3, now: number): void {
     const distance = this.controls.getDistance();
-    this.comeBack(now, Math.min(distance, CLOSE_UP.length()));
+    this.glideTo(turtle, now, Math.min(distance, CLOSE_UP.length()));
   }
 
   /** Flies as in spectator mode, where ahead is level even while looking down. */
@@ -122,29 +128,27 @@ export class Viewpoint {
 
   /** Keeps up with the turtle. Returns whether the view is still moving. */
   advance(turtle: Vector3, now: number): boolean {
-    const { controls, returning } = this;
+    const { controls, glide } = this;
     const center = controls.target.clone();
     let distance = controls.getDistance();
     // Only a drag or a flight moves the center off the turtle.
-    const away = center.clone().sub(this.turtle);
-    const slip = away.length() * this.pixelsPerBlockAt(center);
-    if (this.isFollowing && !returning && slip > SLIP_PX) {
-      this.isFollowing = false;
+    if (this.isFollowing && !glide && this.slipFrom(this.turtle) > SLIP_PX) {
+      this.isLetGo = true;
       this.onLetGo();
     }
 
-    if (returning) {
-      const left = (1 - progressOf(returning.since, RETURN_MS, now)) ** 3;
-      center.copy(turtle).addScaledVector(returning.away, left);
-      distance = MathUtils.lerp(returning.to, returning.from, left);
-      if (left === 0) this.returning = undefined;
+    if (glide) {
+      const left = (1 - progressOf(glide.since, GLIDE_MS, now)) ** 3;
+      center.copy(turtle).addScaledVector(glide.away, left);
+      distance = MathUtils.lerp(glide.to, glide.from, left);
+      if (left === 0) this.glide = undefined;
     } else if (this.isFollowing) {
-      center.copy(turtle).add(away);
+      center.add(turtle).sub(this.turtle);
     }
     this.turtle.copy(turtle);
     this.seen.expandByPoint(turtle).clampPoint(center, center);
     this.moveTo(center, distance);
-    return this.returning !== undefined;
+    return this.glide !== undefined;
   }
 
   /** Where a point shows in the window, with a z over 1 behind the camera. */
@@ -178,11 +182,18 @@ export class Viewpoint {
     return this.window.height / (BLOCKS_TALL_AT_1 * distance);
   }
 
-  private comeBack(since: number, to: number): void {
-    const away = this.controls.target.clone().sub(this.turtle);
+  private glideTo(turtle: Vector3, since: number, to: number): void {
+    const away = this.controls.target.clone().sub(turtle);
     const from = this.controls.getDistance();
-    this.returning = { since, away, from, to };
-    this.isFollowing = true;
+    this.glide = { since, away, from, to };
+    this.turtle.copy(turtle);
+    this.isLetGo = false;
+  }
+
+  /** How many pixels the middle of the view is off a place. */
+  private slipFrom(place: Vector3): number {
+    const { target } = this.controls;
+    return target.distanceTo(place) * this.pixelsPerBlockAt(target);
   }
 
   private moveTo(center: Vector3, distance: number): void {

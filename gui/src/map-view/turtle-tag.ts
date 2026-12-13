@@ -1,9 +1,10 @@
 import { MathUtils, Vector3 } from "three";
 import type { Status } from "../words.ts";
-import type { Size, Viewpoint } from "./viewpoint.ts";
+import type { Box, Size, Viewpoint } from "./viewpoint.ts";
 
 const OVER_TURTLE = new Vector3(0, 0.8, 0);
 const FROM_EDGE_PX = 8;
+const BETWEEN_NAMES_PX = 8;
 
 type Side = "left" | "right" | "up" | "down";
 
@@ -23,7 +24,7 @@ export class TurtleTag {
   constructor(onOpen: () => void, onGoBack: () => void) {
     this.element.type = "button";
     this.element.className = "turtle-tag";
-    this.element.hidden = true;
+    this.element.tabIndex = -1; // the list leads to every turtle by keyboard
     const lines = document.createElement("span");
     lines.append(this.nameLine, this.statusLine);
     this.element.append(lines);
@@ -41,7 +42,6 @@ export class TurtleTag {
     this.nameLine.textContent = name;
     this.statusLine.textContent = brief;
     this.statusLine.className = isTrouble ? "status trouble" : "status";
-    this.element.hidden = false;
     this.describe();
   }
 
@@ -50,9 +50,21 @@ export class TurtleTag {
     this.describe();
   }
 
-  place(turtle: Vector3, view: Viewpoint): void {
+  /**
+   * Returns the box it fills, if it shows, which covers none of those that are
+   * taken.
+   */
+  place(
+    turtle: Vector3,
+    view: Viewpoint,
+    waitsAtEdge: boolean,
+    taken: readonly Box[],
+  ): Box | undefined {
     const at = view.toScreen(turtle);
-    const edge = view.isInSight(at) ? undefined : edgeToward(at, view.clear);
+    const isInSight = view.isInSight(at);
+    this.element.hidden = !isInSight && !waitsAtEdge;
+    if (this.element.hidden) return undefined;
+    const edge = isInSight ? undefined : edgeToward(at, view.clear);
     if (edge?.side !== this.side) {
       this.side = edge?.side;
       this.describe();
@@ -64,10 +76,17 @@ export class TurtleTag {
     const area = edge ? view.clear : view.window;
     const margin = edge ? FROM_EDGE_PX : 0;
     const keptIn = (middle: number, size: number, end: number) =>
-      MathUtils.clamp(middle - size / 2, margin, end - size - margin);
-    const left = Math.round(keptIn(spot.x, width, area.width));
-    const top = Math.round(keptIn(spot.y, height, area.height));
-    this.element.style.translate = `${left}px ${top}px`;
+      Math.round(
+        MathUtils.clamp(middle - size / 2, margin, end - size - margin),
+      );
+    const left = keptIn(spot.x, width, area.width);
+    const wanted = keptIn(spot.y, height, area.height);
+    const boxAt = (top: number) => {
+      return { left, top, right: left + width, bottom: top + height };
+    };
+    const box = boxAt(freeTop(boxAt(wanted), taken, margin));
+    this.element.style.translate = `${box.left}px ${box.top}px`;
+    return box;
   }
 
   private describe(): void {
@@ -82,6 +101,37 @@ export class TurtleTag {
       delete element.dataset.tooltip;
     }
   }
+}
+
+/**
+ * Where the top of a box goes so that it covers no other: up as far as it takes,
+ * or down if there isn't room above.
+ */
+export function freeTop(
+  wanted: Box,
+  taken: readonly Box[],
+  highest: number,
+): number {
+  const height = wanted.bottom - wanted.top;
+  const inTheWay = (top: number) =>
+    taken.find(
+      (box) =>
+        box.left < wanted.right + BETWEEN_NAMES_PX &&
+        wanted.left < box.right + BETWEEN_NAMES_PX &&
+        box.top < top + height + BETWEEN_NAMES_PX &&
+        top < box.bottom + BETWEEN_NAMES_PX,
+    );
+  let top = wanted.top;
+  for (let box = inTheWay(top); box; box = inTheWay(top)) {
+    top = box.top - BETWEEN_NAMES_PX - height;
+  }
+  if (top >= highest) return top;
+
+  top = wanted.top;
+  for (let box = inTheWay(top); box; box = inTheWay(top)) {
+    top = box.bottom + BETWEEN_NAMES_PX;
+  }
+  return top;
 }
 
 /**

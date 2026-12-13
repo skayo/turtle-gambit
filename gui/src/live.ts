@@ -50,12 +50,11 @@ type ToldTurtle = {
 
 /** Hears from the control server everything it knows, and then each change. */
 export function follow(receive: (update: Update) => void): void {
-  const turtles = new OneTurtle();
   const server = new WebSocket(`ws://${location.host}/live`);
   const start = () => receive({ kind: "start" });
   server.addEventListener("message", start, { once: true });
   server.addEventListener("message", ({ data }: MessageEvent<string>) => {
-    for (const update of turtles.updatesFrom(JSON.parse(data))) receive(update);
+    for (const update of updatesFrom(JSON.parse(data))) receive(update);
   });
   server.addEventListener("close", () => {
     receive({ kind: "lost" });
@@ -72,26 +71,21 @@ export async function send(control: Control, id: number): Promise<void> {
   if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
 }
 
-/** Picks the turtle to show, which is the first one that has a position. */
-export class OneTurtle {
-  private id: number | undefined;
-
-  *updatesFrom({ turtles, blocks }: Told): Generator<Update> {
-    for (const { name, state, places } of blocks) {
-      const block = name === AIR ? null : { name, state };
-      for (const [x, y, z] of places) {
-        yield { kind: "block", position: { x, y, z }, block };
-      }
+export function* updatesFrom({ turtles, blocks }: Told): Generator<Update> {
+  for (const { name, state, places } of blocks) {
+    const block = name === AIR ? null : { name, state };
+    for (const [x, y, z] of places) {
+      yield { kind: "block", position: { x, y, z }, block };
     }
-    for (const turtle of turtles) {
-      if (this.id === undefined && turtle.position) this.id = turtle.id;
-      if (this.id === undefined) yield { kind: "unplaced", id: turtle.id };
-      if (turtle.id !== this.id || !turtle.position) continue;
-      for (const command of turtle.commands) {
-        yield { kind: "command", command: commandFrom(command) };
-      }
-      yield { kind: "turtle", turtle: turtleFrom(turtle, turtle.position) };
+  }
+  for (const turtle of turtles) {
+    const { id, position, commands } = turtle;
+    for (const command of commands) {
+      yield { kind: "command", by: id, command: commandFrom(command) };
     }
+    yield position
+      ? { kind: "turtle", turtle: turtleFrom(turtle, position) }
+      : { kind: "unplaced", id };
   }
 }
 

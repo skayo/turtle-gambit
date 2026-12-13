@@ -55,5 +55,5 @@ export type Update =
   /** A turtle that nobody has told yet where it is. */
   | { kind: "unplaced"; id: number }
   | { kind: "turtle"; turtle: Turtle }
-  | { kind: "command"; command: Command }
+  | { kind: "command"; by: number; command: Command }
   | { kind: "block"; position: Position; block: Block | null };

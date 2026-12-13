@@ -2,7 +2,7 @@ import { Frustum, Scene, WebGLRenderer } from "three";
 import type { SeenWorld } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { NOT_SEEN, nameOf, statusOf } from "../words.ts";
+import { NOT_SEEN } from "../words.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { BlockFaces } from "./block-faces.ts";
@@ -10,22 +10,21 @@ import { BlockOutline } from "./block-outline.ts";
 import { FlightKeys } from "./flight-keys.ts";
 import { isMotionReduced } from "./motion.ts";
 import { SheetPictures } from "./sheet-picture.ts";
-import { TurtleFigure } from "./turtle-figure.ts";
-import { TurtleTag } from "./turtle-tag.ts";
+import { type ShownTurtle, ShownTurtles } from "./shown-turtles.ts";
 import { type Box, Viewpoint } from "./viewpoint.ts";
 
-const EASY_TO_HIT_PX = 24;
 const DRAG_PX = 4;
 const HINT_MS = 3000;
 
 /** The 3D map. It draws only when something in view changes. */
 export class MapView {
   private readonly container: HTMLElement;
+  private readonly corner: HTMLElement;
   private readonly seen: SeenWorld;
   private readonly textures: Textures;
   private readonly renderer = new WebGLRenderer({
     antialias: true,
-    stencil: true, // for the turtle's mark
+    stencil: true, // for the turtles' mark
   });
   private readonly scene = new Scene();
   private readonly view: Viewpoint;
@@ -34,39 +33,43 @@ export class MapView {
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
   private readonly outline = new BlockOutline();
-  private readonly turtle: TurtleFigure;
-  private readonly tag: TurtleTag;
+  private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
   private readonly label = document.createElement("div");
   private readonly blockName = document.createElement("span");
   private readonly blockPlace = document.createElement("span");
   private cover: Box | undefined;
   private pointer: { x: number; y: number } | undefined;
-  private hasTurtle = false;
+  private followed: ShownTurtle | undefined;
+  private isScreenOpen = false;
   private frameRequested = false;
   private nextFrame: number | undefined;
 
+  /** The corner is a part of the page over the map, which no name goes under. */
   constructor(
     container: HTMLElement,
+    corner: HTMLElement,
     seen: SeenWorld,
     textures: Textures,
-    onTurtleClick: () => void,
+    onOpen: (id: number) => void,
   ) {
     this.container = container;
+    this.corner = corner;
     this.seen = seen;
     this.textures = textures;
     this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
     this.faces = new BlockFaces(seen, textures.shapes, this.pictures);
-    this.turtle = new TurtleFigure(textures, this.pictures);
+    this.turtles = new ShownTurtles(textures, this.pictures, onOpen, () =>
+      this.goBack(),
+    );
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(
       this.backdrop.object,
       this.faces.object,
       this.outline.object,
-      this.turtle.object,
+      this.turtles.object,
     );
 
-    this.tag = new TurtleTag(onTurtleClick, () => this.goToTurtle());
     this.hint.className = "hint";
     this.hint.role = "status";
     this.label.className = "block-label";
@@ -76,7 +79,7 @@ export class MapView {
     this.label.append(this.blockName, " ", this.blockPlace);
     container.append(
       this.renderer.domElement,
-      this.tag.element,
+      this.turtles.names,
       this.hint,
       this.label,
     );
@@ -87,7 +90,7 @@ export class MapView {
       () => this.tellWayBack(),
     );
     this.keys = new FlightKeys(document, () => this.requestFrame());
-    this.listenForClicks(onTurtleClick);
+    this.listenForClicks(onOpen);
     this.listenForPointing();
     this.listenForWayBack();
 
@@ -101,13 +104,38 @@ export class MapView {
   }
 
   turtleChanged(turtle: Turtle): void {
-    this.turtle.moveTo(turtle, performance.now());
-    this.tag.show(nameOf(turtle), statusOf(turtle, new Date()));
-    if (!this.hasTurtle) {
-      this.hasTurtle = true;
-      this.view.startAt(this.turtle.object.position);
+    const shown = this.turtles.show(turtle, performance.now());
+    this.view.include(turtle.position);
+    if (!this.followed) {
+      this.turnTo(shown);
+      this.view.startAt(shown.figure.object.position);
     }
     this.requestFrame();
+  }
+
+  /** The turtle that the view follows, or followed before it was moved away. */
+  get followedId(): number | undefined {
+    return this.followed?.id;
+  }
+
+  isFollowing(id: number): boolean {
+    return id === this.followed?.id && this.view.isFollowing;
+  }
+
+  /** Follows a turtle from now on, from as far away as now. */
+  follow(id: number): void {
+    const turtle = this.turtles.get(id);
+    if (!turtle) return;
+    this.turnTo(turtle);
+    this.view.follow(turtle.figure.object.position, performance.now());
+  }
+
+  /** Follows a turtle from now on, from up close. */
+  goTo(id: number): void {
+    const turtle = this.turtles.get(id);
+    if (!turtle) return;
+    this.turnTo(turtle);
+    this.view.goTo(turtle.figure.object.position, performance.now());
   }
 
   /** Centers the turtle beside or above something that covers the map. */
@@ -116,28 +144,30 @@ export class MapView {
     this.fit();
   }
 
-  markSelected(isSelected: boolean): void {
-    this.tag.markOpen(isSelected);
-    // The name gets the focus only if something had it. After a click on the turtle
-    // nothing does, and then flying up with Space would open the screen again.
-    const hadFocus = document.activeElement !== document.body;
-    if (isSelected) this.view.follow(performance.now());
-    else if (hadFocus) this.tag.element.focus();
+  /** Says whether the screen of the turtle that's followed is open. */
+  markOpen(isOpen: boolean): void {
+    this.isScreenOpen = isOpen;
+    this.followed?.tag.markOpen(isOpen);
     this.requestFrame();
   }
 
-  private goToTurtle(): void {
-    if (!this.hasTurtle) return;
-    this.view.goToTurtle(performance.now());
+  private turnTo(turtle: ShownTurtle): void {
+    this.followed?.tag.markOpen(false);
+    this.followed = turtle;
+    turtle.tag.markOpen(this.isScreenOpen);
     this.requestFrame();
+  }
+
+  private goBack(): void {
+    if (this.followed) this.goTo(this.followed.id);
   }
 
   private tellWayBack(): void {
-    this.hint.textContent = `Press F to go back to ${this.tag.name}`;
+    this.hint.textContent = `Press F to go back to ${this.followed?.tag.name}`;
     this.hint.animate({ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, HINT_MS);
   }
 
-  private listenForClicks(onTurtleClick: () => void): void {
+  private listenForClicks(onOpen: (id: number) => void): void {
     const canvas = this.renderer.domElement;
     const pressed = { x: 0, y: 0 };
     let isDrag = false;
@@ -148,8 +178,8 @@ export class MapView {
     });
     canvas.addEventListener("pointermove", ({ offsetX, offsetY, buttons }) => {
       if (buttons === 0) {
-        const isOver = this.isTurtleAt(offsetX, offsetY);
-        canvas.style.cursor = isOver ? "pointer" : "";
+        const turtle = this.turtles.at(offsetX, offsetY, this.view);
+        canvas.style.cursor = turtle ? "pointer" : "";
       } else if (
         Math.hypot(offsetX - pressed.x, offsetY - pressed.y) > DRAG_PX
       ) {
@@ -157,7 +187,8 @@ export class MapView {
       }
     });
     canvas.addEventListener("click", ({ offsetX, offsetY }) => {
-      if (!isDrag && this.isTurtleAt(offsetX, offsetY)) onTurtleClick();
+      const turtle = this.turtles.at(offsetX, offsetY, this.view);
+      if (turtle && !isDrag) onOpen(turtle.id);
     });
   }
 
@@ -178,18 +209,8 @@ export class MapView {
     document.addEventListener("keydown", (event) => {
       const isShortcut = event.metaKey || event.ctrlKey || event.altKey;
       if (isShortcut || event.repeat) return;
-      if (event.key.toLowerCase() === "f") this.goToTurtle();
+      if (event.key.toLowerCase() === "f") this.goBack();
     });
-  }
-
-  private isTurtleAt(x: number, y: number): boolean {
-    if (!this.hasTurtle) return false;
-    const turtle = this.turtle.object.position;
-    const onScreen = this.view.toScreen(turtle);
-    if (!this.view.isInSight(onScreen)) return false;
-    const halfBlock = this.view.pixelsPerBlockAt(turtle) / 2;
-    const reach = Math.max(halfBlock, EASY_TO_HIT_PX);
-    return Math.hypot(x - onScreen.x, y - onScreen.y) < reach;
   }
 
   private fit(): void {
@@ -213,22 +234,24 @@ export class MapView {
 
   private draw(): void {
     const now = performance.now();
-    const { camera } = this.view;
-    const { position } = this.turtle.object;
-    const isTurtleMoving = this.turtle.advance(now);
+    const { view, turtles, followed } = this;
+    const { camera } = view;
+    const areTurtlesMoving = turtles.advance(now);
     const flight = this.keys.take(now);
     let isViewMoving = this.keys.areHeld;
-    if (this.hasTurtle) {
-      this.view.fly(flight);
-      isViewMoving = this.view.advance(position, now) || isViewMoving;
-      this.tag.place(position, this.view);
+    if (followed) {
+      view.fly(flight);
+      const { position } = followed.figure.object;
+      isViewMoving = view.advance(position, now) || isViewMoving;
+      const corner = this.corner.getBoundingClientRect();
+      turtles.placeNames(view, followed, corner);
     }
     this.backdrop.surround(camera.position);
     this.faces.refresh();
     this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, camera);
-    if (isTurtleMoving || isViewMoving) this.requestFrame();
+    if (areTurtlesMoving || isViewMoving) this.requestFrame();
     else this.keepPicturesMoving(now);
   }
 
@@ -242,7 +265,7 @@ export class MapView {
     );
     const moving = [
       ...this.faces.movingIn(view),
-      ...this.turtle.movingIn(view),
+      ...this.turtles.movingIn(view),
     ];
     const wait = this.pictures.untilChange(moving, now);
     if (wait === Infinity) return;
@@ -250,11 +273,10 @@ export class MapView {
   }
 
   private nameWhatIsPointedAt(): void {
-    const { pointer } = this;
-    const { position: eye } = this.view.camera;
-    const isOnMap = pointer && !this.isTurtleAt(pointer.x, pointer.y);
+    const { pointer, view } = this;
+    const isOnMap = pointer && !this.turtles.at(pointer.x, pointer.y, view);
     const position = isOnMap
-      ? this.faces.pointedAt(eye, this.view.toward(pointer))
+      ? this.faces.pointedAt(view.camera.position, view.toward(pointer))
       : undefined;
     if (position) this.outline.around(position, this.faces.wholeAt(position));
     else this.outline.hide();

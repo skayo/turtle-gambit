@@ -214,6 +214,7 @@ class PretendTurtle {
     const sent = this.clock();
     return {
       kind: "command",
+      by: 1,
       command: { id, sent, action, arguments: args, returned, failure: null },
     };
   }

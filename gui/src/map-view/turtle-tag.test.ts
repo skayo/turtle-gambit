@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edgeToward } from "./turtle-tag.ts";
+import { edgeToward, freeTop } from "./turtle-tag.ts";
 
 const WINDOW = { width: 1440, height: 900 };
 const AHEAD = 0.9;
@@ -30,4 +30,26 @@ test("a turtle behind the camera is on the other side", () => {
 test("a turtle straight behind the camera has a side too", () => {
   const spot = edgeToward({ x: 720, y: 450, z: BEHIND }, WINDOW);
   assert.deepEqual(spot, { x: 720, y: 900, side: "down" });
+});
+
+const boxAt = (left: number, top: number, width = 100, height = 20) => {
+  return { left, top, right: left + width, bottom: top + height };
+};
+
+test("a name stays in its place if no other one is there", () => {
+  const taken = [boxAt(0, 0), boxAt(300, 100)];
+  assert.equal(freeTop(boxAt(100, 100), taken, 0), 100);
+});
+
+test("a name goes above the others that are in its place", () => {
+  const taken = [boxAt(300, 400), boxAt(340, 372, 100, 20)];
+
+  const top = freeTop(boxAt(320, 405), taken, 0);
+
+  assert.equal(top, 344);
+});
+
+test("a name at the top goes below the others instead", () => {
+  const taken = [boxAt(300, 8, 100, 40)];
+  assert.equal(freeTop(boxAt(320, 8), taken, 8), 56);
 });

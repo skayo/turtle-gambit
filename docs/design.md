@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a turtle that sets up another one, a turtle that cuts down a tree, and the GUI for one turtle.
-Not built yet: goals and more than one turtle in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; and taking chosen items out of a chest.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a turtle that sets up another one, a turtle that cuts down a tree, and the GUI.
+Not built yet: goals in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; and taking chosen items out of a chest.
 
 ## The modules
 
@@ -28,22 +28,26 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
   They are signs, beds, banners, heads, and blocks from some mods, such as Sophisticated Storage's chests and barrels, Modern Industrialization's machines, and many cables and pipes.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
-  Where no turtle has looked, a tunnel has a dark wall that can be seen through, and that never darkens the turtle.
+  Where no turtle has looked, a tunnel has a dark wall that can be seen through, and that never darkens a turtle.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
   The mouse drags, turns, and zooms the view.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
-  It follows the turtle until someone moves it away, and then stays put, so that a place can be watched while the turtle works.
+  It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.
   It can't be moved or zoomed out past what the turtles have seen.
-  While the turtle is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
+  A list in a corner of the map says what every turtle is doing, and marks the one that the view follows.
+  A click on a turtle's line, or the number key that stands before it, goes to that turtle, and the same again opens its screen.
+  While the turtle that the view follows is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
   Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game, in gold for an advanced turtle.
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
   Its commands are listed by the minute, with failures in red, and a round that repeats is one line, such as `(dig, forward) x24`.
   The list scrolls back through about the last 45 minutes of a turtle that mines.
   The blocks on its six sides lie in a crafting grid seen from above, with the turtle in the middle and what is ahead of it at the top.
   A side where no turtle has looked has a question mark, and any block that is not plain rock is named beside the grid.
-  A turtle that is offline, needs help, or needs fuel says so in red, over the turtle, on its screen, and in the title of the browser's tab.
+  Going to another turtle while a screen is open opens that one's instead.
+  A turtle that is offline, needs help, or needs fuel says so in red, in the list, over the turtle, and on its screen.
+  The title of the browser's tab names every such turtle.
   A button on its screen stops the turtle, and resumes it once it is stopped or parked.
   Presses in quick succession all do what the first one did, and a press right after the button changed does what it did before.
   So pressing Stop twice in a hurry, or just as a job fails, never resumes the turtle.

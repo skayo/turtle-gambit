@@ -12,7 +12,7 @@ export class StopSwitch {
   private offered: Control | undefined;
   private meant: Control = "stop";
   private settledAt = -Infinity;
-  private failed: Control | undefined;
+  private failed: { control: Control; turtle: Turtle } | undefined;
 
   constructor(
     button: HTMLElement,
@@ -26,15 +26,16 @@ export class StopSwitch {
   }
 
   show(turtle: Turtle): void {
-    const { button } = this;
+    const { button, failed } = this;
     const control = controlFor(turtle);
     this.turtle = turtle;
     if (this.offered && this.offered !== control) this.settle();
     this.offered = control;
-    if (this.failed !== control) this.failed = undefined;
+    const isAboutThis = failed?.turtle.id === turtle.id;
+    if (isAboutThis && failed.control !== control) this.failed = undefined;
 
     const label = labelOf(control, turtle);
-    const note = this.problem || effectOf(control, turtle);
+    const note = (isAboutThis && this.problem) || effectOf(control, turtle);
     button.dataset.control = control;
     button.ariaLabel = label;
     button.dataset.tooltip = note ? `${label}\n${note}` : label;
@@ -42,13 +43,17 @@ export class StopSwitch {
 
   /** What to do about the last press, if nothing came of it. */
   get problem(): string {
-    const { failed, turtle } = this;
-    return failed && turtle ? failureOf(failed, turtle) : "";
+    const { failed } = this;
+    return failed ? failureOf(failed.control, failed.turtle) : "";
   }
 
-  /** Forgets what the button said and did before it was out of sight. */
+  /**
+   * Forgets what the button said and did before it was out of sight, or for
+   * another turtle. A press that comes right after is for what it says now.
+   */
   startAnew(): void {
     this.offered = undefined;
+    this.settledAt = -Infinity;
     this.failed = undefined;
   }
 
@@ -62,7 +67,7 @@ export class StopSwitch {
       await this.send(control, turtle.id);
     } catch (problem) {
       console.error(problem);
-      this.failed = control;
+      this.failed = { control, turtle };
       this.onChange();
     }
   }

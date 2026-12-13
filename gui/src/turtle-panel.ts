@@ -34,6 +34,8 @@ export class TurtlePanel {
   private readonly did: DeedList;
   private readonly stopSwitch: StopSwitch;
   private known: Known | undefined;
+  /** The ID of the turtle drawn last, or none since it opened or closed. */
+  private drawn: number | undefined;
   private frameRequested = false;
   private nextDraw: number | undefined;
 
@@ -65,11 +67,13 @@ export class TurtlePanel {
 
   toggle(): void {
     this.panel.inert = this.isOpen;
-    this.sights.forget();
-    this.stopSwitch.startAnew();
-    this.did.follow();
+    this.drawn = undefined;
     this.onToggle(this.isOpen);
     this.requestFrame();
+  }
+
+  get isOpen(): boolean {
+    return !this.panel.inert;
   }
 
   /** The part of the page that the open panel covers, with the tab beside it. */
@@ -78,10 +82,6 @@ export class TurtlePanel {
     const { left } = this.part(".switch").getBoundingClientRect();
     const { y, right, height } = this.panel.getBoundingClientRect();
     return new DOMRect(left, y, right - left, height);
-  }
-
-  private get isOpen(): boolean {
-    return !this.panel.inert;
   }
 
   private requestFrame(): void {
@@ -94,6 +94,12 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
+    if (turtle.id !== this.drawn) {
+      this.drawn = turtle.id;
+      this.sights.forget();
+      this.stopSwitch.startAnew();
+      this.did.follow();
+    }
     const { position, facing, slots, selectedSlot, upgrades, totals, job } =
       turtle;
     const { x, y, z } = position;

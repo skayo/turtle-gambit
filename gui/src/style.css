@@ -122,6 +122,11 @@ body {
   content: "";
 }
 
+/* Names stand this close above each other, and neither may cover the other. */
+.turtle-tag::after {
+  inset-block: calc(-2 * var(--px));
+}
+
 /* As high over the bottom as the game says how to get off a horse. */
 .hint {
   position: absolute;
@@ -193,17 +198,39 @@ body {
   display: none;
 }
 
-#notice,
+#corner,
 #sample {
   position: absolute;
-  top: calc(4 * var(--px));
   left: calc(4 * var(--px));
-  margin: 0;
+  max-width: calc(100% - 8 * var(--px));
   text-shadow: var(--ink-shadow);
 }
 
-#notice.trouble {
+#corner {
+  top: calc(4 * var(--px));
+}
+
+#sample {
+  bottom: calc(4 * var(--px));
+}
+
+/* Only once it lasts. The control server takes a second to tell a new turtle
+   where it is, and nobody else has to. */
+.notice {
+  width: fit-content;
+  margin: 0;
+  animation: 3s step-end appear;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+.notice.trouble {
   padding: 0 var(--px);
+  animation: none;
   background: #000;
   color: var(--bad);
   text-shadow: none;
@@ -493,6 +520,8 @@ body {
   margin-top: calc(2 * var(--px));
 }
 
+/* For those who hear the page. The list says the same in red. */
+#troubles,
 :is(.sides, .holds, .tools) .name {
   position: absolute;
   width: 1px;
@@ -592,6 +621,86 @@ body {
   border-image: var(--inset) 1 / var(--px);
   background: var(--pushed-in) padding-box;
   content: "";
+}
+
+/* Looks like the game's list of players, but darker, to be read on any sky. */
+#turtles {
+  display: grid;
+  grid-template-columns: repeat(3, auto) 1fr;
+  gap: var(--px) calc(4 * var(--px));
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 calc(2 * var(--px));
+  padding: var(--px);
+  background: rgb(0 0 0 / 80%);
+  list-style: none;
+}
+
+#turtles:empty {
+  display: none;
+}
+
+#turtles > li,
+.turtle-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.turtle-row {
+  align-items: center;
+  height: calc(11 * var(--px));
+  padding: 0 calc(2 * var(--px));
+  border: 0;
+  background: rgb(255 255 255 / 6%);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.turtle-row:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.turtle-row[aria-current] {
+  background: rgb(255 255 255 / 28%);
+}
+
+.turtle-row :is(.key, .status) {
+  color: #aaa;
+  font: inherit;
+}
+
+.turtle-row .carried {
+  display: flex;
+}
+
+.turtle-row .tool {
+  width: calc(8 * var(--px));
+  height: calc(8 * var(--px));
+  background: var(--icon) center / contain no-repeat;
+}
+
+.turtle-row .status {
+  overflow: hidden;
+  margin-left: calc(2 * var(--px));
+  text-overflow: ellipsis;
+}
+
+.turtle-row[aria-current] .status {
+  color: inherit;
+}
+
+.turtle-row .status.trouble {
+  justify-self: start;
+  margin-left: var(--px);
+  padding: 0 var(--px);
+  background: #000;
+  color: var(--bad);
+  text-shadow: none;
 }
 
 @media (max-width: 760px) {

@@ -10,7 +10,7 @@ It also strip mines an area for hours, on the coal it finds, and stores the rest
 Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
 It sets up another turtle, which then joins the fleet by itself.
 A turtle with an axe cuts down a tree and plants the next one.
-A web page shows one turtle on a 3D map of what it has seen, and can stop and resume it.
+A web page shows every turtle on a 3D map of what they have seen, and can stop and resume each of them.
 Building, crafting, and turtles that make turtles are still to be built.
 
 ## Running it

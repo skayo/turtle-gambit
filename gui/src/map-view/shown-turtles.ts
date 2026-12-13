@@ -1,0 +1,105 @@
+import { type Frustum, Group } from "three";
+import type { Textures } from "../textures.ts";
+import type { Turtle } from "../turtle.ts";
+import { nameOf, statusOf } from "../words.ts";
+import type { SheetPictures } from "./sheet-picture.ts";
+import { TurtleFigure } from "./turtle-figure.ts";
+import { TurtleTag } from "./turtle-tag.ts";
+import type { Box, Viewpoint } from "./viewpoint.ts";
+
+const EASY_TO_HIT_PX = 24;
+
+export type ShownTurtle = { id: number; figure: TurtleFigure; tag: TurtleTag };
+
+/** Every turtle on the map, each with its name. */
+export class ShownTurtles {
+  readonly object = new Group();
+  readonly names = document.createElement("div");
+
+  private readonly textures: Textures;
+  private readonly pictures: SheetPictures;
+  private readonly onOpen: (id: number) => void;
+  private readonly onGoBack: () => void;
+  private readonly shown = new Map<number, ShownTurtle>();
+
+  constructor(
+    textures: Textures,
+    pictures: SheetPictures,
+    onOpen: (id: number) => void,
+    onGoBack: () => void,
+  ) {
+    this.textures = textures;
+    this.pictures = pictures;
+    this.onOpen = onOpen;
+    this.onGoBack = onGoBack;
+  }
+
+  get(id: number): ShownTurtle | undefined {
+    return this.shown.get(id);
+  }
+
+  show(turtle: Turtle, now: number): ShownTurtle {
+    const shown = this.shown.get(turtle.id) ?? this.add(turtle.id);
+    shown.figure.moveTo(turtle, now);
+    shown.tag.show(nameOf(turtle), statusOf(turtle, new Date()));
+    return shown;
+  }
+
+  /** Returns whether any of them is still on its way. */
+  advance(now: number): boolean {
+    const moving = this.all.filter(({ figure }) => figure.advance(now));
+    return moving.length > 0;
+  }
+
+  /**
+   * Puts each name over its turtle, or beside what's there already. Out of sight,
+   * only the turtle that's followed has one.
+   */
+  placeNames(view: Viewpoint, followed: ShownTurtle, corner: Box): void {
+    const taken = [corner];
+    const others = this.all.filter((turtle) => turtle !== followed);
+    for (const turtle of [followed, ...others]) {
+      const { position } = turtle.figure.object;
+      const waitsAtEdge = turtle === followed;
+      const box = turtle.tag.place(position, view, waitsAtEdge, taken);
+      if (box) taken.push(box);
+    }
+  }
+
+  /** The turtle at a place in the window, or close enough to be meant. */
+  at(x: number, y: number, view: Viewpoint): ShownTurtle | undefined {
+    const hits = this.all.flatMap((turtle) => {
+      const { position } = turtle.figure.object;
+      const at = view.toScreen(position);
+      const off = Math.hypot(x - at.x, y - at.y);
+      const halfBlock = view.pixelsPerBlockAt(position) / 2;
+      const isHit = off < Math.max(halfBlock, EASY_TO_HIT_PX);
+      if (!isHit || !view.isInSight(at)) return [];
+      return [{ turtle, miss: Math.max(off - halfBlock, 0), depth: at.z }];
+    });
+    hits.sort((a, b) => a.miss - b.miss || a.depth - b.depth);
+    return hits[0]?.turtle;
+  }
+
+  /** The animations on what they carry, as far as they're in view. */
+  movingIn(view: Frustum): readonly number[] {
+    return this.all.flatMap(({ figure }) => figure.movingIn(view));
+  }
+
+  private get all(): readonly ShownTurtle[] {
+    return [...this.shown.values()];
+  }
+
+  private add(id: number): ShownTurtle {
+    const figure = new TurtleFigure(this.textures, this.pictures);
+    const tag = new TurtleTag(
+      () => this.onOpen(id),
+      () => this.onGoBack(),
+    );
+    this.object.add(figure.object);
+    this.names.append(tag.element);
+    const turtle = { id, figure, tag };
+    this.shown.set(id, turtle);
+    return turtle;
+  }
+}

@@ -9,8 +9,9 @@ import {
   fuelOf,
   inWords,
   needsFuel,
-  noticeOf,
+  noticesOf,
   statusOf,
+  titleOf,
 } from "./words.ts";
 
 function turtle(state: Partial<Turtle>): Turtle {
@@ -135,21 +136,47 @@ test("a job that ended badly says why", () => {
   assert.equal(endOf({ ...FAILED, problem: null }), "go_to failed");
 });
 
-test("the line over the map speaks up only when something is wrong", () => {
-  const noticeFor = (state: Partial<Turtle>) =>
-    noticeOf({ kind: "turtle", turtle: turtle(state) }, NOW);
+const fleetOf = (...turtles: readonly Turtle[]) => {
+  return { isLost: false, turtles, unplaced: [] };
+};
 
-  assert.deepEqual(noticeFor({ fuel: 100 }), { words: "", isTrouble: false });
-  assert.deepEqual(noticeFor({ fuel: 100, job: FAILED }), {
-    words: "Turtle 1: Needs help",
-    isTrouble: true,
-  });
-  assert.equal(noticeOf({ kind: "lost" }, NOW)?.isTrouble, true);
-  const block = { x: 0, y: 0, z: 0 };
+test("the browser's tab says what's wrong with any of the turtles", () => {
+  const well = turtle({ id: 5, fuel: 100 });
+  const failed = turtle({ id: 8, fuel: 100, job: FAILED });
+  const empty = turtle({ id: 12, fuel: 0 });
+
+  assert.equal(titleOf(fleetOf(well), NOW), "Turtle Gambit");
   assert.equal(
-    noticeOf({ kind: "block", position: block, block: null }, NOW),
-    undefined,
+    titleOf(fleetOf(well, failed, empty), NOW),
+    "Turtle 8: Needs help, Turtle 12: Needs fuel",
   );
+});
+
+test("a turtle that nobody has told where it is gets a line", () => {
+  const fleet = fleetOf(turtle({ id: 5, job: FAILED }));
+  assert.deepEqual(noticesOf(fleet), []);
+
+  const words = "Tell turtle 3 where it is: turtles position 3 X Y Z FACING";
+  assert.deepEqual(noticesOf({ ...fleet, unplaced: [3] }), [
+    { words, isTrouble: false },
+  ]);
+});
+
+test("while the control server is gone, the page says only that", () => {
+  const fleet = fleetOf(turtle({ job: FAILED }));
+  const lost = { ...fleet, isLost: true, unplaced: [3] };
+
+  const [notice, ...more] = noticesOf(lost);
+
+  assert.deepEqual(more, []);
+  assert.match(notice?.words ?? "", /control server isn't answering/);
+  assert.equal(notice?.isTrouble, true);
+  assert.equal(titleOf(lost, NOW), notice?.words);
+});
+
+test("a page without a turtle says so", () => {
+  const [notice] = noticesOf(fleetOf());
+  assert.equal(notice?.words, "No turtle has connected yet");
 });
 
 test("fuel is compared with the way home, in moves", () => {

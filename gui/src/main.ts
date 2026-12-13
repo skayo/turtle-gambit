@@ -1,26 +1,34 @@
 import "./style.css";
-import { Deeds } from "./deeds.ts";
+import { make, refresh } from "./elements.ts";
+import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";
-import type { Turtle, Update } from "./turtle.ts";
+import type { Update } from "./turtle.ts";
+import { TurtleList } from "./turtle-list.ts";
 import { TurtlePanel } from "./turtle-panel.ts";
-import { noticeOf } from "./words.ts";
+import { type Notice, noticesOf, titleOf, troublesOf } from "./words.ts";
 
-const notice = document.getElementById("notice") as HTMLElement;
+const notices = document.getElementById("notices") as HTMLElement;
+const troubles = document.getElementById("troubles") as HTMLElement;
 const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
-let deeds = new Deeds();
-let turtle: Turtle | undefined;
+const fleet = new Fleet();
 let sendControl = send;
 
 const map = new MapView(
   document.getElementById("map") as HTMLElement,
+  document.getElementById("corner") as HTMLElement,
   seen,
   textures,
-  () => panel.toggle(),
+  toggleScreen,
+);
+const list = new TurtleList(
+  document.getElementById("turtles") as HTMLElement,
+  textures,
+  pick,
 );
 const panel = new TurtlePanel(
   document.getElementById("panel") as HTMLElement,
@@ -28,8 +36,9 @@ const panel = new TurtlePanel(
   textures,
   (control, id) => sendControl(control, id),
   (isOpen) => {
-    map.markSelected(isOpen);
+    map.markOpen(isOpen);
     makeRoom();
+    if (!isOpen) takeFocusBack();
   },
 );
 window.addEventListener("resize", makeRoom);
@@ -46,31 +55,79 @@ function makeRoom(): void {
   map.keepClear(panel.cover);
 }
 
+/** Opens a turtle's screen, or closes it if it's the one that's open. */
+function toggleScreen(id: number): void {
+  const isShown = panel.isOpen && id === map.followedId;
+  if (!isShown) map.follow(id);
+  if (isShown || !panel.isOpen) panel.toggle();
+  showFollowed();
+}
+
+/** Goes to a turtle, or opens its screen if the map follows it already. */
+function pick(id: number): void {
+  if (map.isFollowing(id)) {
+    toggleScreen(id);
+  } else {
+    map.goTo(id);
+    showFollowed();
+  }
+}
+
+/**
+ * Only if something had it. After a click nothing does, and then flying up with
+ * Space would open the screen again.
+ */
+function takeFocusBack(): void {
+  const { followedId: id } = map;
+  const hadFocus = document.activeElement !== document.body;
+  if (hadFocus && id !== undefined) list.focusOn(id);
+}
+
 function receive(update: Update): void {
+  fleet.hear(update);
   switch (update.kind) {
-    case "start":
-      deeds = new Deeds();
-      break;
-    case "turtle":
-      turtle = update.turtle;
-      map.turtleChanged(turtle);
-      break;
     case "block":
       if (seen.see(update.position, update.block)) {
         map.blockChanged(update.position);
       }
       break;
-    case "command":
-      deeds.add(update.command);
+    case "turtle":
+      map.turtleChanged(update.turtle);
+      showList();
+      tell();
+      break;
+    case "start":
+    case "lost":
+    case "unplaced":
+      tell();
   }
-  tell(update);
-  if (turtle) panel.show({ turtle, seen, deeds });
+  showScreen();
 }
 
-function tell(update: Update): void {
-  const news = noticeOf(update, new Date());
-  if (!news || news.words === notice.textContent) return;
-  notice.textContent = news.words;
-  notice.classList.toggle("trouble", news.isTrouble);
-  document.title = news.isTrouble ? news.words : "Turtle Gambit";
+function showFollowed(): void {
+  showList();
+  showScreen();
+}
+
+function showList(): void {
+  list.show(fleet.turtles, map.followedId);
+}
+
+function showScreen(): void {
+  const { followedId: id } = map;
+  const turtle = id !== undefined && fleet.turtle(id);
+  if (turtle) panel.show({ turtle, seen, deeds: fleet.deedsOf(id) });
+}
+
+function tell(): void {
+  const now = new Date();
+  refresh(notices, noticesOf(fleet).map(lineFor));
+  document.title = titleOf(fleet, now);
+  const news = troublesOf(fleet, now);
+  // The same words again would be read out again.
+  if (news !== troubles.textContent) troubles.textContent = news;
+}
+
+function lineFor({ words, isTrouble }: Notice): HTMLElement {
+  return make("p", isTrouble ? "notice trouble" : "notice", words);
 }

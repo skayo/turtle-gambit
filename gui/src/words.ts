@@ -1,4 +1,5 @@
-import type { Control, Job, Totals, Turtle, Update } from "./turtle.ts";
+import type { Fleet } from "./fleet.ts";
+import type { Control, Job, Totals, Turtle } from "./turtle.ts";
 import { movesBetween } from "./world.ts";
 
 /** For a place where no turtle has looked. */
@@ -11,34 +12,42 @@ export type Status = {
   isTrouble: boolean;
 };
 
-export function nameOf({ id }: Turtle): string {
+/** A line under the list of turtles. */
+export type Notice = { words: string; isTrouble: boolean };
+
+export function nameOf({ id }: Pick<Turtle, "id">): string {
   return `Turtle ${id}`;
 }
 
-/** What to say over the map from now on, if an update changes that. */
-export function noticeOf(
-  update: Update,
-  now: Date,
-): { words: string; isTrouble: boolean } | undefined {
-  switch (update.kind) {
-    case "start":
-      return { words: "No turtle has connected yet", isTrouble: false };
-    case "lost":
-      return {
-        words: "The control server isn't answering. Trying again...",
-        isTrouble: true,
-      };
-    case "unplaced":
-      return {
-        words: `Tell turtle ${update.id} where it is: turtles position ${update.id} X Y Z FACING`,
-        isTrouble: false,
-      };
-    case "turtle": {
-      const { full, isTrouble } = statusOf(update.turtle, now);
-      const words = isTrouble ? `${nameOf(update.turtle)}: ${full}` : "";
-      return { words, isTrouble };
-    }
+type Known = Pick<Fleet, "isLost" | "turtles" | "unplaced">;
+
+const LOST = "The control server isn't answering. Trying again...";
+
+/** What to say that isn't about a turtle in the list. */
+export function noticesOf(fleet: Known): readonly Notice[] {
+  const { isLost, turtles, unplaced } = fleet;
+  if (isLost) return [{ words: LOST, isTrouble: true }];
+  if (turtles.length + unplaced.length === 0) {
+    return [{ words: "No turtle has connected yet", isTrouble: false }];
   }
+  return unplaced.map((id) => ({
+    words: `Tell turtle ${id} where it is: turtles position ${id} X Y Z FACING`,
+    isTrouble: false,
+  }));
+}
+
+/** What's wrong with any of the turtles, or nothing. */
+export function troublesOf({ turtles }: Known, now: Date): string {
+  const troubles = turtles.flatMap((turtle) => {
+    const { full, isTrouble } = statusOf(turtle, now);
+    return isTrouble ? [`${nameOf(turtle)}: ${full}`] : [];
+  });
+  return troubles.join(", ");
+}
+
+/** For the browser's tab. */
+export function titleOf(fleet: Known, now: Date): string {
+  return fleet.isLost ? LOST : troublesOf(fleet, now) || "Turtle Gambit";
 }
 
 /** The most pressing thing about a turtle. */

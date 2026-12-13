@@ -165,7 +165,7 @@ test("going back brings the turtle to the middle, and up close", () => {
   drag(300, 200);
   view.advance(START, 100);
 
-  view.goToTurtle(1000);
+  view.goTo(START, 1000);
   assert.equal(view.advance(START, 1250), true);
   assert.equal(view.advance(START, 1500), false);
 
@@ -180,11 +180,37 @@ test("following again keeps the distance", () => {
   view.advance(START, 100);
   const distance = view.camera.position.distanceTo(START);
 
-  view.follow(1000);
+  view.follow(START, 1000);
   view.advance(START, 1500);
 
   assert.deepEqual(shownAt(view, START), [720, 450]);
   assert.ok(view.camera.position.distanceTo(START) > distance / 2);
+});
+
+test("the view glides to another turtle, and goes along with that one", () => {
+  const { view, letGo } = viewOfMine();
+  const other = START.clone().add(new Vector3(15, 0, 10));
+  const before = view.camera.position.clone();
+
+  view.follow(other, 1000);
+  view.advance(other, 1000);
+  assert.ok(view.camera.position.distanceTo(before) < 1e-6);
+
+  view.advance(other, 1500);
+  assert.deepEqual(shownAt(view, other), [720, 450]);
+
+  const moved = other.clone().add(new Vector3(0, 0, -5));
+  view.advance(moved, 2000);
+  assert.deepEqual(shownAt(view, moved), [720, 450]);
+  assert.equal(letGo.times, 0);
+});
+
+test("following a turtle that's in the middle already changes nothing", () => {
+  const { view } = viewOfMine();
+
+  view.follow(START, 1000);
+
+  assert.equal(view.advance(START, 1000), false);
 });
 
 test("with reduced motion, going back takes no time", () => {
@@ -193,7 +219,7 @@ test("with reduced motion, going back takes no time", () => {
   drag(300, 200);
   view.advance(START, 100);
 
-  view.goToTurtle(1000);
+  view.goTo(START, 1000);
 
   assert.equal(view.advance(START, 1000), false);
   assert.deepEqual(shownAt(view, START), [720, 450]);
