@@ -74,6 +74,24 @@ The turtle program needs none, since the control server sends nothing while the 
   In the pack's files 67 blocks have it, among them the ores of allthemodium and mithril.
 - Digging water or lava fails with "Nothing to dig here", and digging bedrock with "Cannot break unbreakable block".
 
+## Placing
+
+Turtles did all of this on the private Minecraft server on 2026-12-13, once or twice each.
+
+- `turtle.placeDown()` works over open air and over water, so a turtle can lay a floor on the sea.
+- A log from `turtle.placeDown()` stands on end, and one from `turtle.place()` lies along the way the turtle faces, in water too.
+  So a turtle lays a floor of lying logs by backing up and placing each one where it just was.
+- Below the turtle, stairs and a campfire face the way the turtle faces, and a trapdoor faces back at it.
+  So a turtle that faces out over the edge of a deck puts stairs there with their tall side outward.
+- On a solid block, a slab or a trapdoor takes the bottom half.
+  Over open air or water it takes the top half.
+- A slab, a trapdoor, or a campfire placed into water holds the water.
+- A trapdoor comes out closed, and using a shovel, a stick, or another trapdoor on it does not open it.
+  The turtle's redstone opens it, and it closes again when the redstone stops or the turtle leaves.
+  Over a redstone block it stays open.
+  An open trapdoor stands on the side opposite its `facing`, so one placed from a turtle that faces out over the edge stands on the outer side.
+- A campfire comes out lit, and a turtle above it puts it out by placing down with a shovel selected.
+
 ## Telling blocks apart
 
 - Every ore of the game itself has the tag `c:ores` in what `turtle.inspect()` returns.
