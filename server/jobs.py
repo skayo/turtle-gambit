@@ -154,14 +154,14 @@ class _Run:
             outcome = "done", None
         self._loop.call_soon_threadsafe(self._end, *outcome)
 
-    def _command(self, action: str, look: bool) -> list[Any]:
+    def _command(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         """Runs in the script's thread, and returns what the turtle's function returned."""
         try:
-            return asyncio.run_coroutine_threadsafe(self._send(action, look), self._loop).result()
+            return asyncio.run_coroutine_threadsafe(self._send(action, arguments, look), self._loop).result()
         except concurrent.futures.CancelledError:
             raise _Interrupted from None
 
-    async def _send(self, action: str, look: bool) -> list[Any]:
+    async def _send(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         while True:
             # An interruption cuts this pause short. A command under way still runs to its end, since giving up on one
             # hangs up on the turtle.
@@ -170,7 +170,7 @@ class _Run:
             if self.job.state != "running":
                 raise asyncio.CancelledError
             try:
-                return await self._turtle.command(action, [], look=look)
+                return await self._turtle.command(action, arguments, look=look)
             except TurtleStopped:
                 continue
 

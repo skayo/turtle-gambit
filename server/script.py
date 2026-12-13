@@ -14,12 +14,15 @@ import msgspec
 import scripts
 from server import config, fleet
 from server.connection import CommandFailed
-from server.fleet import CannotDig, NothingToDig
+from server.fleet import CannotDig, InventoryFull, NothingToDig
 from server.map import Map
-from server.messages import AIR, Block, Move, Position, failure_in
+from server.messages import AIR, Block, Move, Position, Stack, failure_in
 
 # The second folder is for scripts that hold something private, since the repo is public.
 FOLDERS = [Path(__file__).parent.parent / "scripts", config.home() / "scripts"]
+
+GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
+HALF_A_STACK = 32
 
 type Script = Callable[..., None]
 
@@ -40,6 +43,10 @@ class Blocked(CommandFailed):
     """A move that failed because something is in the way."""
 
 
+class ContainerFull(CommandFailed):
+    """A drop that failed because the container has no space for any of it."""
+
+
 class Turtle:
     """The turtle a script works with.
 
@@ -47,11 +54,12 @@ class Turtle:
     A call that fails raises CommandFailed, which ends the script unless it catches that.
     """
 
-    def __init__(self, turtle: fleet.Turtle, map: Map, command: Callable[[str, bool], list[Any]]):
+    def __init__(self, turtle: fleet.Turtle, map: Map, command: Callable[[str, list[Any], bool], list[Any]]):
         self.map = map
         self._turtle = turtle
         self._command = command
         self._looks_around = True
+        self._keeps_a_way_out = False
 
     @property
     def position(self) -> Position:
@@ -64,6 +72,11 @@ class Turtle:
     @property
     def fuel(self) -> int:
         return self._turtle.state.fuel or 0
+
+    @property
+    def slots(self) -> list[Stack | None]:
+        """What each of its 16 slots holds. The mod counts them from 1, so the first one here is `select(1)`."""
+        return self._turtle.state.slots
 
     def forward(self) -> None:
         self.move("forward")
@@ -85,7 +98,7 @@ class Turtle:
 
     def move(self, move: Move) -> None:
         """Does the named move, for a script that follows a list of them. Raises Blocked if something is in the way."""
-        reason = failure_in(self._command(move, self._looks_around))
+        reason = failure_in(self._command(move, [], self._looks_around))
         if reason is not None:
             kind = Blocked if reason == "Movement obstructed" else CommandFailed
             raise kind(f"{move} failed: {reason}")
@@ -100,13 +113,13 @@ class Turtle:
         self._dig("digDown")
 
     def detect(self) -> bool:
-        return self._command("detect", False)[0]
+        return self._command("detect", [], False)[0]
 
     def detectUp(self) -> bool:
-        return self._command("detectUp", False)[0]
+        return self._command("detectUp", [], False)[0]
 
     def detectDown(self) -> bool:
-        return self._command("detectDown", False)[0]
+        return self._command("detectDown", [], False)[0]
 
     def inspect(self) -> Block:
         return self._inspect("inspect")
@@ -117,6 +130,19 @@ class Turtle:
     def inspectDown(self) -> Block:
         return self._inspect("inspectDown")
 
+    def select(self, slot: int) -> None:
+        self._use("select", slot)
+
+    def refuel(self, count: int = 64) -> None:
+        self._use("refuel", count)
+
+    def placeDown(self) -> None:
+        self._use("placeDown")
+
+    def dropDown(self, count: int = 64) -> None:
+        """Raises ContainerFull if nothing fits. Without a container below, it all falls on the ground."""
+        self._use("dropDown", count)
+
     @contextmanager
     def not_looking(self) -> Generator[None]:
         """Within this, the turtle does not look after a move or a dig, which is faster and teaches the map less."""
@@ -126,8 +152,20 @@ class Turtle:
         finally:
             self._looks_around = before
 
+    @contextmanager
+    def keeping_a_way_out(self) -> Generator[None]:
+        """Within this, a dig raises InventoryFull while there is still room to dig through gravel that fell behind it."""
+        before, self._keeps_a_way_out = self._keeps_a_way_out, True
+        try:
+            yield
+        finally:
+            self._keeps_a_way_out = before
+
     def _dig(self, action: str) -> None:
-        reason = failure_in(self._command(action, self._looks_around))
+        # Without an empty slot every dig is refused, even one whose drop would fit a stack that is there already.
+        if self._keeps_a_way_out and self.slots.count(None) <= 1 + sum(map(self._lacks_room_for, GRAVEL_DROPS)):
+            raise InventoryFull(f"turtle {self._turtle.state.id} has only the slots left that it needs for the way out")
+        reason = failure_in(self._command(action, [], self._looks_around))
         match reason:
             case None:
                 return
@@ -141,8 +179,17 @@ class Turtle:
         raise kind(f"{action} failed: {reason}")
 
     def _inspect(self, action: str) -> Block:
-        found, block = self._command(action, False)
+        found, block = self._command(action, [], False)
         return msgspec.convert(block, Block) if found else AIR
+
+    def _use(self, action: str, *arguments: int) -> None:
+        reason = failure_in(self._command(action, list(arguments), False))
+        if reason is not None:
+            kind = ContainerFull if reason == "No space for items" else CommandFailed
+            raise kind(f"{action} failed: {reason}")
+
+    def _lacks_room_for(self, item: str) -> bool:
+        return not any(stack and stack.name == item and stack.count <= HALF_A_STACK for stack in self.slots)
 
     def _known(self, position: Position | None) -> Position:
         if position is None:
