@@ -26,6 +26,11 @@ export function plus(a: Position, b: Position): Position {
   return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
 }
 
+/** The fewest moves between two positions, since a turtle never moves diagonally. */
+export function movesBetween(a: Position, b: Position): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z);
+}
+
 export function keyOf({ x, y, z }: Position): string {
   return `${x},${y},${z}`;
 }

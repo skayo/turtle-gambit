@@ -5,7 +5,21 @@ export type Deed = { text: string; failed: boolean };
 /** Deeds a turtle did in the same order, so many times in a row. */
 export type Round = { deeds: readonly Deed[]; times: number };
 
+export type Totals = { moves: number; dug: number; placed: number };
+
 const LOOKS = new Set(["inspect", "inspectUp", "inspectDown"]);
+const COUNTS_AS: Partial<Record<string, keyof Totals>> = {
+  forward: "moves",
+  back: "moves",
+  up: "moves",
+  down: "moves",
+  dig: "dug",
+  digUp: "dug",
+  digDown: "dug",
+  place: "placed",
+  placeUp: "placed",
+  placeDown: "placed",
+};
 const LONGEST_ROUND = 4;
 const ROUNDS_KEPT = 50;
 
@@ -14,10 +28,13 @@ const ROUNDS_KEPT = 50;
  * Looking around is left out, since what the turtle saw is shown on its own.
  */
 export class Deeds {
+  readonly totals: Totals = { moves: 0, dug: 0, placed: 0 };
   private readonly oldestFirst: Round[] = [];
   private repeated = 0;
 
   add(command: Command): void {
+    const total = COUNTS_AS[command.action];
+    if (total && command.returned?.[0] === true) this.totals[total]++;
     if (!LOOKS.has(command.action)) this.addDeed(deedOf(command));
   }
 

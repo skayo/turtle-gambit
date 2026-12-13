@@ -125,3 +125,11 @@ test("a failure stands apart from the same thing working", () => {
     "forward x2",
   ]);
 });
+
+test("totals count what worked, however long ago", () => {
+  const deeds = after(...tunnel(5000), "up", "digUp", "place", "turnLeft");
+  deeds.add(command("forward", { returned: [false, "Movement obstructed"] }));
+  deeds.add(command("dig", { returned: null, failure: "offline" }));
+
+  assert.deepEqual(deeds.totals, { moves: 5001, dug: 5001, placed: 1 });
+});

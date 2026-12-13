@@ -2,7 +2,7 @@
   --panel: 340px;
   --gray: #595959;
   --line: #d9d9d9;
-  --failed: #c22217;
+  --bad: #c22217;
 }
 
 * {
@@ -232,40 +232,122 @@ main {
   margin-top: 16px;
 }
 
-#panel dl > div {
+#panel .facts > div {
   display: grid;
   grid-template-columns: 72px 1fr;
   line-height: 24px;
 }
 
-#panel dt {
-  color: var(--gray);
-}
-
-#panel dd {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#panel .sees .empty {
+#panel dt,
+#panel .empty dd {
   color: var(--gray);
 }
 
 #panel .pictured::before {
-  display: inline-block;
   background: var(--icon) center / contain no-repeat;
   content: "";
 }
 
+/*
+ * The turtle in the middle of the six blocks around it, pulled apart and seen
+ * from behind its right side. Every cube is 40px, and names go on the outside.
+ */
+#panel .sees {
+  position: relative;
+  height: 156px;
+  background: url("/turtle.svg") center / 40px no-repeat;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+#panel .sees > div {
+  position: absolute;
+  width: calc(50% - 62px);
+}
+
 #panel .sees .pictured::before {
-  width: 20px;
-  height: 20px;
-  margin-right: 8px;
-  vertical-align: -5px;
+  position: absolute;
+  width: 40px;
+  height: 40px;
+}
+
+#panel .sees dd {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+#panel .sees :is(.left, .behind) {
+  right: calc(50% + 62px);
+  text-align: right;
+}
+
+/* Chrome puts the dots of a cut name past the right edge, so leave them room. */
+#panel .sees :is(.left, .behind) dd {
+  margin-right: -10px;
+  padding-right: 10px;
+}
+
+#panel .sees :is(.ahead, .right) {
+  left: calc(50% + 62px);
+}
+
+#panel .sees :is(.left, .ahead) {
+  bottom: calc(50% + 2px);
+}
+
+#panel .sees :is(.behind, .right) {
+  top: calc(50% + 2px);
+}
+
+#panel .sees :is(.left, .behind)::before {
+  right: -46px;
+}
+
+#panel .sees :is(.ahead, .right)::before {
+  left: -46px;
+}
+
+#panel .sees :is(.left, .ahead)::before {
+  bottom: -4px;
+}
+
+#panel .sees :is(.behind, .right)::before {
+  top: -4px;
+}
+
+#panel .sees > :is(.above, .below) {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+#panel .sees > :is(.above, .below) dd {
+  display: block;
+  text-overflow: ellipsis;
+}
+
+#panel .sees .above {
+  top: 0;
+}
+
+#panel .sees .below {
+  bottom: 0;
+}
+
+#panel .sees .above::before {
+  top: 18px;
+}
+
+#panel .sees .below::before {
+  bottom: 18px;
 }
 
 #panel .holds .pictured::before {
+  display: inline-block;
   width: 24px;
   height: 24px;
 }
@@ -309,18 +391,26 @@ main {
 }
 
 #panel .did li {
+  display: -webkit-box;
   overflow: hidden;
+  padding-left: 40px;
   color: var(--gray);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 #panel .did .latest {
   color: #000;
 }
 
-#panel .did .failed {
-  color: var(--failed);
+#panel :is(.facts, .did) .bad {
+  color: var(--bad);
+}
+
+#panel .did .times {
+  display: inline-block;
+  width: 40px;
+  margin-left: -40px;
 }
 
 @media (max-width: 760px) {

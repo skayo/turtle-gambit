@@ -2,7 +2,7 @@ import type { Update } from "../turtle.ts";
 import { type Step, stripMine } from "./strip-mine.ts";
 
 const TICK_MS = 50;
-const STEPS_ALREADY_TAKEN = 640;
+const STEPS_ALREADY_TAKEN = 490;
 
 /** Plays the made up mine as fast as a real turtle works, from part way in. */
 export function playStripMine(receive: (update: Update) => void): void {

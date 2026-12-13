@@ -1,11 +1,12 @@
 import type { Deeds, Round } from "./deeds.ts";
-import type { SeenWorld } from "./seen-world.ts";
+import { HELD_MS, HeldSights } from "./held-sights.ts";
+import type { SeenWorld, Sight } from "./seen-world.ts";
 import type { Textures } from "./textures.ts";
 import type { Stack, Turtle } from "./turtle.ts";
-import { statusOf } from "./words.ts";
+import { canGetHome, fuelOf, inWords, statusOf, wayHomeOf } from "./words.ts";
 import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
 
-const ROUNDS_SHOWN = 8;
+const ROUNDS_SHOWN = 6;
 
 type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 
@@ -14,8 +15,10 @@ export class TurtlePanel {
   private readonly panel: HTMLElement;
   private readonly textures: Textures;
   private readonly onToggle: (isOpen: boolean) => void;
+  private readonly sights = new HeldSights();
   private known: Known | undefined;
   private frameRequested = false;
+  private nextDraw: number | undefined;
 
   constructor(
     panel: HTMLElement,
@@ -38,6 +41,7 @@ export class TurtlePanel {
 
   toggle(): void {
     this.panel.inert = this.isOpen;
+    this.sights.forget();
     this.onToggle(this.isOpen);
     this.requestFrame();
   }
@@ -56,15 +60,16 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
-    const { id, position, facing, fuel, slots, selectedSlot } = turtle;
+    const { id, position, facing, slots, selectedSlot } = turtle;
     const { x, y, z } = position;
     this.part("h2").textContent = `Turtle ${id}`;
     this.part(".status").textContent = statusOf(turtle, new Date());
 
+    const wayHome = wayHomeOf(turtle);
     refresh(this.part(".facts"), [
-      row("At", make("dd", "", `${x} ${y} ${z}`)),
-      row("Facing", make("dd", "", facing)),
-      row("Fuel", make("dd", "", fuel.toLocaleString())),
+      row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
+      ...(wayHome ? [row("Home", make("dd", "", wayHome))] : []),
+      row("Fuel", make("dd", canGetHome(turtle) ? "" : "bad", fuelOf(turtle))),
     ]);
 
     const around = {
@@ -75,31 +80,42 @@ export class TurtlePanel {
       Right: AHEAD[turnedRight(facing, 1)],
       Behind: AHEAD[turnedRight(facing, 2)],
     };
+    const now = performance.now();
     refresh(
       this.part(".sees"),
-      Object.entries(around).map(([direction, toward]) =>
-        row(direction, this.sight(seen.blockAt(plus(position, toward)))),
-      ),
+      Object.entries(around).map(([direction, toward]) => {
+        const sight = seen.blockAt(plus(position, toward));
+        return this.side(direction, this.sights.on(toward, sight, now));
+      }),
     );
+    clearTimeout(this.nextDraw);
+    if (this.sights.isHolding) {
+      this.nextDraw = window.setTimeout(() => this.requestFrame(), HELD_MS);
+    }
 
     refresh(
       this.part(".holds"),
       slots.map((stack, i) => this.slot(stack, i + 1 === selectedSlot)),
     );
 
-    const lines = deeds
-      .newestFirst(ROUNDS_SHOWN)
-      .map((round, i) => line(round, i === 0 ? deeds.latest : undefined));
+    this.part(".totals").textContent = inWords(deeds.totals);
     refresh(
       this.part(".did"),
-      lines.length > 0 ? lines : [make("li", "", "nothing yet")],
+      deeds
+        .newestFirst(ROUNDS_SHOWN)
+        .map((round, i) => line(round, i === 0 ? deeds.latest : undefined)),
     );
   }
 
-  private sight(block: string | null | undefined): HTMLElement {
-    if (block === undefined) return make("dd", "empty", "not seen");
-    if (block === null) return make("dd", "empty", "nothing");
-    return this.pictured(make("dd", "", this.textures.nameOf(block)), block);
+  private side(direction: string, sight: Sight): HTMLElement {
+    const label = make("dt", "", direction);
+    const side = direction.toLowerCase();
+    if (!sight) {
+      const why = sight === null ? "nothing" : "not seen";
+      return make("div", `${side} empty`, label, make("dd", "", why));
+    }
+    const name = make("dd", "", this.textures.nameOf(sight));
+    return this.pictured(make("div", side, label, name), sight);
   }
 
   private slot(stack: Stack | null, isSelected: boolean): HTMLElement {
@@ -113,7 +129,7 @@ export class TurtlePanel {
   private pictured(element: HTMLElement, id: string): HTMLElement {
     element.classList.add("pictured");
     element.style.setProperty("--icon", this.textures.iconOf(id));
-    element.title = id;
+    element.title = `${this.textures.nameOf(id)}\n${id}`;
     return element;
   }
 
@@ -127,13 +143,16 @@ function row(label: string, value: HTMLElement): HTMLElement {
 }
 
 function line({ deeds, times }: Round, latest?: number): HTMLElement {
-  const item = make("li", "");
+  const item = make(
+    "li",
+    "",
+    make("span", "times", times > 1 ? `${times}×` : ""),
+  );
   deeds.forEach(({ text, failed }, i) => {
     const when = i === latest ? "latest" : "";
     if (i > 0) item.append(", ");
-    item.append(make("span", failed ? `${when} failed` : when, text));
+    item.append(make("span", failed ? `${when} bad` : when, text));
   });
-  if (times > 1) item.append(` ×${times}`);
   return item;
 }
 

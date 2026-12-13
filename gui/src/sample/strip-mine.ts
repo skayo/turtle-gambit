@@ -44,7 +44,7 @@ const DROPS: Record<string, Stack> = {
 /** What the control server would report while a turtle strip mines made up rock. */
 export function* stripMine(hasScanner: boolean): Generator<Step> {
   const turtle = new PretendTurtle(HOME, "south");
-  yield turtle.look();
+  yield turtle.inspect();
   yield turtle.turnRight();
   yield turtle.turnRight();
 
@@ -59,7 +59,9 @@ export function* stripMine(hasScanner: boolean): Generator<Step> {
       }
       yield turtle.turnRight();
       yield turtle.turnRight();
-      for (let i = 0; i < BRANCH_LENGTH; i++) yield turtle.forward();
+      for (let i = 0; i < BRANCH_LENGTH; i++) {
+        yield turtle.forward({ look: false });
+      }
       yield turtle[turn]();
     }
   }
@@ -82,33 +84,26 @@ class PretendTurtle {
     this.slots[15] = { name: "minecraft:coal", count: 37 };
   }
 
+  inspect(): Step {
+    const ahead = plus(this.position, AHEAD[this.facing]);
+    return this.step(1, [this.sight(ahead), this.did("inspect")]);
+  }
+
   turnRight(): Step {
     this.facing = turnedRight(this.facing, 1);
-    return this.step(8, [this.did("turnRight")]);
+    return this.actAndLook("turnRight", [AHEAD[this.facing]]);
   }
 
   turnLeft(): Step {
     this.facing = turnedRight(this.facing, 3);
-    return this.step(8, [this.did("turnLeft")]);
+    return this.actAndLook("turnLeft", [AHEAD[this.facing]]);
   }
 
-  forward(): Step {
+  forward({ look }: { look: boolean }): Step {
     this.position = plus(this.position, AHEAD[this.facing]);
     this.fuel--;
-    return this.step(8, [this.sight(this.position), this.did("forward")]);
-  }
-
-  look(): Step {
-    const looks = [
-      { action: "inspect", direction: AHEAD[this.facing] },
-      { action: "inspectUp", direction: UP },
-      { action: "inspectDown", direction: DOWN },
-    ];
-    const updates = looks.flatMap(({ action, direction }) => [
-      this.sight(plus(this.position, direction)),
-      this.did(action),
-    ]);
-    return this.step(3, updates);
+    const sides = look ? [AHEAD[this.facing], UP, DOWN] : [];
+    return this.actAndLook("forward", sides);
   }
 
   scan(): Step {
@@ -128,8 +123,7 @@ class PretendTurtle {
     const front = plus(this.position, AHEAD[this.facing]);
     if (this.blockAt(front)) yield this.dig("dig", front);
     else if (front.x % 9 === 0) yield this.bumpIntoSomething();
-    yield this.forward();
-    yield this.look();
+    yield this.forward({ look: true });
 
     const overhead = plus(this.position, UP);
     const underfoot = plus(this.position, DOWN);
@@ -140,6 +134,13 @@ class PretendTurtle {
   finish(): Step {
     this.job = null;
     return this.step(0, []);
+  }
+
+  // A turtle looks once it has moved, and answers only then.
+  private actAndLook(action: string, sides: Position[]): Step {
+    const cells = [this.position, ...sides.map((s) => plus(this.position, s))];
+    const sights = cells.map((cell) => this.sight(cell));
+    return this.step(8 + sides.length, [...sights, this.did(action)]);
   }
 
   private bumpIntoSomething(): Step {
@@ -202,6 +203,7 @@ class PretendTurtle {
       id: 1,
       position,
       facing,
+      home: HOME,
       fuel,
       online: true,
       lastSeen: new Date(),

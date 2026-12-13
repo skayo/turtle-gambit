@@ -6,6 +6,8 @@ export type Turtle = {
   id: number;
   position: Position;
   facing: Facing;
+  home: Position | null;
+  /** How many moves the turtle can make before it must refuel. */
   fuel: number;
   online: boolean;
   lastSeen: Date;
