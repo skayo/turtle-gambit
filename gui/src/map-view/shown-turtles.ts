@@ -1,4 +1,4 @@
-import { type Frustum, Group } from "three";
+import { type Frustum, Group, type Vector3 } from "three";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { heightOf, nameOf, statusOf } from "../words.ts";
@@ -49,6 +49,13 @@ export class ShownTurtles {
   /** Returns those that are still on their way. */
   advance(now: number): readonly ShownTurtle[] {
     return this.all.filter(({ figure }) => figure.advance(now));
+  }
+
+  /** Has only those glow that the view can't see. */
+  glowUnless(canSee: (place: Vector3) => boolean): void {
+    for (const { figure } of this.all) {
+      figure.glow(!canSee(figure.object.position));
+    }
   }
 
   /**

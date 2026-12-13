@@ -265,6 +265,7 @@ export class MapView {
       const corner = this.corner.getBoundingClientRect();
       turtles.placeNames(view, followed, corner);
     }
+    turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
     this.backdrop.surround(camera.position);
     this.faces.refresh();
     this.nameWhatIsPointedAt();

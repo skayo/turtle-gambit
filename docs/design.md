@@ -32,7 +32,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
   Under the horizon the background is dark at any height, so that no daylight shows through rock that no turtle has seen.
-  A turtle behind blocks shows faintly through them, with a white line around it like the one around a glowing player.
+  A turtle behind blocks shows faintly through them.
+  If it can't be seen at all otherwise, it also has a white line around it, like a player who glows in the game.
   Its name says how high it is, such as `y 32`, since a mine's levels look alike.
   Going to a turtle turns the view as little as it takes to see it past the blocks around it.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.

@@ -44,15 +44,16 @@ function shownFrom(blocksAway: number, places: Record<number, Vector3>) {
   view.camera.position.set(0, 0, blocksAway);
   view.camera.lookAt(0, 0, 0);
   view.camera.updateMatrixWorld();
-  return (place: Vector3, right = 0) => {
+  const at = (place: Vector3, right = 0) => {
     const { x, y } = view.toScreen(place);
     return turtles.at(x + right, y, view)?.id;
   };
+  return { turtles, at };
 }
 
 test("a turtle far away is as easy to hit as a button", () => {
   const place = new Vector3(0, 0, 0);
-  const at = shownFrom(100, { 5: place });
+  const { at } = shownFrom(100, { 5: place });
 
   assert.equal(at(place, 23), 5);
   assert.equal(at(place, 25), undefined);
@@ -60,7 +61,7 @@ test("a turtle far away is as easy to hit as a button", () => {
 
 test("of two turtles close together, the one under the pointer is meant", () => {
   const [five, eight] = [new Vector3(0, 0, 0), new Vector3(1, 0, -1)];
-  const at = shownFrom(100, { 5: five, 8: eight });
+  const { at } = shownFrom(100, { 5: five, 8: eight });
 
   assert.equal(at(five), 5);
   assert.equal(at(eight), 8);
@@ -68,7 +69,19 @@ test("of two turtles close together, the one under the pointer is meant", () => 
 
 test("a turtle in front of another one hides it from the pointer", () => {
   const [behind, inFront] = [new Vector3(0, 0, -4), new Vector3(0.2, 0, 0)];
-  const at = shownFrom(5, { 5: behind, 8: inFront });
+  const { at } = shownFrom(5, { 5: behind, 8: inFront });
 
   assert.equal(at(behind), 8);
+});
+
+test("only a turtle that the view can't see has a line around it", () => {
+  const [inSight, hidden] = [new Vector3(0, 0, 0), new Vector3(0, -4, 0)];
+  const { turtles } = shownFrom(10, { 5: inSight, 8: hidden });
+
+  turtles.glowUnless(({ y }) => y === 0);
+
+  const layersOf = (id: number) =>
+    turtles.get(id)?.figure.object.children.filter((layer) => layer.visible);
+  assert.equal(layersOf(5)?.length, 2);
+  assert.equal(layersOf(8)?.length, 3);
 });

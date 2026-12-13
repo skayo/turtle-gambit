@@ -6,6 +6,7 @@ import {
   MathUtils,
   Mesh,
   ShaderMaterial,
+  type ShaderMaterialParameters,
   Sphere,
   Vector2,
   Vector3,
@@ -95,13 +96,14 @@ const glowFragmentShader = /* glsl */ `
 
 /**
  * The turtle on the map, as the mod draws it, with what it carries. It shows
- * faintly through whatever hides it, with a line around it like the one that the
- * game draws around a glowing player.
+ * faintly through whatever hides it, and can have a line around that, like the one
+ * that the game draws around a glowing player.
  */
 export class TurtleFigure {
   readonly object = new Group();
 
   private readonly textures: Textures;
+  private readonly line: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly layers: readonly Mesh<BufferGeometry, ShaderMaterial>[];
   private look = "";
   private moving: readonly number[] = [];
@@ -116,20 +118,22 @@ export class TurtleFigure {
     this.textures = textures;
     const picture = { uniforms, vertexShader, fragmentShader };
     const size = { value: new Vector2() };
-    const materials = [
-      new ShaderMaterial({ ...picture, defines: IN_SIGHT, ...MARKS_IN_SIGHT }),
-      new ShaderMaterial({ ...picture, defines: HIDDEN, ...MARKS_HIDDEN }),
-      new ShaderMaterial({
-        uniforms: { size },
-        vertexShader: glowVertexShader,
-        fragmentShader: glowFragmentShader,
-        ...AROUND_HIDDEN,
-      }),
-    ];
-    this.layers = materials.map((material) => new Mesh(undefined, material));
+    const inSight = layerOf({
+      ...picture,
+      defines: IN_SIGHT,
+      ...MARKS_IN_SIGHT,
+    });
+    const hidden = layerOf({ ...picture, defines: HIDDEN, ...MARKS_HIDDEN });
+    this.line = layerOf({
+      uniforms: { size },
+      vertexShader: glowVertexShader,
+      fragmentShader: glowFragmentShader,
+      ...AROUND_HIDDEN,
+    });
+    this.line.onBeforeRender = (renderer) => renderer.getSize(size.value);
+    this.layers = [inSight, hidden, this.line];
     this.layers.forEach((layer, i) => {
       layer.renderOrder = i + 1; // after every solid block, and then in turn
-      layer.onBeforeRender = (renderer) => renderer.getSize(size.value);
     });
     this.object.add(...this.layers);
     this.object.visible = false;
@@ -153,6 +157,10 @@ export class TurtleFigure {
     const isShown = isOneMove && !isFirstSight;
     this.startedAt = isShown ? now : Number.NEGATIVE_INFINITY;
     this.advance(now);
+  }
+
+  glow(isOn: boolean): void {
+    this.line.visible = isOn;
   }
 
   /** Returns whether the turtle is still on its way. */
@@ -186,6 +194,12 @@ export class TurtleFigure {
     }
     this.moving = quads.flatMap(({ tile: [, , , , moving] }) => moving ?? []);
   }
+}
+
+function layerOf(
+  material: ShaderMaterialParameters,
+): Mesh<BufferGeometry, ShaderMaterial> {
+  return new Mesh(new BufferGeometry(), new ShaderMaterial(material));
 }
 
 function shortestTurn(from: number, to: number): number {
