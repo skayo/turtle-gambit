@@ -14,7 +14,7 @@ import msgspec
 import scripts
 from server import config, fleet
 from server.connection import CommandFailed
-from server.fleet import CannotDig
+from server.fleet import CannotDig, NothingToDig
 from server.map import Map
 from server.messages import AIR, Block, Move, Position, failure_in
 
@@ -125,7 +125,7 @@ class Turtle:
     def _dig(self, action: str) -> None:
         reason = failure_in(self._command(action, self._looks_around))
         if reason is not None:
-            kind = CannotDig if reason.startswith("Cannot break") else CommandFailed
+            kind = {"Nothing to dig here": NothingToDig, "No tool to dig with": CommandFailed}.get(reason, CannotDig)
             raise kind(f"{action} failed: {reason}")
 
     def _inspect(self, action: str) -> Block:

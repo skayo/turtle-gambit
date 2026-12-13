@@ -39,6 +39,13 @@ Call `go_to` and `go_home` to get anywhere without digging.
 They go around what is in the way, refuse a trip that takes too much fuel, and give up when no way leads to the place.
 Before giving up, they go and see whether the blocks on the map are still there.
 
+## Digging
+
+- `dig_step(turtle, "up")` takes one step up, down, or forward, and digs what is in the way, even when gravel keeps falling into the gap.
+- `go_to(turtle, x, y, z, dig=True)` goes straight through whatever it may dig, and around the rest.
+  Use it underground only, since above ground it would cut through trees and buildings.
+- `tunnel(turtle, length)` digs straight ahead and comes home.
+
 ## The map
 
 - `turtle.map.at((x, y, z))` is the block last seen there, which is `minecraft:air` for open space, or `None` where no turtle has looked.

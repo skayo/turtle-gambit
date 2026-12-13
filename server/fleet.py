@@ -53,6 +53,10 @@ class CannotDig(CommandFailed):
     """The block is one that no turtle digs, or one that the game keeps from breaking."""
 
 
+class NothingToDig(CommandFailed):
+    """There is no block to dig."""
+
+
 class InventoryFull(CommandFailed):
     """The dig was never sent, because what it drops could fall on the ground."""
 
@@ -186,7 +190,7 @@ class Turtle:
         block = self._last_seen.get(side)
         where = "" if self.state.position is None else f" at {written(self.state.position.beside(side))}"
         if block is None:
-            raise CommandFailed(f"there is nothing to dig{where}")
+            raise NothingToDig(f"there is nothing to dig{where}")
         if block.is_listed(self._never_dig):
             raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
         if None not in self.state.slots:

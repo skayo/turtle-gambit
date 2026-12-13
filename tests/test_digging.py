@@ -1,9 +1,10 @@
-"""The dig rules, on a pretend turtle."""
+"""The dig rules, and the scripts that dig, on a pretend turtle."""
 
 from typing import Any
 
 import pytest
 
+from server.messages import Place, Position
 from tests.conftest import ControlServer, FakeTurtle
 
 
@@ -106,3 +107,71 @@ async def test_a_dig_right_after_a_look_does_not_look_twice(control_server: Cont
     dug = await control_server.turtles("run", 7, "digs_on", "--wait")
     assert dug.exit_code == 0, dug.text
     assert [command["action"] for command in turtle.seen][-8:] == ["forward", "dig"] * 4
+
+
+def rock(x: range, y: range, z: range) -> dict[Place, dict[str, Any]]:
+    """Solid stone, apart from where the turtle stands."""
+    return {(a, b, c): STONE for a in x for b in y for c in z if (a, b, c) != (0, 64, 0)}
+
+
+async def test_a_tunnel_is_dug_straight_ahead_and_the_turtle_comes_home(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks = rock(range(-2, 3), range(62, 67), range(-8, 1))
+    before = set(turtle.blocks)
+    dug = await control_server.turtles("run", 7, "tunnel", 6, "--wait")
+    assert dug.exit_code == 0, dug.text
+    assert before - set(turtle.blocks) == {(0, 64, -z) for z in range(1, 7)}
+    assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_a_tunnel_goes_on_when_gravel_falls_into_it(control_server: ControlServer, turtle: FakeTurtle):
+    gravel = block("minecraft:gravel", "minecraft:mineable/shovel")
+    turtle.blocks = {(0, 64, -2): gravel}
+    waiting_above = [gravel, gravel]
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        answer = turtle.obey(command)
+        if command["action"] == "dig" and waiting_above:
+            turtle.blocks[0, 64, -2] = waiting_above.pop()
+        # Some falls in behind the turtle too, once it is past.
+        if turtle.position == Position(0, 64, -4, "north"):
+            turtle.blocks[0, 64, -3] = gravel
+        return answer
+
+    turtle.answers = obey
+    dug = await control_server.turtles("run", 7, "tunnel", 4, "--wait")
+    assert dug.exit_code == 0, dug.text
+    assert turtle.slots[0] == {"name": "minecraft:gravel", "count": 4}
+    assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_a_tunnel_that_meets_a_chest_stops_there_and_says_so(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = rock(range(-2, 3), range(62, 67), range(-8, 1)) | {(0, 64, -4): CHEST}
+    failed = await control_server.turtles("run", 7, "tunnel", 6, "--wait")
+    reason = "no turtle digs minecraft:chest, and there is one at 0 64 -4"
+    assert failed.text.endswith(reason)
+    assert f"0 64 -3 north, fuel 997, needs help: {reason}" in (await control_server.turtles("list")).text
+    assert turtle.blocks[0, 64, -4] == CHEST
+
+
+async def test_a_turtle_that_may_dig_goes_around_only_what_it_cannot_dig(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks = rock(range(-3, 4), range(61, 68), range(-9, 1)) | {(0, 64, -4): CHEST}
+    there = await control_server.turtles("run", 7, "go_to", 0, 64, -8, "dig=true", "--wait")
+    assert there.exit_code == 0, there.text
+    assert turtle.position is not None
+    assert turtle.position.place == (0, 64, -8)
+    assert turtle.blocks[0, 64, -4] == CHEST
+    # Straight ahead is 8 moves, and going around one block takes 2 more.
+    assert turtle.fuel == 1000 - 10
+
+    home = await control_server.turtles("run", 7, "go_home", "--wait")
+    assert home.exit_code == 0, home.text
+
+
+async def test_a_place_that_cannot_be_dug_is_out_of_reach(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = rock(range(-3, 4), range(61, 68), range(-9, 1)) | {(0, 64, -4): CHEST}
+    failed = await control_server.turtles("run", 7, "go_to", 0, 64, -4, "dig=true", "--wait")
+    assert failed.text.endswith("the turtle cannot go to 0 64 -4, where there is minecraft:chest")

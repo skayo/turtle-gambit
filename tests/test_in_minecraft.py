@@ -4,6 +4,7 @@ import asyncio
 import random
 import re
 import shutil
+import sqlite3
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -45,6 +46,18 @@ async def assert_right(control_server: ControlServer, minecraft: Minecraft, id: 
     assert found, known
     x, y, z, facing = found.groups()
     assert minecraft.turtle_is_at(id, int(x), int(y), int(z), facing), known
+
+
+def assert_map_matches(control_server: ControlServer, minecraft: Minecraft) -> None:
+    """Every place on the map holds in the game what the map says, or a turtle that came to stand there."""
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
+    wrong = [
+        (block, x, y, z)
+        for block, x, y, z in seen
+        if not minecraft.is_block(block, x, y, z) and not minecraft.is_block("computercraft:turtle_normal", x, y, z)
+    ]
+    assert seen
+    assert not wrong
 
 
 async def test_a_turtle_installs_itself_and_does_what_it_is_told(control_server: ControlServer, minecraft: Minecraft):
@@ -153,6 +166,17 @@ async def test_a_turtle_goes_around_a_wall_and_home_and_is_faster_without_lookin
     refused = await control_server.turtles("run", 7, "go_to", 8, -60, -1000, "--wait")
     assert re.search(r"going to 8 -60 -1000 and then home takes 20\d\d fuel, and the turtle has 9\d\d$", refused.text)
     assert minecraft.turtle_is_at(7, 8, -60, 4, "south")
+
+
+async def test_a_tunnel_goes_through_rock_and_falling_gravel(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 10)
+    minecraft.run("fill 4 -60 2 12 -52 9 minecraft:stone")
+    minecraft.run("fill 8 -59 5 8 -54 6 minecraft:gravel")
+    await run(control_server, "tunnel", 7)
+    assert minecraft.turtle_is_at(7, 8, -60, 10, "north")
+    assert all(not minecraft.is_block("minecraft:stone", 8, -60, z) for z in range(3, 10))
+    assert minecraft.is_block("minecraft:stone", 8, -60, 2)
+    assert_map_matches(control_server, minecraft)
 
 
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
