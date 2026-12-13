@@ -11,6 +11,7 @@ from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Place, Position
 type Step = Literal["forward", "up", "down", "turnLeft", "turnRight"]
 type IsOpen = Callable[[Place], bool | None]
 """Whether a turtle can move into a place, or None where no turtle has looked."""
+type Pose = tuple[Place, Facing]
 
 MOST_SEARCHED = 200_000
 LARGEST_ROOM = 2_000
@@ -37,11 +38,22 @@ def find_way_on_least_fuel(start: Position, goal: Place, is_open: IsOpen) -> lis
     return _cheapest(start, goal, lambda place: is_open(place) is True, move_cost=FAR_MORE_THAN_A_TURN)
 
 
+def find_nearest(
+    start: Position, is_there: Callable[[Position], bool], may_enter: Callable[[Place], bool]
+) -> list[Step] | None:
+    """The quickest way to any position that will do, or None if none can be reached."""
+    return _search(
+        (start.place, start.facing),
+        lambda pose: _steps_from(pose, may_enter),
+        lambda pose: 0 if is_there(Position(*pose[0], pose[1])) else 1,
+    )
+
+
 def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:
     """The fuel it takes to reach a place through places known to be open, or None if no such way was found."""
 
     def following(place: Place) -> Iterator[tuple[int, None, Place]]:
-        return ((1, None, beside) for beside in _around(place) if is_open(beside))
+        return ((1, None, beside) for beside in around(place) if is_open(beside))
 
     way = _search(start, following, lambda place: distance(place, goal))
     return None if way is None else len(way)
@@ -53,27 +65,28 @@ def _cheapest(
     if not may_enter(goal) or _is_walled_off(goal, start.place, may_enter):
         return None
 
-    def following(pose: tuple[Place, Facing]) -> Iterator[tuple[int, Step, tuple[Place, Facing]]]:
-        (x, y, z), facing = pose
-        ahead_x, _, ahead_z = AHEAD[facing]
-        # Up comes before down, since a wall in the open has an end above it and rarely one below.
-        moves: list[tuple[Step, Place]] = [
-            ("forward", (x + ahead_x, y, z + ahead_z)),
-            ("up", (x, y + 1, z)),
-            ("down", (x, y - 1, z)),
-        ]
-        for step, place in moves:
-            if may_enter(place):
-                yield move_cost, step, (place, facing)
-        yield 1, "turnLeft", (pose[0], LEFT_OF[facing])
-        yield 1, "turnRight", (pose[0], RIGHT_OF[facing])
-
-    def least_left(pose: tuple[Place, Facing]) -> int:
+    def least_left(pose: Pose) -> int:
         place, facing = pose
         turns = _fewest_turns(facing, _sign(goal[0] - place[0]), _sign(goal[2] - place[2]))
         return move_cost * distance(place, goal) + turns
 
-    return _search((start.place, start.facing), following, least_left)
+    return _search((start.place, start.facing), lambda pose: _steps_from(pose, may_enter, move_cost), least_left)
+
+
+def _steps_from(pose: Pose, may_enter: Callable[[Place], bool], move_cost: int = 1) -> Iterator[tuple[int, Step, Pose]]:
+    (x, y, z), facing = pose
+    ahead_x, _, ahead_z = AHEAD[facing]
+    # Up comes before down, since a wall in the open has an end above it and rarely one below.
+    moves: list[tuple[Step, Place]] = [
+        ("forward", (x + ahead_x, y, z + ahead_z)),
+        ("up", (x, y + 1, z)),
+        ("down", (x, y - 1, z)),
+    ]
+    for step, place in moves:
+        if may_enter(place):
+            yield move_cost, step, (place, facing)
+    yield 1, "turnLeft", (pose[0], LEFT_OF[facing])
+    yield 1, "turnRight", (pose[0], RIGHT_OF[facing])
 
 
 def _search[Spot: Hashable, Label](
@@ -118,14 +131,14 @@ def _is_walled_off(goal: Place, start: Place, may_enter: Callable[[Place], bool]
     while edge:
         if len(found) > LARGEST_ROOM:
             return False
-        for place in _around(edge.pop()):
+        for place in around(edge.pop()):
             if place not in found and may_enter(place):
                 found.add(place)
                 edge.append(place)
     return start not in found
 
 
-def _around(place: Place) -> Iterator[Place]:
+def around(place: Place) -> Iterator[Place]:
     x, y, z = place
     yield x, y + 1, z
     yield x, y - 1, z

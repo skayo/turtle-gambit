@@ -14,6 +14,8 @@ def block(name: str, *tags: str) -> dict[str, Any]:
 
 STONE = block("minecraft:stone", "minecraft:mineable/pickaxe")
 CHEST = block("minecraft:chest", "turtle-gambit:peripheral", "c:chests")
+IRON = block("minecraft:iron_ore", "c:ores", "c:ores/iron")
+MITHRIL = block("irons_spellbooks:mithril_ore", "c:ores", "minecraft:incorrect_for_diamond_tool")
 
 
 @pytest.fixture(autouse=True)
@@ -175,3 +177,39 @@ async def test_a_place_that_cannot_be_dug_is_out_of_reach(control_server: Contro
     turtle.blocks = rock(range(-3, 4), range(61, 68), range(-9, 1)) | {(0, 64, -4): CHEST}
     failed = await control_server.turtles("run", 7, "go_to", 0, 64, -4, "dig=true", "--wait")
     assert failed.text.endswith("the turtle cannot go to 0 64 -4, where there is minecraft:chest")
+
+
+async def test_a_vein_is_dug_to_its_end_and_nothing_else_is(control_server: ControlServer, turtle: FakeTurtle):
+    ground = rock(range(-5, 6), range(58, 72), range(-6, 6))
+    # It starts above the turtle, turns every way, and touches itself again at the end.
+    vein = [(0, 65, 0), (0, 66, 0), (1, 66, 0), (2, 66, 0), (2, 66, 1), (2, 65, 1), (2, 64, 1), (1, 64, 1), (0, 64, 1)]
+    vein += [(0, 66, -1), (0, 67, -1), (-1, 67, -1)]
+    turtle.blocks = ground | dict.fromkeys(vein, IRON)
+    dug = await control_server.turtles("run", 7, "vein", "--wait")
+    assert dug.exit_code == 0, dug.text
+    assert turtle.blocks == {place: kept for place, kept in ground.items() if place not in vein}
+    assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_a_vein_is_followed_past_ore_that_cannot_be_dug(control_server: ControlServer, turtle: FakeTurtle):
+    ground = rock(range(-5, 6), range(58, 72), range(-6, 6)) | {(0, 64, -2): MITHRIL}
+    vein = [(0, 64, -1), (0, 65, -1), (0, 65, -2), (0, 65, -3), (0, 64, -3)]
+    turtle.blocks = ground | dict.fromkeys(vein, IRON)
+    dug = await control_server.turtles("run", 7, "vein", "--wait")
+    assert dug.exit_code == 0, dug.text
+    assert IRON not in turtle.blocks.values()
+    assert turtle.blocks[0, 64, -2] == MITHRIL
+
+
+async def test_without_ore_beside_the_turtle_there_is_no_vein(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = rock(range(-2, 3), range(62, 67), range(-3, 3))
+    failed = await control_server.turtles("run", 7, "vein", "--wait")
+    assert failed.text.endswith("no ore touches the turtle")
+
+
+async def test_a_turtle_with_its_last_slot_taken_parks_in_the_vein(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.slots = [{"name": "minecraft:dirt", "count": 64}] * 15 + [None]
+    turtle.blocks = rock(range(-2, 3), range(62, 67), range(-8, 3)) | {(0, 64, -z): IRON for z in range(1, 5)}
+    await control_server.turtles("run", 7, "vein", "--wait")
+    assert "needs help: turtle 7 has no empty slot left" in (await control_server.turtles("list")).text
+    assert list(turtle.blocks.values()).count(IRON) == 3

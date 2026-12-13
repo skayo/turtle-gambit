@@ -65,6 +65,10 @@ class Block(Struct, frozen=True):
         """Whether a turtle can move into it, as it can into water, lava, and grass."""
         return "minecraft:replaceable" in self.tags
 
+    @property
+    def is_ore(self) -> bool:
+        return any(tag == "c:ores" or tag.startswith("c:ores/") for tag in self.tags)
+
     def is_listed(self, names: Container[str]) -> bool:
         """Whether the list has its name or one of its tags, which starts with # there."""
         return self.name in names or any(f"#{tag}" in names for tag in self.tags)

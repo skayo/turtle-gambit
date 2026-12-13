@@ -45,6 +45,9 @@ Before giving up, they go and see whether the blocks on the map are still there.
 - `go_to(turtle, x, y, z, dig=True)` goes straight through whatever it may dig, and around the rest.
   Use it underground only, since above ground it would cut through trees and buildings.
 - `tunnel(turtle, length)` digs straight ahead and comes home.
+- `vein(turtle)` digs the ore that touches the turtle and all ore that touches that, and comes back to where it started.
+  It follows ore from face to face only.
+  In a simulation with the pack's ore settings, that found 98% or more of a vein of 10 blocks and up, and 75% of the smallest ones.
 
 ## The map
 

@@ -5,7 +5,7 @@ A turtle is a robot block from the [CC: Tweaked](https://tweaked.cc) mod that mo
 Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
-So far, a turtle goes to a place and comes home by itself, digs a tunnel, puts the blocks it sees on a map, and knows where it is after a restart.
+So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
 A GUI is being built on a made up mine.
 Everything above that, from strip mines to the fleet, is still to be built.
 

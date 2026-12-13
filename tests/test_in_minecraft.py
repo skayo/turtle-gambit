@@ -179,6 +179,21 @@ async def test_a_tunnel_goes_through_rock_and_falling_gravel(control_server: Con
     assert_map_matches(control_server, minecraft)
 
 
+async def test_a_vein_is_dug_to_its_end(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -54, 8)
+    minecraft.run("fill 2 -60 2 14 -48 14 minecraft:deepslate replace minecraft:air")
+    vein = [(8, -53, 8), (8, -52, 8), (9, -52, 8), (9, -52, 9), (10, -52, 9), (10, -53, 9), (8, -52, 7), (7, -52, 7)]
+    for x, y, z in vein:
+        minecraft.run(f"setblock {x} {y} {z} minecraft:deepslate_iron_ore")
+    # This one falls into the vein, once the ore below it is gone.
+    minecraft.run("setblock 10 -51 9 minecraft:gravel")
+    await run(control_server, "vein")
+    assert minecraft.turtle_is_at(7, 8, -54, 8, "north")
+    assert not any(minecraft.is_block("minecraft:deepslate_iron_ore", *place) for place in vein)
+    assert "8 minecraft:raw_iron" in (await control_server.turtles("show", 7)).text
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 8)
     for _ in range(3):
