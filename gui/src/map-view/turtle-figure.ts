@@ -69,6 +69,7 @@ export class TurtleFigure {
   private moving: readonly number[] = [];
   private readonly start = new Vector3();
   private readonly end = new Vector3();
+  private facing: Facing | undefined;
   private startYaw = 0;
   private turnBy = 0;
   private startedAt = Number.NEGATIVE_INFINITY;
@@ -84,18 +85,22 @@ export class TurtleFigure {
   }
 
   moveTo(turtle: Turtle, now: number): void {
-    const { x, y, z } = turtle.position;
-    const firstSight = !this.object.visible;
-    this.object.visible = true;
     this.dress(turtle);
+    const { position, facing } = turtle;
+    const end = new Vector3(position.x, position.y, position.z);
+    if (facing === this.facing && end.equals(this.end)) return;
 
+    const isFirstSight = this.facing === undefined;
+    this.facing = facing;
+    this.object.visible = true;
     this.start.copy(this.object.position);
-    this.end.set(x, y, z);
+    this.end.copy(end);
     this.startYaw = this.object.rotation.y;
-    this.turnBy = shortestTurn(this.startYaw, YAW[turtle.facing]);
+    this.turnBy = shortestTurn(this.startYaw, YAW[facing]);
 
-    const isOneMove = this.start.distanceTo(this.end) < 1.5;
-    this.startedAt = isOneMove && !firstSight ? now : Number.NEGATIVE_INFINITY;
+    const isOneMove = this.start.distanceTo(end) < 1.5;
+    const isShown = isOneMove && !isFirstSight;
+    this.startedAt = isShown ? now : Number.NEGATIVE_INFINITY;
     this.advance(now);
   }
 

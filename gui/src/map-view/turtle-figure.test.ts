@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Textures } from "../textures.ts";
+import type { Turtle } from "../turtle.ts";
+import type { SheetPictures } from "./sheet-picture.ts";
+import { TurtleFigure } from "./turtle-figure.ts";
+
+Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
+
+function figure(): TurtleFigure {
+  const textures = { turtleOf: () => [] } as unknown as Textures;
+  return new TurtleFigure(textures, { uniforms: {} } as SheetPictures);
+}
+
+function at(x: number, facing: Turtle["facing"] = "east"): Turtle {
+  const upgrades = { left: null, right: null };
+  const turtle = { position: { x, y: 0, z: 0 }, facing, upgrades };
+  return turtle as unknown as Turtle;
+}
+
+test("a turtle takes as long to move as it does in the game", () => {
+  const turtle = figure();
+  turtle.moveTo(at(5), 0);
+  assert.equal(turtle.object.position.x, 5);
+
+  turtle.moveTo(at(6), 1000);
+
+  assert.equal(turtle.advance(1200), true);
+  assert.equal(turtle.object.position.x, 5.5);
+  assert.equal(turtle.advance(1400), false);
+  assert.equal(turtle.object.position.x, 6);
+});
+
+test("a turtle that only digs stands still", () => {
+  const turtle = figure();
+  turtle.moveTo(at(5), 0);
+
+  turtle.moveTo(at(5), 1000);
+
+  assert.equal(turtle.advance(1100), false);
+});
+
+test("news about a turtle on its way doesn't hold it up", () => {
+  const turtle = figure();
+  turtle.moveTo(at(5), 0);
+  turtle.moveTo(at(6), 1000);
+
+  turtle.advance(1200);
+  turtle.moveTo(at(6), 1200);
+
+  assert.equal(turtle.advance(1400), false);
+  assert.equal(turtle.object.position.x, 6);
+});
+
+test("a turtle that only turns is shown turning", () => {
+  const turtle = figure();
+  turtle.moveTo(at(5, "east"), 0);
+
+  turtle.moveTo(at(5, "south"), 1000);
+
+  assert.equal(turtle.advance(1200), true);
+});
