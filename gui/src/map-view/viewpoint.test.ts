@@ -251,6 +251,32 @@ test("a view sent to a place stays there while the turtle works", () => {
   assert.deepEqual(shownAt(view, START), [720, 450]);
 });
 
+test("all of a region comes into view, beside what covers the map", () => {
+  const [low, high] = [
+    new Vector3(1185, -60, -885),
+    new Vector3(1215, -50, -840),
+  ];
+  const covers = [undefined, { left: 300, top: 0, right: 1440, bottom: 900 }];
+  for (const cover of covers) {
+    const { view, letGo } = viewOfMine();
+    view.fit(WINDOW, cover);
+    view.includeWork([low, high]);
+
+    view.showAll(low, high, 0);
+    view.advance(START, 10_000);
+    view.advance(START.clone().add(new Vector3(9, 0, 0)), 20_000);
+
+    for (const x of [low.x, high.x])
+      for (const y of [low.y, high.y])
+        for (const z of [low.z, high.z]) {
+          const corner = view.toScreen(new Vector3(x, y, z));
+          assert.equal(view.isInSight(corner), true, `${x} ${y} ${z}`);
+        }
+    assert.equal(view.isFollowing, false);
+    assert.equal(letGo.times, 1);
+  }
+});
+
 test("once the work ahead is gone, the view stays at what's been seen", () => {
   const { view, zoomOut } = viewOfMine();
   const farthest = () => {

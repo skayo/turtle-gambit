@@ -61,6 +61,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - What is left to dig is tinted instead of only outlined, so that the map also shows how much of it is done.
 - Blocks that are not placed yet are blue instead of in their own colors, so that nobody takes them for placed ones.
 - What a goal has left after its jobs under way is only outlined, so that the jobs at hand stand out.
+- A job or a goal can be shown on the map before it starts, so that a wrong place is caught before any block moves.
 - Clicking a turtle opens a copy of the screen it has in the game, so that the page matches the map and a player already knows how to read it.
 - A list on the map shows every turtle with what it is doing, so that one look tells which one needs help, whichever one the map follows.
 - The six blocks around a turtle lie in a crafting grid seen from above, so that each one's place says which side it is on.

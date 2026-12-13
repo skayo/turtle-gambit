@@ -1,10 +1,11 @@
 import { type Frustum, Scene, Vector3, WebGLRenderer } from "three";
+import { boundsOf } from "../region.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Quad } from "../shape.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { NOT_PLACED, NOT_SEEN } from "../words.ts";
-import type { WorkLeft } from "../work-left.ts";
+import type { Preview, WorkLeft } from "../work-left.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { asSeen, BlockFaces } from "./block-faces.ts";
@@ -129,6 +130,17 @@ export class MapView {
       ...sites,
     ]);
     this.view.includeWork(regions.flatMap(({ low, high }) => [low, high]));
+    this.requestFrame();
+  }
+
+  /** Goes to where all of a job or a goal is in view. */
+  goToWork({ areas, sites }: Preview): void {
+    const bounds = boundsOf([...areas, ...sites]);
+    if (!bounds) return;
+    const [low, high] = [bounds.low, bounds.high].map(
+      ({ x, y, z }) => new Vector3(x, y, z),
+    ) as [Vector3, Vector3];
+    this.view.showAll(low, high, performance.now());
     this.requestFrame();
   }
 

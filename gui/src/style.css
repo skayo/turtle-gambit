@@ -625,7 +625,8 @@ body {
 }
 
 /* Looks like the game's list of players, but darker, to be read on any sky. */
-#turtles {
+#turtles,
+#planned {
   display: grid;
   grid-template-columns: repeat(3, auto) 1fr;
   gap: var(--px) calc(4 * var(--px));
@@ -637,18 +638,24 @@ body {
   list-style: none;
 }
 
-#turtles:empty {
+#planned {
+  grid-template-columns: auto 1fr;
+}
+
+:is(#turtles, #planned):empty {
   display: none;
 }
 
-#turtles > li,
-.turtle-row {
+:is(#turtles, #planned) > li,
+.turtle-row,
+.planned-row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
 }
 
-.turtle-row {
+.turtle-row,
+.planned-row {
   align-items: center;
   height: calc(11 * var(--px));
   padding: 0 calc(2 * var(--px));
@@ -662,7 +669,7 @@ body {
   cursor: pointer;
 }
 
-.turtle-row:hover {
+:is(.turtle-row, .planned-row):hover {
   background: rgb(255 255 255 / 16%);
 }
 
@@ -670,7 +677,7 @@ body {
   background: rgb(255 255 255 / 28%);
 }
 
-.turtle-row :is(.key, .status) {
+:is(.turtle-row, .planned-row) :is(.key, .status) {
   color: #aaa;
   font: inherit;
 }
@@ -685,7 +692,7 @@ body {
   background: var(--icon) center / contain no-repeat;
 }
 
-.turtle-row .status {
+:is(.turtle-row, .planned-row) .status {
   overflow: hidden;
   margin-left: calc(2 * var(--px));
   text-overflow: ellipsis;

@@ -10,6 +10,7 @@ from server.fleet import MOVES
 from server.messages import Place, Position
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import CHEST, IRON, STONE
+from tests.test_previews import shown_digs
 
 GROUND = {(x, y, z): STONE for x in range(16) for y in range(45, 62) for z in range(-14, 2)}
 AREA = (3, -12, 12, -2, 52)
@@ -59,6 +60,22 @@ async def test_a_strip_mine_takes_the_ore_it_sees_and_comes_home(control_server:
     assert done.exit_code == 0, done.text
     assert dug(turtle) == mine()
     assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_the_map_shows_ahead_what_a_strip_mine_digs_besides_its_shaft_and_the_ore(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    ahead = await shown_digs(control_server, "strip_mine", *AREA)
+    strips = [await shown_digs(control_server, "dig_strip", *AREA, strip) for strip in (0, 1)]
+    assert strips[0] < strips[0] | strips[1] == ahead
+
+    await control_server.turtles("run", 7, "strip_mine", *AREA, "--wait")
+    shaft = {(3, y, -12) for y in range(53, 62)}
+    assert ahead - dug(turtle) == set()
+    assert dug(turtle) - ahead == shaft | set(VEINS)
+
+    levels = await shown_digs(control_server, "mine_levels", *AREA[:4], "[52,46]", 3, -12)
+    assert levels == ahead | {(x, 46, z) for x, _, z in ahead}
 
 
 async def test_gravel_that_fell_into_a_tunnel_does_not_keep_the_turtle_from_home(

@@ -160,6 +160,16 @@ export class Viewpoint {
     this.letGo();
   }
 
+  /** Stays where all that's between two corners fits beside what covers the map. */
+  showAll(low: Vector3, high: Vector3, now: number): void {
+    const middle = low.clone().lerp(high, 0.5);
+    const radius = low.distanceTo(high) / 2 + 1;
+    const halfAngle = Math.atan(this.blocksClearAt1 / 2);
+    const distance = radius / Math.sin(halfAngle);
+    this.glide = { ...this.wayTo(middle, now, distance, 0), stop: middle };
+    this.letGo();
+  }
+
   /** Flies as in spectator mode, where ahead is level even while looking down. */
   fly({ ahead, right, up, lookRight, lookUp, closer }: Flight): void {
     const { controls, camera } = this;
@@ -304,9 +314,12 @@ export class Viewpoint {
   /** Far enough to see all of that, wherever the center is. */
   private get farthest(): number {
     const across = this.reach.getSize(new Vector3()).length();
-    const blocksWideAt1 = BLOCKS_TALL_AT_1 * this.camera.aspect;
-    const fits = (2 * across) / Math.min(BLOCKS_TALL_AT_1, blocksWideAt1);
-    return Math.max(fits, FARTHEST_AT_FIRST);
+    return Math.max((2 * across) / this.blocksClearAt1, FARTHEST_AT_FIRST);
+  }
+
+  /** How many blocks fit beside what covers the map, from one block away. */
+  private get blocksClearAt1(): number {
+    return (BLOCKS_TALL_AT_1 * narrowest(this.clear)) / this.window.height;
   }
 }
 

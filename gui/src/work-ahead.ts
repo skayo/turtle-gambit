@@ -35,4 +35,10 @@ export class WorkAhead {
     );
     return job?.shareDone;
   }
+
+  /** What somebody only asked to see. */
+  get notStarted(): readonly Preview[] {
+    const previews = this.all.map(({ preview }) => preview);
+    return previews.filter(({ stage }) => stage === "not started");
+  }
 }

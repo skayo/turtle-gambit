@@ -6,7 +6,7 @@ import type { SeenWorld } from "./seen-world.ts";
 import { around, findsAmong, type Side } from "./sides.ts";
 import { StopSwitch } from "./stop-switch.ts";
 import type { Textures } from "./textures.ts";
-import { Tooltip } from "./tooltip.ts";
+import type { Tooltip } from "./tooltip.ts";
 import type { Control, Stack, Turtle } from "./turtle.ts";
 import {
   endOf,
@@ -47,13 +47,13 @@ export class TurtlePanel {
 
   constructor(
     panel: HTMLElement,
-    tooltip: HTMLElement,
+    tooltip: Tooltip,
     textures: Textures,
     send: (control: Control, id: number) => Promise<void>,
     onToggle: (isOpen: boolean) => void,
   ) {
     this.panel = panel;
-    this.tooltip = new Tooltip(tooltip);
+    this.tooltip = tooltip;
     this.textures = textures;
     this.onToggle = onToggle;
     this.did = new DeedList(this.part(".did"));

@@ -1,8 +1,9 @@
 """What is going to be dug and placed, for the page to show before it is done."""
 
+import asyncio
 import logging
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from itertools import count, islice
 from typing import Any, Literal
 
@@ -24,6 +25,7 @@ from server.script import (
     arguments_for,
     load,
     preview_of,
+    where_it_broke,
 )
 from server.store import Goal
 from server.threads import in_a_thread
@@ -43,9 +45,13 @@ class Shown(Struct, frozen=True):
     """The script or the goal."""
     turtle: int | None
     """The one that does the job, or None for a goal."""
-    stage: Literal["under way", "later"]
+    stage: Literal["under way", "later", "not started"]
     previews: Sequence[Preview]
     """One for each job."""
+
+    @property
+    def bounds(self) -> Box | None:
+        return _around([*self._areas, *self._sites])
 
     def told(self) -> dict[str, Any]:
         """What the page gets, which is only the bounds of each job for those that come later."""
@@ -82,7 +88,7 @@ class Shown(Struct, frozen=True):
 
 
 class Previews:
-    """Knows what the jobs under way are going to do, and what their goals have left."""
+    """Knows what the jobs under way are going to do, what their goals have left, and what a person asked to see."""
 
     def __init__(self, fleet: Fleet, jobs: Jobs, goals: Goals, feed: Feed):
         self._fleet = fleet
@@ -92,6 +98,8 @@ class Previews:
         self._numbers = count(1)
         self._later: dict[int, tuple[list[int], Shown | None]] = {}
         """What each goal has left besides its jobs under way, whose IDs come first."""
+        self._not_started: dict[int | str, Shown] = {}
+        """What a person asked to see, by the ID of the turtle or the name of the goal."""
 
     def all(self) -> list[Shown]:
         under_way = [
@@ -99,7 +107,7 @@ class Previews:
             for job, preview in filter(None, map(self._jobs.preview, self._fleet))
         ]
         later = [shown for goal in self._goals.active if (shown := self._later.get(goal.id, ([], None))[1])]
-        return [*under_way, *later]
+        return [*under_way, *later, *self._not_started.values()]
 
     async def keep_up(self) -> None:
         """Asks every goal what it has left whenever its jobs change. Goes on until it is cancelled."""
@@ -115,6 +123,43 @@ class Previews:
                         log.info("what goal %d, %s, has left is not shown: %r", goal.id, goal.name, failure)
                     except Exception:
                         log.exception("looking ahead in goal %d ran into a bug", goal.id)
+
+    async def show_job(self, turtle: Turtle, name: str, values: list[Any], options: dict[str, Any]) -> Shown:
+        """Shows what a job would do, until a person starts one with the same script on the turtle, or hides it."""
+        script = await asyncio.to_thread(load, "scripts", name)
+        arguments = arguments_for(script, values, options)
+        preview = await _asked(lambda: preview_of(script, turtle, self._fleet.map, arguments))
+        if preview is None:
+            raise JobRefused(f"{name}.py has no function called preview, so nothing tells what it is going to do")
+        return self._show(turtle.state.id, name, turtle.state.id, [preview])
+
+    async def show_goal(self, name: str, values: list[Any], options: dict[str, Any]) -> Shown:
+        """Shows what a goal would have the turtles do, until a person sets it, or hides it."""
+        function = await asyncio.to_thread(load, "goals", name)
+        arguments = arguments_for(function, values, options)
+        turtles = [turtle for turtle in self._fleet if turtle.state.position is not None]
+        return self._show(name, name, None, await _asked(lambda: self._jobs_ahead(name, arguments, turtles, [])))
+
+    def hide(self, what: int | str) -> None:
+        """Takes the job that was shown for a turtle off the map, or the goal with this name."""
+        if self._not_started.pop(what, None) is None:
+            whose = f"job for turtle {what}" if isinstance(what, int) else f"goal called {what}"
+            raise JobRefused(f"the map shows no {whose} that has not started")
+        self._feed.previews_changed()
+
+    def started(self, what: int | str, name: str) -> None:
+        """Takes what was shown off the map once a person has started it."""
+        shown = self._not_started.get(what)
+        if shown is not None and shown.name == name:
+            self.hide(what)
+
+    def _show(self, what: int | str, name: str, turtle: int | None, previews: list[Preview]) -> Shown:
+        shown = Shown(f"not started {next(self._numbers)}", name, turtle, "not started", previews)
+        if shown.bounds is None:
+            raise JobRefused(f"{name} tells of nothing that it would dig or place, so there is nothing to show")
+        self._not_started[what] = shown
+        self._feed.previews_changed()
+        return shown
 
     async def _look_ahead(self, goal: Goal) -> None:
         """Asks a goal what it has left, unless its jobs under way are still the ones from the last time."""
@@ -161,6 +206,20 @@ class Previews:
         if problem is not None and not previews:
             raise problem
         return previews
+
+
+async def _asked[T](work: Callable[[], T]) -> T:
+    """Looks ahead for a person, who then hears what went wrong."""
+    try:
+        return await in_a_thread(work, LONGEST_THOUGHT)
+    except TimeoutError:
+        raise JobRefused(f"it took longer than {LONGEST_THOUGHT:g} seconds to tell what it is going to do") from None
+    except CommandFailed, JobRefused:
+        raise
+    except ScriptFailed as failure:
+        raise JobRefused(str(failure)) from failure
+    except Exception as bug:
+        raise JobRefused(where_it_broke(bug)) from bug
 
 
 def _around(boxes: Iterable[Box]) -> Box | None:

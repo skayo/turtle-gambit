@@ -4,8 +4,10 @@ import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
+import { PlannedList } from "./planned-list.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";
+import { Tooltip } from "./tooltip.ts";
 import type { Update } from "./turtle.ts";
 import { TurtleList } from "./turtle-list.ts";
 import { TurtlePanel } from "./turtle-panel.ts";
@@ -18,6 +20,7 @@ const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
 const fleet = new Fleet();
 const work = new WorkAhead(seen);
+const tooltip = new Tooltip(document.getElementById("tooltip") as HTMLElement);
 let sendControl = send;
 
 const map = new MapView(
@@ -32,9 +35,13 @@ const list = new TurtleList(
   textures,
   pick,
 );
+const planned = new PlannedList(
+  document.getElementById("planned") as HTMLElement,
+  (preview) => map.goToWork(preview),
+);
 const panel = new TurtlePanel(
   document.getElementById("panel") as HTMLElement,
-  document.getElementById("tooltip") as HTMLElement,
+  tooltip,
   textures,
   (control, id) => sendControl(control, id),
   (isOpen) => {
@@ -97,6 +104,8 @@ function receive(update: Update): void {
     case "previews":
       work.hear(update.previews);
       map.showWork(work.all);
+      planned.show(work.notStarted);
+      tooltip.refresh(); // the pointer can be on one that's gone
       showList();
       break;
     case "turtle":

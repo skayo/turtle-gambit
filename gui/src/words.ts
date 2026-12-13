@@ -1,5 +1,6 @@
 import type { Fleet } from "./fleet.ts";
 import type { Control, Job, Totals, Turtle } from "./turtle.ts";
+import type { Preview } from "./work-left.ts";
 import { movesBetween } from "./world.ts";
 
 /** For a place where no turtle has looked. */
@@ -55,6 +56,11 @@ export function troublesOf({ turtles }: Known, now: Date): string {
 /** For the browser's tab. */
 export function titleOf(fleet: Known, now: Date): string {
   return fleet.isLost ? LOST : troublesOf(fleet, now) || "Turtle Gambit";
+}
+
+/** Whose work it is that hasn't started, beside what it is. */
+export function plannedName({ turtle }: Pick<Preview, "turtle">): string {
+  return turtle === null ? "Goal" : nameOf({ id: turtle });
 }
 
 /**

@@ -121,9 +121,10 @@ const LINES: Record<Preview["stage"], { linewidth: number; opacity: number }> =
   {
     "under way": { linewidth: 2, opacity: 1 },
     later: { linewidth: 1.5, opacity: 0.55 },
+    "not started": { linewidth: 2, opacity: 1 },
   };
 
-/** A line along the edges of some regions, thinner for what comes later. */
+/** A line along the edges of some regions, dashed for what hasn't started. */
 export function outlineOf(
   regions: readonly Region[],
   color: string,
@@ -135,8 +136,12 @@ export function outlineOf(
     ...LINES[stage],
     transparent: true,
     depthWrite: false,
+    dashed: stage === "not started",
+    dashSize: 0.6, // in blocks
+    gapSize: 0.4,
   });
   const lines = new LineSegments2(geometry, material);
+  lines.computeLineDistances();
   lines.renderOrder = ORDER.outlines;
   return lines;
 }

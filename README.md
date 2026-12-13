@@ -36,6 +36,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    That place becomes its home.
 5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
 6. Have it strip mine an area at height Y with `uv run turtles goal strip_mine X1 Z1 X2 Z2 Y`.
+   With `--preview` at the end, the page only shows on its map what that would dig.
 7. Give the turtles a storage at home, as [`docs/storage.md`](docs/storage.md) says.
    Then have one mine an area at several heights and bring everything there, with `uv run turtles goal mine_levels X1 Z1 X2 Z2 "[48,42,36]" SHAFT_X SHAFT_Z`.
 8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.

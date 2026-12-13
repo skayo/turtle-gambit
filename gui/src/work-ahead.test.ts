@@ -19,6 +19,7 @@ test("a turtle's job is as far as the turtles have seen", () => {
   const work = new WorkAhead(seen);
   work.hear([
     preview("goal 1, 1", { turtle: null, stage: "later" }),
+    preview("not started 1", { turtle: 8, stage: "not started" }),
     preview("job 1"),
   ]);
   assert.equal(work.shareDoneBy(7), 0);
@@ -39,11 +40,18 @@ test("what's shown already stays the same when something is added", () => {
 
 test("after a restart, the same ID can be something else", () => {
   const work = new WorkAhead(new SeenWorld());
-  work.hear([preview("goal 1, 1", { name: "quarry" })]);
+  work.hear([preview("not started 1", { name: "quarry" })]);
   work.forget();
-  work.hear([preview("goal 1, 1", { name: "build" })]);
+  work.hear([preview("not started 1", { name: "build" })]);
   assert.deepEqual(
     work.all.map(({ preview: { name } }) => name),
     ["build"],
   );
+});
+
+test("only what somebody asked to see counts as not started", () => {
+  const work = new WorkAhead(new SeenWorld());
+  const asked = preview("not started 1", { stage: "not started" });
+  work.hear([preview("job 1"), asked]);
+  assert.deepEqual(work.notStarted, [asked]);
 });

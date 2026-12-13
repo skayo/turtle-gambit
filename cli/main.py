@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import datetime
 from http.client import HTTPConnection
 from typing import Any
+from urllib.parse import quote
 
 from server import config
 from server.messages import failure_in
@@ -48,9 +49,11 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("id", type=int, metavar="ID")
     command.add_argument("script", metavar="SCRIPT")
     command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 63 -40 look=false")
-    command.add_argument(
+    instead = command.add_mutually_exclusive_group()
+    instead.add_argument(
         "--wait", action="store_true", help="wait until the job ends, print what it tells, and exit with 1 if it fails"
     )
+    instead.add_argument("--preview", action="store_true", help="only show on the page's map what the job would do")
     command.set_defaults(run=_run)
 
     command = commands.add_parser("cancel", help="end a turtle's job for good, and drop the jobs behind it")
@@ -68,7 +71,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.add_argument("goal", metavar="GOAL")
     command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 -40 167 7 26")
+    command.add_argument("--preview", action="store_true", help="only show on the page's map what its jobs would do")
     command.set_defaults(run=_set_goal)
+
+    command = commands.add_parser("hide", help="take what --preview shows off the page's map")
+    command.add_argument("what", metavar="ID|GOAL", help="the turtle whose job it shows, or the name of the goal")
+    command.set_defaults(run=_hide)
 
     command = commands.add_parser("goals", help="show the last goals, and how far they are")
     command.set_defaults(run=_goals)
@@ -156,7 +164,13 @@ def _send(asked: argparse.Namespace) -> int:
 
 
 def _run(asked: argparse.Namespace) -> int:
-    job = _request("POST", f"/turtles/{asked.id}/jobs", {"script": asked.script} | _given(asked.arguments))
+    body = {"script": asked.script} | _given(asked.arguments)
+    if asked.preview:
+        shown = _request("PUT", f"/turtles/{asked.id}/preview", body)
+        print(f"the map shows what {asked.script} would do on turtle {asked.id}, {_between(shown['bounds'])}")
+        print(f"The same line without --preview starts it, and `turtles hide {asked.id}` takes it off the map.")
+        return 0
+    job = _request("POST", f"/turtles/{asked.id}/jobs", body)
     print(_job(job))
     if not asked.wait:
         return 0
@@ -181,10 +195,25 @@ def _jobs(asked: argparse.Namespace) -> int:
 
 
 def _set_goal(asked: argparse.Namespace) -> int:
-    goal = _request("POST", "/goals", {"goal": asked.goal} | _given(asked.arguments))
+    body = {"goal": asked.goal} | _given(asked.arguments)
+    if asked.preview:
+        shown = _request("PUT", "/goals/preview", body)
+        print(f"the map shows what the goal {asked.goal} would have the turtles do, {_between(shown['bounds'])}")
+        print(f"The same line without --preview sets it, and `turtles hide {asked.goal}` takes it off the map.")
+        return 0
+    goal = _request("POST", "/goals", body)
     print(f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}, is set")
     for id in goal["held_back"]:
         print(f"turtle {id} waits for `turtles resume {id}`, since its last job ended early")
+    return 0
+
+
+def _hide(asked: argparse.Namespace) -> int:
+    is_turtle = asked.what.isdecimal()
+    _request(
+        "DELETE", f"/turtles/{asked.what}/preview" if is_turtle else f"/goals/preview/{quote(asked.what, safe='')}"
+    )
+    print("the map no longer shows it")
     return 0
 
 
@@ -313,6 +342,11 @@ def _held(slots: list[dict[str, Any] | None]) -> str:
 
 def _spot(position: dict[str, Any]) -> str:
     return "{x} {y} {z} {facing}".format(**position)
+
+
+def _between(bounds: list[list[int]]) -> str:
+    low, high = (" ".join(map(str, corner)) for corner in bounds)
+    return f"between {low} and {high}"
 
 
 def _outcome(command: dict[str, Any]) -> str:

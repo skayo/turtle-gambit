@@ -12,6 +12,7 @@ from server.messages import Place, Position
 from server.way import distance
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import CHEST, STONE
+from tests.test_previews import shown_digs
 
 GROUND = {(x, y, z): STONE for x in range(-4, 9) for y in range(40, 63) for z in range(-12, 2)}
 HOME = Position(0, 64, 0, "north")
@@ -94,6 +95,15 @@ async def test_a_quarry_takes_every_block_to_the_chests_and_comes_home(
     assert chests.counts == {"minecraft:stone": len(ROCK)}
     assert turtle.position == HOME
     assert [command["action"] for command in turtle.seen].count("dropDown") > 5
+
+
+async def test_the_map_shows_ahead_what_a_quarry_digs_besides_its_shaft(
+    control_server: ControlServer, turtle: FakeTurtle, chests: Chests
+):
+    ahead = await shown_digs(control_server, "quarry", *QUARRY)
+    await control_server.turtles("run", 7, "quarry", *QUARRY, "--wait")
+    assert ahead - dug(turtle) == set()
+    assert dug(turtle) - ahead < SHAFT
 
 
 async def test_a_quarry_goes_on_where_it_was_cut_off(control_server: ControlServer, turtle: FakeTurtle, chests: Chests):

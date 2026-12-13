@@ -20,6 +20,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   `docs/scripts.md` says how to write a script, and `docs/goals.md` how to write a goal.
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
+  It can also show a job or a goal on the GUI's map without starting it.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles.
   It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
   Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
@@ -40,6 +41,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   What is left to dig is tinted amber, and each block that is left to place is there already, but blue and see through.
   Both go away as the turtles see the work done, and the list says how much of it that is, such as `quarry 49%`.
   A line goes around the bounds of each job, and a thinner one around what its goal has left after that.
+  A job or a goal that has not started has a dashed line, and a row of its own under the list.
+  A click on that row brings all of it into view.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   A planned block has a name too, and a note that it is not placed yet.
   A double click on any of them goes there.

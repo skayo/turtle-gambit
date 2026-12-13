@@ -12,6 +12,7 @@ from server.fleet import DEFAULT_LIMIT, Fleet, Turtle
 from server.goals import Goals
 from server.jobs import Jobs
 from server.messages import Position
+from server.previews import Previews, Shown
 from server.script import JobRefused
 
 
@@ -33,7 +34,7 @@ class GoalRequest(Struct):
     options: dict[str, Any] = {}
 
 
-def local_app(fleet: Fleet, jobs: Jobs, goals: Goals) -> web.Application:
+def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web.Application:
     def described(turtle: Turtle) -> dict[str, Any]:
         return jobs.described(turtle) | {"held_back": goals.hold_back(turtle)}
 
@@ -80,8 +81,18 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals) -> web.Application:
         return _json(described(turtle))
 
     async def start_job(request: web.Request) -> web.Response:
+        turtle, asked = named(request), msgspec.json.decode(await request.read(), type=JobRequest)
+        job = await jobs.start(turtle, asked.script, asked.arguments, asked.options)
+        previews.started(turtle.state.id, asked.script)
+        return _json(job)
+
+    async def preview_job(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=JobRequest)
-        return _json(await jobs.start(named(request), asked.script, asked.arguments, asked.options))
+        return _shown(await previews.show_job(named(request), asked.script, asked.arguments, asked.options))
+
+    async def hide_job(request: web.Request) -> web.Response:
+        previews.hide(named(request).state.id)
+        return _json(None)
 
     async def cancel(request: web.Request) -> web.Response:
         return _json(jobs.cancel(named(request)))
@@ -99,8 +110,17 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals) -> web.Application:
     async def set_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
         goal = await goals.set(asked.goal, asked.arguments, asked.options)
+        previews.started(goal.name, goal.name)
         held_back = [turtle.state.id for turtle in fleet if goals.hold_back(turtle)]
         return _json(msgspec.structs.asdict(goal) | {"held_back": held_back})
+
+    async def preview_goal(request: web.Request) -> web.Response:
+        asked = msgspec.json.decode(await request.read(), type=GoalRequest)
+        return _shown(await previews.show_goal(asked.goal, asked.arguments, asked.options))
+
+    async def hide_goal(request: web.Request) -> web.Response:
+        previews.hide(request.match_info["goal"])
+        return _json(None)
 
     async def last_goals(request: web.Request) -> web.Response:
         return _json(goals.last(20))
@@ -134,11 +154,15 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals) -> web.Application:
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
             web.post(r"/turtles/{id:-?\d+}/jobs", start_job),
             web.post(r"/turtles/{id:-?\d+}/cancel", cancel),
+            web.put(r"/turtles/{id:-?\d+}/preview", preview_job),
+            web.delete(r"/turtles/{id:-?\d+}/preview", hide_job),
             web.get("/jobs", last_jobs),
             web.get(r"/jobs/{id:\d+}", job),
             web.get("/goals", last_goals),
             web.post("/goals", set_goal),
             web.post(r"/goals/{id:\d+}/drop", drop_goal),
+            web.put("/goals/preview", preview_goal),
+            web.delete("/goals/preview/{goal}", hide_goal),
             web.post("/stop", stop),
             web.post("/resume", resume),
             web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),
@@ -155,6 +179,10 @@ async def _report_failures(request: web.Request, handler: Handler) -> web.Stream
         return _json({"error": str(failure)}, status=409)
     except msgspec.DecodeError as problem:
         return _json({"error": str(problem)}, status=400)
+
+
+def _shown(preview: Shown) -> web.Response:
+    return _json({"bounds": preview.bounds})
 
 
 def _json(value: Any, status: int = 200) -> web.Response:

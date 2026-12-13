@@ -10,7 +10,7 @@ export type Preview = {
   name: string;
   /** The ID of the turtle that does the job, or null for a goal. */
   turtle: number | null;
-  stage: "under way" | "later";
+  stage: "under way" | "later" | "not started";
   /** The bounds of what each job digs. */
   areas: readonly Region[];
   /** The bounds of what each job builds. */

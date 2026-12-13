@@ -223,6 +223,9 @@ def preview(turtle: Turtle, x: int, y: int, z: int, size: int) -> Preview:
 - If it fails, the job runs all the same, and the map shows nothing ahead of it.
 - A script that finds out on the way what there is to do, such as `fell_tree`, needs none.
 
+`turtles run 5 dig_cellar 120 40 -40 5 --preview` only shows that job on the map.
+The same line without `--preview` starts it, and `turtles hide 5` takes it off the map.
+
 ## Changing and testing one
 
 - The control server reads a script anew for every job, together with the scripts it calls.

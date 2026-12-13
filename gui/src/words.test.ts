@@ -10,6 +10,7 @@ import {
   inWords,
   needsFuel,
   noticesOf,
+  plannedName,
   statusOf,
   titleOf,
 } from "./words.ts";
@@ -102,6 +103,11 @@ test("a job that tells how far it is says so, rounded down", () => {
   assert.equal(fullAt(0.5, { stopped: true }), "Stopped in go_to 50%");
   assert.equal(fullAt(0.5, { job: FAILED }), "Needs help");
   assert.equal(fullAt(0.5, { job: null }), "Idle");
+});
+
+test("work that hasn't started says whose it is", () => {
+  assert.equal(plannedName({ turtle: 7 }), "Turtle 7");
+  assert.equal(plannedName({ turtle: null }), "Goal");
 });
 
 test("a turtle that goals skip says so while it has nothing to do", () => {
