@@ -105,6 +105,21 @@ async def test_a_cancelled_job_ends_and_leaves_the_turtle_free(
     assert not turtle.hung_up_on
 
 
+async def test_the_job_after_a_cancelled_one_knows_where_its_last_move_took_the_turtle(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    stands_still = "def stands_still(turtle):\n    before = turtle.position\n    turtle.inspect()\n"
+    control_server.write_script("stands_still", stands_still + "    return str(before == turtle.position)\n")
+    turtle.seconds_per_command = 1
+    await control_server.turtles("run", 7, "climb", 100)
+    # It has just set out for the next place.
+    await control_server.wait_for("0 65 0 .*running climb")
+    await control_server.turtles("cancel", 7)
+    told = await control_server.turtles("run", 7, "stands_still", "--wait")
+    assert turtle.position == Position(0, 66, 0, "north")
+    assert told.text.endswith("\nTrue")
+
+
 async def test_a_script_that_never_returns_holds_up_nothing_and_can_be_cancelled(
     control_server: ControlServer, turtle: FakeTurtle
 ):

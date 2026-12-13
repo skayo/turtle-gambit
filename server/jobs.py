@@ -182,6 +182,8 @@ class _Run:
         """Runs in the script's thread."""
         report = None
         try:
+            # The last command of a cancelled job still runs to its end, and can move the turtle.
+            asyncio.run_coroutine_threadsafe(self._turtle.until_free(), self._loop).result()
             self._preview()
             report = self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
         except Interrupted:

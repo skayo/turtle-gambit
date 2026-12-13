@@ -167,6 +167,11 @@ class Turtle:
     async def until_resumed(self) -> None:
         await self._resumed.wait()
 
+    async def until_free(self) -> None:
+        """Waits until no command is under way."""
+        async with self._line:
+            pass
+
     def last_commands(self, count: int) -> list[LoggedCommand]:
         return self._store.last_commands(self.state.id, count)
 
