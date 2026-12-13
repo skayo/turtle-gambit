@@ -1,10 +1,10 @@
-"""The scripts go_to and go_home, on a pretend turtle in a small world of blocks."""
+"""The scripts go_to, go_home, and turn_to, on a pretend turtle in a small world of blocks."""
 
 from typing import Any
 
 import pytest
 
-from server.messages import Place, Position
+from server.messages import Facing, Place, Position
 from server.way import around
 from tests.conftest import ControlServer, FakeTurtle
 
@@ -137,3 +137,16 @@ async def test_a_turtle_goes_over_a_hill_to_a_column_at_any_height(control_serve
     assert turtle.position is not None
     assert turtle.position.place == (0, 72, -6)
     assert turtle.fuel == 1000 - 6 - 8
+
+
+async def test_a_turtle_turns_the_short_way(control_server: ControlServer, turtle: FakeTurtle):
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    turns_to: dict[Facing, list[str]] = {"west": ["turnLeft"], "south": ["turnLeft"], "north": ["turnRight"] * 2}
+    for facing, turns in turns_to.items():
+        turtle.seen.clear()
+        turned = await control_server.turtles("run", 7, "turn_to", facing, "--wait")
+        assert turned.exit_code == 0, turned.text
+        assert turtle.position == Position(0, 64, 0, facing)
+        assert [command["action"] for command in turtle.seen] == turns
+    refused = await control_server.turtles("run", 7, "turn_to", "up")
+    assert refused.exit_code == 1
