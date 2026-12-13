@@ -1,0 +1,364 @@
+"""The storage at a turtle's home, and the scripts that use it, on a pretend turtle and pretend chests."""
+
+import asyncio
+from collections import Counter
+from typing import Any
+
+import pytest
+
+from server.messages import Position
+from tests.conftest import Command, ControlServer, FakeTurtle
+from tests.test_digging import block
+
+HOME = Position(0, 64, 0, "north")
+
+# So many kinds of block that the turtle's slots fill up again and again.
+GROUND = {
+    (x, y, z): block(f"minecraft:rock_{(7 * x + 3 * y + 5 * z) % 23}", "minecraft:mineable/pickaxe")
+    for x in range(1, 16)
+    for y in range(50, 64)
+    for z in range(-14, 1)
+}
+MINE = ("mine_levels", 3, -11, 13, -2, "[60,55]", 8, -6)
+
+type Slots = list[dict[str, Any] | None]
+
+
+def stack(name: str, count: int) -> dict[str, Any]:
+    return {"name": f"minecraft:{name}", "count": count}
+
+
+class Network:
+    """What a wired modem at home gives the turtle. Give it to the turtle as its `answers`."""
+
+    def __init__(self, turtle: FakeTurtle, containers: dict[str, Slots], room: int = 64):
+        self.containers = containers
+        self.modem_is_on = True
+        self.trash_can_takes = True
+        self.thrown_away: Counter[str] = Counter()
+        self._turtle = turtle
+        self._selected = 0
+        self._room = room
+        """How many items fit into one slot of a container."""
+
+    def __call__(self, command: Command) -> dict[str, Any] | None:
+        match command["action"], command["arguments"]:
+            case "callPeripheral", [name, method, *arguments]:
+                return self._call(name, method, arguments)
+            case "select", [slot]:
+                self._selected = slot - 1
+                return {"returned": [True]}
+            case "refuel", [_]:
+                coal = self._turtle.slots[self._selected]
+                assert coal
+                self._turtle.fuel += 80 * coal["count"]
+                self._turtle.slots[self._selected] = None
+                return {"returned": [True]}
+            case _:
+                return self._turtle.obey(command)
+
+    def held(self) -> Counter[str]:
+        counts: Counter[str] = Counter()
+        for slots in self.containers.values():
+            counts.update({held["name"]: 0 for held in slots if held})
+            for held in filter(None, slots):
+                counts[held["name"]] += held["count"]
+        return counts
+
+    def _call(self, name: str, method: str, arguments: list[Any]) -> dict[str, Any]:
+        if self._turtle.position != HOME or name in ("bottom", "top"):
+            return {"returned": [False, "No peripheral to call"]}
+        if name == "front" or "liquid" in name:
+            return {"error": f"No such method {method}"}  # a chest that is not on the network, or a tank
+        if name == "back":
+            if method == "getNamesRemote":
+                return {"returned": [list(self.containers)]}
+            return {"returned": ["turtle_0"] if self.modem_is_on else []}
+        slots = self.containers[name]
+        match method, arguments:
+            case "list", []:
+                last = max((slot for slot, held in enumerate(slots, 1) if held), default=0)
+                return {"returned": [slots[:last] or {}]}
+            case "size", []:
+                return {"returned": [len(slots)]}
+            case "pullItems", ["turtle_0", slot]:
+                return {"returned": [self._pull(name, slot - 1)]}
+            case "pushItems", ["turtle_0", slot, limit]:
+                return {"returned": [self._push(slots, slot - 1, min(limit, 64))]}
+            case _:
+                raise AssertionError((name, method, arguments))
+
+    def _pull(self, name: str, slot: int) -> int:
+        given = self._turtle.slots[slot]
+        assert given
+        if "item_trash_can" in name:
+            if not self.trash_can_takes:
+                return 0
+            self.thrown_away[given["name"]] += given["count"]
+            self._turtle.slots[slot] = None
+            return given["count"]
+        slots, left = self.containers[name], given["count"]
+        for index, held in enumerate(slots):
+            if held is None or held["name"] == given["name"]:
+                here = 0 if held is None else held["count"]
+                moved = min(left, self._room - here)
+                if moved:
+                    slots[index] = {"name": given["name"], "count": here + moved}
+                    left -= moved
+        self._turtle.slots[slot] = {"name": given["name"], "count": left} if left else None
+        return given["count"] - left
+
+    def _push(self, slots: Slots, slot: int, limit: int) -> int:
+        held = slots[slot]
+        if held is None or None not in self._turtle.slots:
+            return 0
+        moved = min(limit, held["count"])
+        self._turtle.slots[self._turtle.slots.index(None)] = {"name": held["name"], "count": moved}
+        slots[slot] = {"name": held["name"], "count": held["count"] - moved} if held["count"] > moved else None
+        return moved
+
+
+def chest(*held: dict[str, Any], size: int = 27) -> Slots:
+    return [*held, *[None] * (size - len(held))]
+
+
+def carries(turtle: FakeTurtle, *held: dict[str, Any]) -> None:
+    turtle.slots = [*held, *[None] * (16 - len(held))]
+
+
+@pytest.fixture(autouse=True)
+async def at_home(control_server: ControlServer, turtle: FakeTurtle) -> None:
+    await control_server.turtles("position", 7, *HOME.place, HOME.facing)
+
+
+async def run(control_server: ControlServer, *arguments: object) -> str:
+    """Runs a script that has to work, and returns what it tells."""
+    done = await control_server.turtles("run", 7, *arguments, "--wait")
+    assert done.exit_code == 0, done.text
+    return "\n".join(done.text.splitlines()[2:])
+
+
+async def failure_of(control_server: ControlServer, *arguments: object) -> str:
+    failed = await control_server.turtles("run", 7, *arguments, "--wait")
+    assert failed.exit_code == 1, failed.text
+    return failed.text.split("seconds: ")[-1]
+
+
+async def test_a_turtle_puts_each_item_beside_more_of_it_and_throws_stone_away(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    network = Network(
+        turtle,
+        {
+            "minecraft:chest_0": chest(stack("dirt", 5)),
+            "minecraft:chest_1": chest(stack("raw_iron", 60)),
+            "minecraft:furnace_0": chest(size=3),
+            "trashcans:item_trash_can_tile_0": chest(size=1),
+            "trashcans:a_liquid_trash_can_tile_0": chest(size=1),
+        },
+    )
+    turtle.answers = network
+    turtle.fuel = 9000
+    carries(turtle, stack("raw_iron", 10), stack("cobblestone", 64), stack("diorite", 3), stack("tuff", 7))
+    await run(control_server, "put_away")
+
+    assert turtle.slots == [None] * 16
+    assert network.containers["minecraft:chest_1"][:2] == [stack("raw_iron", 64), stack("raw_iron", 6)]
+    assert network.containers["minecraft:chest_0"][:2] == [stack("dirt", 5), stack("diorite", 3)]
+    assert network.containers["minecraft:furnace_0"] == [None] * 3
+    assert network.thrown_away == {"minecraft:cobblestone": 64, "minecraft:tuff": 7}
+
+
+async def test_a_turtle_keeps_what_it_is_told_to(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest()})
+    turtle.fuel = 9000
+    carries(turtle, stack("spruce_log", 9), stack("bucket", 1), stack("spruce_sapling", 4))
+    await run(control_server, "put_away", '["minecraft:bucket", "minecraft:spruce_sapling"]')
+    assert turtle.slots[:3] == [None, stack("bucket", 1), stack("spruce_sapling", 4)]
+    assert network.held() == {"minecraft:spruce_log": 9}
+
+
+async def test_the_storage_takes_the_stone_that_no_trash_can_takes(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = network = Network(turtle, {"minecraft:barrel_0": chest()})
+    turtle.fuel = 9000
+    carries(turtle, stack("cobblestone", 64))
+    await run(control_server, "put_away")
+    assert network.held() == {"minecraft:cobblestone": 64}
+
+    # A trash can can have a filter.
+    network.containers["trashcans:item_trash_can_tile_0"] = chest(size=1)
+    network.trash_can_takes = False
+    carries(turtle, stack("cobblestone", 64))
+    await run(control_server, "put_away")
+    assert network.held() == {"minecraft:cobblestone": 128}
+    assert turtle.slots == [None] * 16
+
+
+async def test_a_turtle_burns_its_coal_and_takes_more_only_while_its_fuel_is_low(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    network = Network(turtle, {"minecraft:chest_0": chest(stack("charcoal", 10), stack("coal", 64))})
+    turtle.answers = network
+    carries(turtle, stack("coal", 2))
+    await run(control_server, "put_away")
+    # It had 1,000, and burned 2 of its own, the 10 charcoal, and 13 coal.
+    assert turtle.fuel == 1000 + 25 * 80
+    assert network.held() == {"minecraft:coal": 64 - 13}
+
+    await run(control_server, "put_away")
+    assert network.held() == {"minecraft:coal": 64 - 13}
+
+
+async def test_a_turtle_carries_on_when_another_one_takes_the_last_coal_first(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 5)), "minecraft:chest_1": chest()})
+
+    def answer(command: Command) -> dict[str, Any] | None:
+        answered = network(command)
+        if command["arguments"] == ["minecraft:chest_1", "list"]:
+            network.containers["minecraft:chest_0"][0] = None
+        return answered
+
+    turtle.answers = answer
+    carries(turtle, stack("diamond", 3))
+    await run(control_server, "put_away")
+    assert network.held() == {"minecraft:diamond": 3}
+
+
+async def test_a_turtle_whose_storage_is_full_keeps_what_does_not_fit(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    full = [stack("dirt", 64)] * 26
+    turtle.answers = Network(turtle, {"minecraft:chest_0": [*full, stack("raw_iron", 60)]})
+    carries(turtle, stack("raw_iron", 10), stack("diamond", 3))
+    assert await failure_of(control_server, "put_away") == "the storage has no room left for minecraft:raw_iron"
+    assert turtle.slots[:2] == [stack("raw_iron", 6), stack("diamond", 3)]
+
+
+async def test_a_turtle_fetches_exactly_what_it_is_asked_for(control_server: ControlServer, turtle: FakeTurtle):
+    network = Network(
+        turtle,
+        {
+            "minecraft:chest_0": chest(stack("dirt", 64), stack("coal", 30)),
+            "sophisticatedstorage:barrel_0": chest(stack("coal", 900), {"name": "create:cogwheel", "count": 5}),
+        },
+    )
+    turtle.answers = network
+    await run(control_server, "fetch", "coal", 200)
+    assert sum(held["count"] for held in turtle.slots if held) == 200
+    assert network.held()["minecraft:coal"] == 730
+
+    await run(control_server, "fetch", "create:cogwheel", 5)
+    assert {"name": "create:cogwheel", "count": 5} in turtle.slots
+
+
+async def test_a_turtle_takes_nothing_when_there_is_too_little(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("diamond", 2))})
+    reason = await failure_of(control_server, "fetch", "diamond", 3)
+    assert reason == "the storage holds 2 minecraft:diamond, and not 3"
+    assert turtle.slots == [None] * 16
+    assert network.held() == {"minecraft:diamond": 2}
+
+
+async def test_a_turtle_without_room_says_how_much_is_missing(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Network(turtle, {"minecraft:chest_0": chest(stack("diamond", 64), stack("diamond", 64))})
+    turtle.slots = [stack("dirt", 64)] * 15 + [None]
+    reason = await failure_of(control_server, "fetch", "diamond", 100)
+    assert reason == "36 of 100 minecraft:diamond did not fit into the turtle, or were gone already"
+
+
+async def test_the_storage_tells_what_it_holds_and_counts_a_double_chest_once(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    double = chest(stack("coal", 64), stack("diamond", 3), size=54)
+    single = chest(stack("raw_iron", 64))
+    turtle.answers = Network(
+        turtle,
+        {
+            # Modems touch both halves of the double chest, and the two single ones happen to hold the same.
+            "minecraft:chest_0": double,
+            "minecraft:chest_1": double,
+            "minecraft:chest_2": single,
+            "minecraft:chest_3": [*single],
+            # No barrel is ever half of a bigger one.
+            "sophisticatedstorage:barrel_0": chest(stack("emerald", 1), size=81),
+            "sophisticatedstorage:barrel_1": chest(stack("emerald", 1), size=81),
+        },
+    )
+    assert (await run(control_server, "storage")).splitlines() == [
+        "128 minecraft:raw_iron",
+        "64 minecraft:coal",
+        "3 minecraft:diamond",
+        "2 minecraft:emerald",
+    ]
+
+
+async def test_an_empty_storage_says_so(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Network(turtle, {"minecraft:chest_0": chest()})
+    assert await run(control_server, "storage") == "the storage is empty"
+
+
+async def test_a_turtle_says_what_is_missing_at_its_home(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = network = Network(turtle, {"minecraft:furnace_0": chest(size=3)})
+    assert await failure_of(control_server, "storage") == "no chest is on the wired network that touches the turtle"
+    network.modem_is_on = False
+    assert "a right click turns it on" in await failure_of(control_server, "storage")
+
+    # Away from home there is no modem, and none was ever put here either.
+    await control_server.turtles("send", 7, "forward")
+    await control_server.turtles("home", 7)
+    assert await failure_of(control_server, "storage") == (
+        "no wired modem touches the turtle at 0 64 -1, so it has no storage"
+    )
+
+
+async def test_a_mine_brings_everything_home_and_lives_on_the_coal_there(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks = dict(GROUND)
+    turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 640), size=108)}, room=1024)
+    await run(control_server, *MINE)
+
+    assert turtle.position == HOME
+    assert turtle.slots == [None] * 16
+    dug = Counter(kept["name"] for place, kept in GROUND.items() if place not in turtle.blocks)
+    stored = network.held()
+    assert 0 < stored.pop("minecraft:coal") < 640
+    assert len(dug) == 23
+    assert stored == dug
+
+
+async def test_a_mine_stops_at_home_when_its_fuel_is_low_and_the_coal_is_gone(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks = dict(GROUND)
+    turtle.answers = Network(turtle, {"minecraft:chest_0": chest(size=108)}, room=1024)
+    reason = await failure_of(control_server, *MINE)
+    assert reason.startswith("the storage has no coal left, and the turtle has ")
+    assert turtle.position == HOME
+
+
+async def test_a_goal_has_a_turtle_mine_every_height_whatever_cuts_it_off(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks = dict(GROUND)
+    turtle.answers = network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 640), size=108)}, room=1024)
+    turtle.seconds_per_command = 0.002
+    await control_server.turtles("goal", *MINE)
+    await control_server.wait_for("-?\\d+ 6\\d -\\d+ \\w+, fuel \\d+, running mine_levels")
+    await turtle.leave()
+    await control_server.wait_for("turtle 7, offline")
+    turtle.seconds_per_command = 0
+    await turtle.connect()
+
+    async with asyncio.timeout(60):
+        while "done at" not in (goals := (await control_server.turtles("goals")).text):
+            assert "cannot go on" not in goals
+            await asyncio.sleep(0.1)
+    assert "cut off" in (await control_server.turtles("jobs")).text
+    assert turtle.position == HOME
+    dug = Counter(kept["name"] for place, kept in GROUND.items() if place not in turtle.blocks)
+    stored = network.held()
+    del stored["minecraft:coal"]
+    assert stored == dug

@@ -421,7 +421,7 @@ async def test_a_dropped_goal_gives_no_more_jobs(control_server: ControlServer, 
 async def test_a_goal_that_cannot_be_set_is_refused(control_server: ControlServer, turtle: FakeTurtle):
     assert (
         await control_server.turtles("goal", "dance")
-    ).text == "there is no goal called dance, only strip_mine, tree_farm, visit"
+    ).text == "there is no goal called dance, only mine_levels, strip_mine, tree_farm, visit"
     assert (await control_server.turtles("goal", "visit", "far")).text == (
         "visit takes (count: int): count: Expected `int`, got `str`"
     )

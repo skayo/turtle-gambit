@@ -12,6 +12,7 @@ Read the doc for the moment you are in, before you act:
 - Before you write Lua for a turtle, read `docs/turtle.md`.
 - Before you work on the connection between a turtle and the control server, read `docs/connection.md`.
 - Before you call a change to the turtle program or the control server done, read `docs/testing.md`, which says how to try it on real turtles without anyone in the game.
+- Before you work on where turtles keep items or get them from, read `docs/storage.md`.
 - Before you work on a turtle making another turtle, read `docs/replication.md`.
 - Before you pick where to mine, or rely on chunk loading, claims, an Advanced Peripherals upgrade, or any other mod, read `docs/pack.md`.
 - Before you suggest, plan, or revisit a design choice, read `docs/decisions.md`.

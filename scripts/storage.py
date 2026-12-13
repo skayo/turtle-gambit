@@ -1,0 +1,113 @@
+from collections import Counter
+from typing import Any
+
+import msgspec
+
+from scripts.go_home import go_home
+from server.connection import CommandFailed
+from server.messages import Stack, written
+from server.script import NoPeripheral, ScriptFailed, Turtle
+
+# A block is part of the storage if its name has one of these in it. A furnace on the same network would take items too.
+CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
+# Not the trash cans for liquids and energy.
+TRASH_CAN = "item_trash_can"
+SIDES = ("bottom", "top", "front", "back", "left", "right")
+SINGLE_CHEST = 27
+
+
+def storage(turtle: Turtle) -> str:
+    """Goes home, and tells what is in the storage there."""
+    go_home(turtle)
+    counts = Storage(turtle).counts()
+    return "\n".join(f"{count} {name}" for name, count in counts.most_common()) or "the storage is empty"
+
+
+class Storage:
+    """Every chest and barrel on the wired network that touches the turtle, as one place to keep items in.
+
+    It looks into them once, when it is opened. Other turtles and people can change what is there at any time.
+    """
+
+    def __init__(self, turtle: Turtle):
+        self._turtle = turtle
+        modem, self._name = _find_modem(turtle)
+        names: list[str] = sorted(turtle.callPeripheral(modem, "getNamesRemote") or [])
+        self._trash_can = next((name for name in names if TRASH_CAN in name), None)
+        self._containers = [name for name in names if any(word in name for word in CONTAINERS)]
+        if not self._containers:
+            raise ScriptFailed("no chest is on the wired network that touches the turtle")
+        self._held = {name: self._list(name) for name in self._containers}
+
+    def counts(self) -> Counter[str]:
+        """How many of each item there were when it was opened."""
+        counts: Counter[str] = Counter()
+        counted: list[list[Stack | None]] = []
+        for container, stacks in self._held.items():
+            # Modems that touch both halves of a double chest name it twice, and each half holds everything in it.
+            if "chest" in container and stacks:
+                if stacks in counted and self._call(container, "size") > SINGLE_CHEST:
+                    continue
+                counted.append(stacks)
+            for stack in stacks:
+                if stack is not None:
+                    counts[stack.name] += stack.count
+        return counts
+
+    def put(self, slot: int) -> None:
+        """Puts away what a slot of the turtle holds, beside more of the same if there is any."""
+        stack = self._turtle.slots[slot - 1]
+        if stack is None:
+            return
+        for container in sorted(self._containers, key=lambda name: self._held_in(name, stack.name), reverse=True):
+            self._call(container, "pullItems", self._name, slot)
+            if self._turtle.slots[slot - 1] is None:
+                return
+        raise ScriptFailed(f"the storage has no room left for {stack.name}")
+
+    def throw_away(self, slot: int) -> None:
+        """Destroys what a slot of the turtle holds, if a trash can on the same network takes it."""
+        if self._trash_can is not None:
+            self._call(self._trash_can, "pullItems", self._name, slot)
+
+    def take(self, item: str, count: int) -> int:
+        """Takes up to this many of an item into the turtle, and returns how many it got."""
+        left = count
+        for container in self._containers:
+            if not left or not self._held_in(container, item):
+                continue
+            # It looks again, since by now something else can be where the item was.
+            for slot, stack in enumerate(self._list(container), 1):
+                here = stack.count if stack is not None and stack.name == item else 0
+                # Each call moves one stack at most, and some barrels keep thousands in a slot.
+                while left and here and (moved := self._call(container, "pushItems", self._name, slot, left)):
+                    left -= moved
+                    here -= moved
+        return count - left
+
+    def _held_in(self, container: str, item: str) -> bool:
+        return any(stack is not None and stack.name == item for stack in self._held[container])
+
+    def _list(self, container: str) -> list[Stack | None]:
+        # An empty chest is an empty object in JSON, as any empty Lua table is.
+        return msgspec.convert(self._call(container, "list") or [], list[Stack | None])
+
+    def _call(self, name: str, method: str, *arguments: str | int) -> Any:
+        return self._turtle.callPeripheral(name, method, *arguments)
+
+
+def _find_modem(turtle: Turtle) -> tuple[str, str]:
+    """Returns the side where a wired modem touches the turtle, and the turtle's name on its network."""
+    for side in SIDES:
+        try:
+            name = turtle.callPeripheral(side, "getNameLocal")
+        except NoPeripheral:
+            continue
+        except CommandFailed as failure:
+            if "No such method" not in str(failure):
+                raise
+            continue  # something else is there, such as a chest
+        if name is None:
+            raise ScriptFailed("the wired modem beside the turtle is off, and a right click turns it on")
+        return side, name
+    raise ScriptFailed(f"no wired modem touches the turtle at {written(turtle.position.place)}, so it has no storage")

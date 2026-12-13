@@ -51,8 +51,9 @@ Out of every 1,000 blocks at a height, these are:
 - From height -30 to 0, a turtle's 16 slots are full after about 4 minutes of mining, with some 9 kinds of ore and 6 kinds of stone in them.
 - A mine of 48 by 48 blocks beside the turtle's home takes 2,700 to 4,600 fuel, with a trip home whenever the slots are full.
   From height 26 up, it finds more than that in coal, and at -10 it finds none.
-- In one simulated run, `mine_levels` kept a turtle that started with 2,200 fuel going for 8 hours, from height 48 down to -18.
-  It burned 370 coal and stored 6,100 items in 5 chests, over 72 trips.
+- In a simulation, `mine_levels` started with 5,600 fuel and brought home 500 to 600 blocks of ore an hour, in 7 or 8 trips.
+  From height 36 down to -34, it lived on the coal it dug for about 6 hours.
+  From -18 down to -54 it found no coal, took about 50 an hour out of the storage, and found about 80 diamonds in 6 hours.
 
 ## Stone in bulk
 

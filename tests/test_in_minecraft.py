@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
@@ -528,11 +529,102 @@ async def test_a_turtle_refuels_with_lava_from_a_cauldron_and_waits_for_more(
     assert_map_matches(control_server, minecraft)
 
 
-async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
+def build_storage(minecraft: Minecraft, x: int, y: int, z: int) -> None:
+    """A wired modem that someone has switched on, with a chest to its west and a barrel below it."""
+    minecraft.run(f"setblock {x - 1} {y} {z} minecraft:chest")
+    minecraft.run(f"setblock {x} {y - 1} {z} minecraft:barrel")
+    minecraft.run(f"setblock {x} {y} {z} computercraft:wired_modem_full[peripheral=true]")
+
+
+async def stored(control_server: ControlServer, id: int = 7) -> Counter[str]:
+    """What a turtle finds in the storage at its home."""
+    told = await control_server.turtles("run", id, "storage", "--wait")
+    assert told.exit_code == 0, told.text
+    return Counter({name: int(count) for count, name in (line.split() for line in told.text.splitlines()[2:])})
+
+
+async def test_a_turtle_puts_its_things_away_at_home_and_fetches_what_it_needs(
     control_server: ControlServer, minecraft: Minecraft
 ):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    # The modem touches the turtle's back, so the turtle has never looked at it.
+    build_storage(minecraft, 8, -60, 9)
+    minecraft.run("item replace block 7 -60 9 container.4 with minecraft:coal 64")
+    minecraft.fill_turtle(
+        8, -60, 8, slot0="minecraft:diamond 7", slot3="minecraft:cobblestone 64", slot9="minecraft:stick 5"
+    )
+    await run(control_server, "go_to", 12, -58, 2)
+
+    await run(control_server, "put_away")
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+    shown = (await control_server.turtles("show", 7)).text
+    assert "holds nothing, 16 slots empty" in shown
+    [fuel] = re.findall(r", fuel (\d+)", shown)
+    assert 3000 <= int(fuel) < 3080
+    everything = {"minecraft:diamond": 7, "minecraft:cobblestone": 64, "minecraft:stick": 5}
+    assert (counts := await stored(control_server)).pop("minecraft:coal") < 64
+    assert counts == everything
+
+    # The modem stays on while the turtle is away, since it shares the chest too.
+    await run(control_server, "go_to", 12, -58, 2)
+    await run(control_server, "fetch", "diamond", 5)
+    assert "holds 5 minecraft:diamond, 15 slots empty" in (await control_server.turtles("show", 7)).text
+    refused = await control_server.turtles("run", 7, "fetch", "diamond", 3, "--wait")
+    assert refused.text.endswith("the storage holds 2 minecraft:diamond, and not 3")
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+
+async def test_turtles_side_by_side_use_one_storage_at_the_same_time(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    # Behind each turtle is a modem on top of a barrel, and modems side by side join.
+    homes = {7: 8, 8: 9, 9: 10, 10: 11}
+    for id, x in homes.items():
+        minecraft.run(f"setblock {x} -61 9 minecraft:barrel")
+        minecraft.run(f"setblock {x} -60 9 computercraft:wired_modem_full[peripheral=true]")
+        await install(control_server, minecraft, id, x, -60, 8)
+
+    async def all_at_once(*arguments: object) -> list[str]:
+        jobs = [control_server.turtles("run", id, *arguments, "--wait") for id in homes]
+        return [job.text.split("seconds")[-1] for job in await asyncio.gather(*jobs)]
+
+    for _ in range(2):
+        for x in homes.values():
+            stone = {f"slot{slot}": "minecraft:cobblestone 64" for slot in range(11)}
+            minecraft.fill_turtle(x, -60, 8, **stone, slot11="minecraft:andesite 40", slot12="minecraft:coal 16")
+        assert await all_at_once("put_away") == ["", "", "", ""]
+    assert await all_at_once("fetch", "cobblestone", 500) == ["", "", "", ""]
+
+    for id in homes:
+        assert await stored(control_server, id) == {
+            "minecraft:cobblestone": 2 * 4 * 11 * 64 - 4 * 500,
+            "minecraft:andesite": 2 * 4 * 40,
+        }
+        assert "holds 500 minecraft:cobblestone, 8 slots empty" in (await control_server.turtles("show", id)).text
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+
+async def test_a_turtle_without_a_storage_says_what_is_missing(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    # Neither a chest beside the turtle nor a wireless modem is a wired one.
+    minecraft.run("setblock 8 -60 7 minecraft:chest")
+    minecraft.run("setblock 7 -60 8 computercraft:wireless_modem_advanced[facing=down]")
+    none = await control_server.turtles("run", 7, "put_away", "--wait")
+    assert none.text.endswith("no wired modem touches the turtle at 8 -60 8, so it has no storage")
+
+    minecraft.run("setblock 8 -60 9 computercraft:wired_modem_full")
+    minecraft.run("setblock 8 -60 10 minecraft:chest")
+    off = await control_server.turtles("run", 7, "put_away", "--wait")
+    assert off.text.endswith("the wired modem beside the turtle is off, and a right click turns it on")
+
+
+async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 4, -40, 4)
     minecraft.run("fill 5 -60 5 24 -41 24 minecraft:deepslate")
+    build_storage(minecraft, 4, -40, 5)
+    minecraft.run("item replace block 3 -40 5 container.0 with minecraft:coal 64")
+    minecraft.fill_turtle(4, -40, 4, slot14="minecraft:bucket 1")
+    ground = {(x, y, z): "deepslate" for x in range(5, 25) for y in range(-60, -40) for z in range(5, 25)}
     chance = random.Random(4)
     ores = ["coal", "iron", "copper", "gold", "redstone", "emerald", "lapis", "diamond"]
     for _ in range(160):
@@ -540,65 +632,59 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
         ore = chance.choice(
             [f"deepslate_{name}_ore" for name in ores] + ["tuff", "granite", "gravel", "dirt", "calcite"]
         )
-        minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
-    minecraft.run("item replace block 4 -40 4 container.5 with minecraft:chest 3")
-    for slot in range(6, 14):
-        minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:wooden_pickaxe")
-    minecraft.run("item replace block 4 -40 4 container.14 with minecraft:bucket")
-    # An earlier run left this chest, and filled it.
-    minecraft.run("setblock 15 -47 14 minecraft:chest")
-    for slot in range(27):
-        minecraft.run(f"item replace block 15 -47 14 container.{slot} with minecraft:wooden_pickaxe")
-
-    # Each of these takes a slot of its own, so a turtle that came here nearly full could not dig the hole for a chest.
-    for x, y, block in (
-        (14, -46, "bricks"),
-        (15, -46, "emerald_block"),
-        (16, -46, "lapis_block"),
-        (16, -47, "cut_copper"),
-    ):
-        minecraft.run(f"setblock {x} {y} 14 minecraft:{block}")
+        high, deep = y + chance.randrange(2), z + chance.randrange(2)
+        minecraft.run(f"fill {x} {y} {z} {x + 1} {high} {deep} minecraft:{ore}")
+        ground |= {(a, b, c): ore for a in (x, x + 1) for b in (y, high) for c in (z, deep)}
 
     minecraft.run("tick rate 1000")
-    await run(control_server, "mine_levels", 8, 8, 18, 20, [-50, -55], 13, -46, 14)
+    await run(control_server, "mine_levels", 8, 8, 18, 20, [-50, -55], 13, 14)
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     shown = (await control_server.turtles("show", 7)).text
-    # The turtle used the chest at 16, so it has put down the next one.
-    assert minecraft.is_block("minecraft:chest", 17, -47, 14)
+    assert "holds 1 minecraft:bucket, 15 slots empty" in shown
     # The only way in is the shaft, with none above the corner where each height starts.
     assert minecraft.is_block("minecraft:air", 13, -41, 14)
     assert minecraft.is_block("minecraft:deepslate", 8, -41, 8)
-    [fuel] = re.findall(r"fuel (\d+)", shown)
-    assert int(fuel) > 1000
+    [fuel] = re.findall(r", fuel (\d+)", shown)
+    assert int(fuel) > 2000
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
-    stored = minecraft.run("data get block 16 -47 14 Items") + minecraft.run("data get block 17 -47 14 Items")
-    for item in ("raw_iron", "raw_copper", "raw_gold", "redstone", "emerald", "lapis_lazuli", "diamond"):
-        assert f'"minecraft:{item}"' in stored
-        assert f"minecraft:{item}" not in shown
-    assert '"minecraft:coal"' not in stored
-    assert "1 minecraft:bucket" in shown
     assert_map_matches(control_server, minecraft)
     seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
     assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
+    dug = Counter(ground[place] for name, *at in seen if name == "minecraft:air" and (place := tuple(at)) in ground)
+    counts = await stored(control_server)
+    # These drop one item each. Coal is burned, gravel falls, and the other ores drop several.
+    for kind, item in {
+        "deepslate": "cobbled_deepslate",
+        "deepslate_iron_ore": "raw_iron",
+        "deepslate_gold_ore": "raw_gold",
+        "deepslate_diamond_ore": "diamond",
+        "deepslate_emerald_ore": "emerald",
+        "tuff": "tuff",
+        "calcite": "calcite",
+    }.items():
+        assert dug[kind] == counts[f"minecraft:{item}"], kind
+    assert dug["deepslate"] > 100
+    assert {"minecraft:raw_copper", "minecraft:redstone", "minecraft:lapis_lazuli"} <= counts.keys()
 
 
 async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 4, -40, 4)
     minecraft.run("fill 5 -60 5 40 -41 40 minecraft:deepslate")
+    build_storage(minecraft, 4, -40, 5)
     minecraft.run("tick rate 1000")
+    mine = ("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, 6, "--wait")
 
-    full = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, -42, 6, "--wait")
-    assert full.text.endswith("every chest is full, and the turtle has no more of them to put down")
+    tired = await control_server.turtles(*mine)
+    assert re.search(r"the storage has no coal left, and the turtle has \d+ fuel$", tired.text), tired.text
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
 
-    for slot in range(16):
-        minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:air")
-    minecraft.run("item replace block 4 -40 4 container.0 with minecraft:chest 2")
-    await control_server.turtles("send", 7, "detect")
-    tired = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, -42, 6, "--wait")
-    assert re.search(r"takes \d+ fuel, and the turtle has \d+$|needs \d+ to get home from there$", tired.text), (
-        tired.text
-    )
+    minecraft.run("item replace block 3 -40 5 container.0 with minecraft:coal 64")
+    for slot in range(1, 27):
+        minecraft.run(f"item replace block 3 -40 5 container.{slot} with minecraft:wooden_pickaxe")
+    for slot in range(27):
+        minecraft.run(f"item replace block 4 -41 5 container.{slot} with minecraft:wooden_pickaxe")
+    full = await control_server.turtles(*mine)
+    assert full.text.endswith("the storage has no room left for minecraft:cobbled_deepslate")
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     assert_map_matches(control_server, minecraft)
 

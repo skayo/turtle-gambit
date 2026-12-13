@@ -59,7 +59,7 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 `refuel_with_lava(turtle, x, y, z)` goes to a cauldron at that place, burns the lava in it, and comes home.
 
 - The turtle has to carry an empty bucket.
-  It keeps the bucket, also when `unload` empties it.
+  It keeps the bucket, also when `mine_levels` puts away what it dug.
 - It waits until it has got at least one bucket of lava, which is 1,000 fuel.
   With `at_least=20000`, it waits for more until it has that much or its tank is full.
 - If no lava comes for 10 minutes, the job fails.
@@ -80,11 +80,11 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   A corridor leads from the shaft to the tunnels, and mines at several heights share the shaft.
   The map tells it what is already dug, so started again after it stopped, it carries on from there.
   `docs/pack.md` says which ore lies at which height.
-- `mine_levels(turtle, x1, z1, x2, z2, heights, shaft_x, depot_y, shaft_z)` strip mines an area at each of the heights, one after another.
-  Its only shaft can be anywhere in the area, and the trash can and the chests are beside it at `depot_y`.
-  The turtle burns the coal it digs, and unloads there whenever its slots are full.
-  Give it chests first, and a trash can for the stone.
-  When every chest is full or its fuel runs low, it comes home and the job fails with the reason.
+- `mine_levels(turtle, x1, z1, x2, z2, heights, shaft_x, shaft_z)` strip mines an area at each of the heights, one after another, and puts all that it finds into the storage at home.
+  Its only shaft can be anywhere in the area.
+  The turtle goes home whenever its slots are full or its fuel runs low, burns the coal it digs, and takes more from the storage.
+  When the storage has no room or no coal left, it stays at home and the job fails with the reason.
+  The goal of the same name gives this job to a turtle, and again after a lost connection.
 - `quarry(turtle, x1, z1, x2, z2, heights, shaft_x, shaft_z, chests)` digs out all the rock of an area, three blocks high around each of the heights, and brings it to chests that stand near its home.
   It is for stone in bulk, such as `heights=[26,22]` and `chests=[[120,64,-40],[120,64,-38]]`.
   Its only shaft can be anywhere in the area.
@@ -95,12 +95,11 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   Give every turtle an area and a shaft of its own, since turtles that meet can get stuck.
   Gravel that falls in from above stays on the floor.
 
-## Emptying a turtle
+## Keeping items and fetching them
 
-- `unload(turtle, x, y, z)` empties the turtle into a row of chests in the floor, which runs east from that place.
-  Below the place itself is the trash can, which takes everything in `JUNK` in `scripts/unload.py`.
-  The turtle puts them down itself, from the ones it carries, and always one chest ahead.
-  The hole for a chest takes an empty slot, which a turtle that comes to unload may not have.
+`docs/storage.md` says what the storage at a turtle's home is, and which scripts use it.
+
+- `put_away(turtle)` and `fetch(turtle, item, count)` go home and put items into the storage or take them out.
 - `burn_coal(turtle)` burns the coal that the turtle holds, as far as its tank has room.
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.

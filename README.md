@@ -6,7 +6,7 @@ Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
 So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
-It also strip mines an area for hours, on the coal it finds, and stores the rest in chests.
+It also strip mines an area for hours, on the coal it finds, and brings the rest home to a storage that every turtle can take items from.
 Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
 It sets up another turtle, which then joins the fleet by itself.
 A turtle with an axe goes around its trees, cuts down those that have grown, and plants the next ones.
@@ -35,7 +35,9 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    That place becomes its home.
 5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
 6. Have it strip mine an area at height Y with `uv run turtles goal strip_mine X1 Z1 X2 Z2 Y`.
-7. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
+7. Give the turtles a storage at home, as [`docs/storage.md`](docs/storage.md) says.
+   Then have one mine an area at several heights and bring everything there, with `uv run turtles goal mine_levels X1 Z1 X2 Z2 "[48,42,36]" SHAFT_X SHAFT_Z`.
+8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
    [`docs/replication.md`](docs/replication.md) says what the first turtle has to carry for that.
 
 `uv run turtles --help` lists the other commands.
