@@ -23,25 +23,62 @@ body {
   display: block;
 }
 
-#sample {
+#views {
   position: fixed;
   bottom: 24px;
   left: 50%;
   display: flex;
+  margin: 0;
+  padding: 0;
   border: 1px solid #000;
   background: #fff;
   transform: translateX(-50%);
 }
 
-#sample a {
+#views label {
   padding: 8px 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+#views label:hover {
+  background: #eee;
+}
+
+#views label:has(:checked) {
+  background: #000;
+  color: #fff;
+}
+
+#views label:has(:focus-visible) {
+  outline: 2px solid #000;
+  outline-offset: 3px;
+}
+
+#views input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#sample {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  padding: 4px 8px;
+  background: #fff;
+  color: #595959;
+}
+
+#sample a {
+  margin-left: 12px;
   color: inherit;
-  text-decoration: none;
+  text-underline-offset: 3px;
 }
 
 #sample a[aria-current] {
-  background: #000;
-  color: #fff;
+  color: #000;
+  text-decoration: none;
 }
 
 #sample a:focus-visible {

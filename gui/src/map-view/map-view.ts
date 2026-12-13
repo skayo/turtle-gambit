@@ -8,7 +8,7 @@ import {
   type Turtle,
   type Update,
 } from "../world.ts";
-import { BlockCubes } from "./block-cubes.ts";
+import { BlockCubes, type View } from "./block-cubes.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 
 const FIRST_VIEW_FROM = new Vector3(11, 20, 23);
@@ -41,6 +41,12 @@ export class MapView {
   apply(update: Update): void {
     if (update.kind === "turtle") this.moveTurtle(update.turtle);
     else this.see(update.position, update.block);
+    this.requestFrame();
+  }
+
+  show(view: View): void {
+    this.cubes.show(view, performance.now());
+    this.turtle.showThroughRock(view === "solid");
     this.requestFrame();
   }
 
@@ -89,9 +95,10 @@ export class MapView {
   }
 
   private draw(): void {
-    let moving = false;
+    const now = performance.now();
+    let moving = this.cubes.advance(now);
     this.followTurtle(() => {
-      moving = this.turtle.advance(performance.now());
+      moving = this.turtle.advance(now) || moving;
     });
     this.controls.update();
     this.cubes.keepInView(this.turtle.object.position, this.camera.position);

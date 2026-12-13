@@ -48,6 +48,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
+- A block that would hide a turtle on the map shrinks instead of disappearing, so that every block around the turtle stays in view.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
 
 ## Rejected

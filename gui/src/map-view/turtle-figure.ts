@@ -3,6 +3,7 @@ import {
   type BufferGeometry,
   Color,
   Float32BufferAttribute,
+  GreaterDepth,
   Group,
   MathUtils,
   Mesh,
@@ -11,6 +12,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Facing, Turtle } from "../world.ts";
+import { progressOf } from "./motion.ts";
 
 const MOVE_MS = 400;
 
@@ -18,6 +20,7 @@ const SHELL = "#2f9e44";
 const SHELL_TOP = "#3fbf58";
 const SKIN = "#a6d96a";
 const EYE = "#16301b";
+const BEHIND_ROCK = "#8fd3a0";
 
 const YAW: Record<Facing, number> = {
   north: 0,
@@ -30,6 +33,7 @@ const YAW: Record<Facing, number> = {
 export class TurtleFigure {
   readonly object = new Group();
 
+  private readonly silhouette: Mesh;
   private readonly start = new Vector3();
   private readonly end = new Vector3();
   private startYaw = 0;
@@ -37,9 +41,29 @@ export class TurtleFigure {
   private startedAt = Number.NEGATIVE_INFINITY;
 
   constructor() {
-    const material = new MeshBasicMaterial({ vertexColors: true });
-    this.object.add(new Mesh(turtleGeometry(), material));
+    const geometry = turtleGeometry();
+    const body = new Mesh(
+      geometry,
+      new MeshBasicMaterial({ vertexColors: true }),
+    );
+    this.silhouette = new Mesh(
+      geometry,
+      new MeshBasicMaterial({
+        color: BEHIND_ROCK,
+        depthFunc: GreaterDepth,
+        depthWrite: false,
+      }),
+    );
+    // After the blocks, so it knows where they hide the turtle, and before the
+    // body, so it never draws over it.
+    this.silhouette.renderOrder = 1;
+    body.renderOrder = 2;
+    this.object.add(this.silhouette, body);
     this.object.visible = false;
+  }
+
+  showThroughRock(visible: boolean): void {
+    this.silhouette.visible = visible;
   }
 
   moveTo({ position, facing }: Turtle, now: number): void {
@@ -59,7 +83,7 @@ export class TurtleFigure {
 
   /** Returns whether the turtle is still on its way. */
   advance(now: number): boolean {
-    const progress = MathUtils.clamp((now - this.startedAt) / MOVE_MS, 0, 1);
+    const progress = progressOf(this.startedAt, MOVE_MS, now);
     this.object.position.lerpVectors(this.start, this.end, progress);
     this.object.rotation.y = this.startYaw + this.turnBy * progress;
     return progress < 1;

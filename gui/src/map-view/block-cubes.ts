@@ -9,17 +9,24 @@ import {
 } from "three";
 import { keyOf, type Position, SIDES } from "../world.ts";
 import { colorOf, isPlainRock } from "./block-colors.ts";
+import { progressOf } from "./motion.ts";
+
+export const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;
+export type View = (typeof VIEWS)[number];
 
 const FIRST_CAPACITY = 4096;
+const SWITCH_MS = 250;
 
 const PER_BLOCK = ["cell", "color", "plainRock", "openSides"] as const;
 type PerBlock = (typeof PER_BLOCK)[number];
 
 const glslSides = SIDES.map(({ x, y, z }) => `vec3(${x}, ${y}, ${z})`).join();
+const glslViews = VIEWS.map((view, i) => `const int ${view} = ${i};`).join(" ");
 
-// A block is full size only where one of its open sides faces the viewer. One
-// that would hide a tunnel or the turtle is drawn small instead, so every block
-// stays on the map. Rock with no open side is left out, since it's inside rock.
+// A block is in the way if it would hide a tunnel or the turtle: none of its
+// open sides faces the viewer, or it's above the turtle or in front of it. Each
+// view draws those blocks at its own size. Rock with no open side is never
+// drawn, since it's inside rock.
 const vertexShader = /* glsl */ `
   attribute vec3 cell;
   attribute vec3 color;
@@ -27,9 +34,13 @@ const vertexShader = /* glsl */ `
   attribute float openSides;
   uniform vec3 turtle;
   uniform vec3 eye;
+  uniform int view;
+  uniform int lastView;
+  uniform float switched;
   varying vec3 vColor;
   varying vec2 vFace;
 
+  ${glslViews}
   const vec3 SIDES[6] = vec3[6](${glslSides});
 
   float facingViewer() {
@@ -42,26 +53,31 @@ const vertexShader = /* glsl */ `
     return facing;
   }
 
-  float sizeOfBlock(vec3 fromTurtle) {
+  float sizeIn(int shown, vec3 fromTurtle) {
+    bool rock = plainRock > 0.5;
+    if (rock && openSides < 0.5) return 0.0;
+    if (rock && shown == ore) return 0.14;
+    if (shown == solid) return 1.0;
+
     vec3 sight = normalize(eye - turtle);
     float toward = dot(fromTurtle, sight);
     float aside = length(fromTurtle - toward * sight);
 
     float turnedAway = 1.0 - smoothstep(-0.12, 0.12, facingViewer());
     float overhead = smoothstep(0.3, 0.8, fromTurtle.y);
-    float inTheWay = smoothstep(0.15, 0.6, toward) * (1.0 - smoothstep(1.1, 2.4, aside));
-    float shrink = max(max(turnedAway, overhead), inTheWay);
+    float inFront = smoothstep(0.15, 0.6, toward) * (1.0 - smoothstep(1.1, 2.4, aside));
+    float inTheWay = shown == ore ? inFront : max(max(turnedAway, overhead), inFront);
+    if (shown == cutAway) return 1.0 - inTheWay;
 
     float beside = 1.0 - smoothstep(1.05, 1.6, length(fromTurtle));
     float covering = step(0.4, toward) * (1.0 - smoothstep(0.55, 1.0, aside));
-    float small = mix(plainRock > 0.5 ? 0.28 : 0.42, 0.55, beside);
-    return mix(1.0, mix(small, 0.2, covering), shrink);
+    float small = mix(rock ? 0.28 : 0.42, 0.55, beside);
+    return mix(1.0, mix(small, 0.2, covering), inTheWay);
   }
 
   void main() {
     vec3 fromTurtle = cell - turtle;
-    bool insideRock = plainRock > 0.5 && openSides < 0.5;
-    float size = insideRock ? 0.0 : sizeOfBlock(fromTurtle);
+    float size = mix(sizeIn(lastView, fromTurtle), sizeIn(view, fromTurtle), switched);
 
     float light = normal.y > 0.5 ? 1.0
       : normal.y < -0.5 ? 0.55
@@ -96,7 +112,11 @@ export class BlockCubes {
   private readonly uniforms = {
     turtle: { value: new Vector3() },
     eye: { value: new Vector3() },
+    view: { value: 0 },
+    lastView: { value: 0 },
+    switched: { value: 1 },
   };
+  private switchedAt = Number.NEGATIVE_INFINITY;
 
   constructor() {
     const material = new ShaderMaterial({
@@ -145,6 +165,19 @@ export class BlockCubes {
   keepInView(turtle: Vector3, eye: Vector3): void {
     this.uniforms.turtle.value.copy(turtle).sub(this.object.position);
     this.uniforms.eye.value.copy(eye).sub(this.object.position);
+  }
+
+  show(view: View, now: number): void {
+    this.uniforms.lastView.value = this.uniforms.view.value;
+    this.uniforms.view.value = VIEWS.indexOf(view);
+    this.switchedAt = now;
+  }
+
+  /** Returns whether the blocks are still changing size. */
+  advance(now: number): boolean {
+    const progress = progressOf(this.switchedAt, SWITCH_MS, now);
+    this.uniforms.switched.value = 1 - (1 - progress) ** 3;
+    return progress < 1;
   }
 
   private slotFor(position: Position): number {
