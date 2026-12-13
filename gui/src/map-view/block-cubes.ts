@@ -19,8 +19,8 @@ import { DOWN, keyOf, type Position, SIDES, UP } from "../world.ts";
 import { progressOf } from "./motion.ts";
 import { PICTURE } from "./sheet-picture.ts";
 
-export const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;
-export type View = (typeof VIEWS)[number];
+const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;
+export type CubeView = (typeof VIEWS)[number];
 
 const FIRST_CAPACITY = 4096;
 const SWITCH_MS = 250;
@@ -210,9 +210,9 @@ export class BlockCubes {
     const slot = this.slotFor(position);
     const { x, y, z } = this.object.position;
     this.write("cell", slot, [position.x - x, position.y - y, position.z - z]);
-    const { tiles, color, isGround } = this.lookOf(block);
+    const { paleTiles, color, isGround } = this.lookOf(block);
     const { r, g, b } = new Color(color).convertLinearToSRGB();
-    this.write("tiles", slot, tiles.flat());
+    this.write("tiles", slot, paleTiles.flat());
     this.write("color", slot, [r * 255, g * 255, b * 255]);
     this.write("ground", slot, [isGround ? 1 : 0]);
   }
@@ -247,7 +247,7 @@ export class BlockCubes {
     this.uniforms.eye.value.copy(eye).sub(this.object.position);
   }
 
-  show(view: View, now: number): void {
+  show(view: CubeView, now: number): void {
     this.uniforms.lastView.value = this.uniforms.view.value;
     this.uniforms.view.value = VIEWS.indexOf(view);
     this.switchedAt = now;

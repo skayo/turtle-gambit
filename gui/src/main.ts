@@ -1,7 +1,6 @@
 import "./style.css";
 import { Deeds } from "./deeds.ts";
-import type { View } from "./map-view/block-cubes.ts";
-import { MapView } from "./map-view/map-view.ts";
+import { MapView, type View } from "./map-view/map-view.ts";
 import { playStripMine } from "./sample/play.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";

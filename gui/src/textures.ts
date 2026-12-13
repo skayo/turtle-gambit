@@ -11,7 +11,7 @@ type Matrix = [number, number, number, number, number, number];
 
 type Index = {
   blocks: Record<string, Tiles>;
-  /** The ores again, with their rock as pale as the map draws the ground. */
+  /** The ores again, with their rock as pale as the four cube views draw it. */
   ores: Record<string, Tiles>;
   turtles: Record<string, Quad[]>;
   items: Record<string, Tile>;
@@ -21,6 +21,7 @@ type Index = {
 
 export type Look = {
   tiles: Tiles;
+  paleTiles: Tiles;
   color: string;
   isGround: boolean;
 };
@@ -67,14 +68,21 @@ export class Textures {
 
   /** How the map draws a block. */
   lookOf(block: string): Look {
-    const tiles = this.index.ores[block] ?? this.index.blocks[block];
-    return tiles
-      ? { tiles, color: "#ffffff", isGround: this.ground.has(block) }
-      : {
-          tiles: [WHITE, WHITE, WHITE],
-          color: flatColorOf(block),
-          isGround: looksLikeGround(block),
-        };
+    const tiles = this.index.blocks[block];
+    if (tiles) {
+      return {
+        tiles,
+        paleTiles: this.index.ores[block] ?? tiles,
+        color: "#ffffff",
+        isGround: this.ground.has(block),
+      };
+    }
+    return {
+      tiles: [WHITE, WHITE, WHITE],
+      paleTiles: [WHITE, WHITE, WHITE],
+      color: flatColorOf(block),
+      isGround: looksLikeGround(block),
+    };
   }
 
   turtleShape(isAdvanced: boolean): readonly Quad[] {

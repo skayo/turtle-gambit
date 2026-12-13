@@ -10,8 +10,11 @@
     <main>
       <div id="map"></div>
       <fieldset id="views" aria-label="View">
+        <label title="As if you were there in spectator mode">
+          <input type="radio" name="view" value="spectator" checked />Spectator
+        </label>
         <label title="Blocks in the way shrink, or disappear if they're plain rock far from the turtle">
-          <input type="radio" name="view" value="smallCubes" checked />Small cubes
+          <input type="radio" name="view" value="smallCubes" />Small cubes
         </label>
         <label title="Blocks in the way disappear">
           <input type="radio" name="view" value="cutAway" />Cut away

@@ -7,6 +7,7 @@ import { BlockCubes } from "./block-cubes.ts";
 const PLAIN = {
   lookOf: () => ({
     tiles: [WHITE, WHITE, WHITE] as const,
+    paleTiles: [WHITE, WHITE, WHITE] as const,
     color: "#ffffff",
     isGround: false,
   }),
