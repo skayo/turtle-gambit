@@ -239,6 +239,24 @@ async def test_a_turtle_comes_home_before_it_says_what_it_is_short_of(
     assert feller.blocks == {first: SAPLING} | birch(*second)
 
 
+async def test_a_turtle_first_burns_the_fuel_that_a_person_gave_it(control_server: ControlServer, feller: FakeTurtle):
+    feller.fuel = 3
+    feller.slots[4] = {"name": "minecraft:lava_bucket", "count": 1}
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        if command["action"] == "refuel":
+            feller.fuel += 1000
+            feller.slots[4] = {"name": "minecraft:bucket", "count": 1}
+        return feller.obey(command)
+
+    feller.answers = obey
+    tree = (0, 64, -5)
+    feller.blocks = birch(*tree)
+    done = await control_server.turtles("run", 7, "tend_trees", *given(tree), "--wait")
+    assert done.exit_code == 0, done.text
+    assert feller.blocks == {tree: SAPLING}
+
+
 async def test_a_farm_goes_around_again_once_the_trees_had_time_to_grow(
     control_server: ControlServer, feller: FakeTurtle
 ):

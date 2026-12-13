@@ -1,5 +1,6 @@
 from contextlib import suppress
 
+from scripts.burn_fuel import burn_fuel
 from scripts.fell_tree import fell_tree, is_grown_leaf
 from scripts.go_beside import go_beside
 from scripts.go_home import go_home
@@ -22,10 +23,12 @@ def tend_trees(
 ) -> None:
     """Goes around the trees once, cuts down those that have grown, plants one wherever none stands, and comes home.
 
-    Each tree is named by the place of its lowest log, and `fell_tree` says what `wide` and `leaves` do. When the turtle
-    runs short of saplings, room, or fuel, it comes home before the job fails.
+    Each tree is named by the place of its lowest log, and `fell_tree` says what `wide` and `leaves` do. The turtle first
+    burns the coal and lava that it holds. When it runs short of saplings, room, or fuel, it comes home before the job
+    fails.
     """
     turtle.inspect()  # any command tells what it holds now, since a person may just have filled or emptied it
+    burn_fuel(turtle)
     try:
         for tree in trees:
             _refuse_if_short(turtle, sapling, wide * wide)

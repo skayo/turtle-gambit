@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from typing import Literal
 
+from scripts.burn_fuel import burn_fuel
 from scripts.dig_step import DIG, dig_step
 from scripts.go_home import go_home
 from scripts.go_to import go_to
@@ -13,7 +14,6 @@ from server.messages import AHEAD, Facing, Place
 from server.script import Blocked, ContainerFull, NoWay, ScriptFailed, Turtle
 from server.way import distance
 
-FUEL = {"minecraft:coal", "minecraft:charcoal", "minecraft:lava_bucket"}
 CONTAINERS = {"#c:chests", "#c:barrels"}
 
 # A turtle without an empty slot digs nothing, not even gravel that fell into its way home.
@@ -40,7 +40,7 @@ def quarry(
     # Above this it digs nothing, since it would cut through what is built around its home.
     top = shaft_x, turtle.home.y - 1, shaft_z
     turtle.getFuelLimit()  # its answer tells what the turtle holds by now, such as coal that it was just given
-    _burn_fuel(turtle)
+    burn_fuel(turtle)
     try:
         if not _is_underground(turtle):
             _unload(turtle, chests)
@@ -85,14 +85,14 @@ def _dig_out(turtle: Turtle, place: Place, top: Place, chests: list[Place]) -> b
     """
     while True:
         try:
-            if _has_to_go_up(turtle, top, chests) and not _burn_fuel(turtle):
+            if _has_to_go_up(turtle, top, chests) and not burn_fuel(turtle):
                 return False
             if _enter(turtle, place):
                 _dig(turtle, "up")
                 _dig(turtle, "down")
             return True
         except InventoryFull, TooLittleFuel:
-            if not _burn_fuel(turtle):
+            if not burn_fuel(turtle):
                 return False
 
 
@@ -171,13 +171,3 @@ def _unload(turtle: Turtle, chests: list[Place]) -> None:
 
 def _slots_to_empty(turtle: Turtle) -> list[int]:
     return [slot for slot, stack in enumerate(turtle.slots, 1) if stack]
-
-
-def _burn_fuel(turtle: Turtle) -> bool:
-    """Burns the fuel that the turtle holds, as far as its tank has room, and returns whether there was any."""
-    fuel = turtle.fuel
-    for slot, stack in enumerate(turtle.slots, 1):
-        if stack and stack.name in FUEL:
-            turtle.select(slot)
-            turtle.refuel()
-    return turtle.fuel > fuel
