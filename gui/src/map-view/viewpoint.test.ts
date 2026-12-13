@@ -152,6 +152,25 @@ test("looking around and zooming by key keep the turtle in the middle", () => {
   assert.equal(letGo.times, 0);
 });
 
+test("the wheel goes toward the turtle, or toward the pointer once let go", () => {
+  const { view, drag, wheel } = viewOfMine();
+  const corner = { x: 1000, y: 300 };
+
+  wheel(-100, 5, corner.x, corner.y);
+  view.advance(START, 100);
+  assert.deepEqual(shownAt(view, START), [720, 450]);
+
+  drag(300, 0);
+  view.advance(START, 200);
+  const eye = view.camera.position.clone();
+  const pointedAt = view.toward(corner).multiplyScalar(40).add(eye);
+  wheel(-100, 5, corner.x, corner.y);
+  view.advance(START, 300);
+
+  assert.ok(view.camera.position.distanceTo(eye) > 1);
+  assert.deepEqual(shownAt(view, pointedAt), [corner.x, corner.y]);
+});
+
 test("a right click that slips a little doesn't let go of the turtle", () => {
   const { view, drag, letGo } = viewOfMine();
 
@@ -212,6 +231,25 @@ test("the map opens on the side of the turtle that nothing hides", () => {
   const { view } = viewOfMine();
 
   assert.ok(view.camera.position.z < START.z);
+  assert.deepEqual(shownAt(view, START), [720, 450]);
+});
+
+test("a view sent to a place stays there while the turtle works", () => {
+  const { view, letGo } = viewOfMine();
+  const place = START.clone().add(new Vector3(15, 0, 10));
+
+  view.stopAt(place, 1000);
+  view.advance(START, 1250);
+  view.advance(START.clone().add(new Vector3(3, 0, 0)), 1500);
+
+  assert.deepEqual(shownAt(view, place), [720, 450]);
+  assert.equal(view.isFollowing, false);
+  assert.equal(letGo.times, 1);
+  view.advance(START.clone().add(new Vector3(6, 0, 0)), 2000);
+  assert.deepEqual(shownAt(view, place), [720, 450]);
+
+  view.goTo(START, 3000);
+  view.advance(START, 3500);
   assert.deepEqual(shownAt(view, START), [720, 450]);
 });
 

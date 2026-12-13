@@ -44,6 +44,8 @@ const HALVINGS_A_SECOND = 2.5;
 /** Where the view goes by itself, from where it was. */
 type Glide = {
   since: number;
+  /** The place it ends at, unless it follows the turtle. */
+  stop?: Vector3;
   away: Vector3;
   turn: number;
   from: number;
@@ -144,6 +146,12 @@ export class Viewpoint {
     this.holdOnTo(turtle);
   }
 
+  /** Brings a place to the middle and stays there, from up close. */
+  stopAt(place: Vector3, now: number): void {
+    this.glide = { ...this.wayUpTo(place, now), stop: place };
+    this.letGo();
+  }
+
   /** Flies as in spectator mode, where ahead is level even while looking down. */
   fly({ ahead, right, up, lookRight, lookUp, closer }: Flight): void {
     const { controls, camera } = this;
@@ -171,7 +179,7 @@ export class Viewpoint {
     let turn = 0;
     if (glide) {
       const left = (1 - progressOf(glide.since, GLIDE_MS, now)) ** 3;
-      center.copy(turtle).addScaledVector(glide.away, left);
+      center.copy(glide.stop ?? turtle).addScaledVector(glide.away, left);
       distance = MathUtils.lerp(glide.to, glide.from, left);
       turn = glide.turn * (glide.left - left);
       glide.left = left;
@@ -182,6 +190,8 @@ export class Viewpoint {
     this.turtle.copy(turtle);
     this.seen.expandByPoint(turtle).clampPoint(center, center);
     this.moveTo(center, distance, turn);
+    // The wheel goes toward the turtle that's followed, or else toward the pointer.
+    this.controls.zoomToCursor = this.isLetGo;
     return this.glide !== undefined;
   }
 

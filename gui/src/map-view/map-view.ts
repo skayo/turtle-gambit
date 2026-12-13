@@ -1,4 +1,4 @@
-import { type Frustum, Scene, WebGLRenderer } from "three";
+import { type Frustum, Scene, Vector3, WebGLRenderer } from "three";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
@@ -173,6 +173,7 @@ export class MapView {
     const canvas = this.renderer.domElement;
     const pressed = { x: 0, y: 0 };
     let isDrag = false;
+    let startedOnTurtle = false;
     canvas.addEventListener("pointerdown", ({ offsetX, offsetY }) => {
       pressed.x = offsetX;
       pressed.y = offsetY;
@@ -188,9 +189,18 @@ export class MapView {
         isDrag = true;
       }
     });
-    canvas.addEventListener("click", ({ offsetX, offsetY }) => {
+    canvas.addEventListener("click", ({ offsetX, offsetY, detail }) => {
       const turtle = this.turtles.at(offsetX, offsetY, this.view);
+      if (detail === 1) startedOnTurtle = turtle !== undefined;
       if (turtle && !isDrag) onOpen(turtle.id);
+    });
+    canvas.addEventListener("dblclick", ({ offsetX, offsetY }) => {
+      const position = this.pointedAt({ x: offsetX, y: offsetY });
+      // The first click on a turtle opens its screen, which moves the map.
+      if (startedOnTurtle || !position) return;
+      const { x, y, z } = position;
+      this.view.stopAt(new Vector3(x, y, z), performance.now());
+      this.requestFrame();
     });
   }
 
@@ -281,12 +291,16 @@ export class MapView {
     this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
   }
 
+  /** The block at a place in the window, unless a turtle is there. */
+  private pointedAt(at: { x: number; y: number }): Position | undefined {
+    const { view } = this;
+    if (this.turtles.at(at.x, at.y, view)) return undefined;
+    return this.faces.pointedAt(view.camera.position, view.toward(at));
+  }
+
   private nameWhatIsPointedAt(): void {
-    const { pointer, view } = this;
-    const isOnMap = pointer && !this.turtles.at(pointer.x, pointer.y, view);
-    const position = isOnMap
-      ? this.faces.pointedAt(view.camera.position, view.toward(pointer))
-      : undefined;
+    const { pointer } = this;
+    const position = pointer && this.pointedAt(pointer);
     if (position) this.outline.around(position, this.faces.wholeAt(position));
     else this.outline.hide();
 

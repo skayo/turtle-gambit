@@ -35,9 +35,10 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A turtle behind blocks shows faintly through them, with a white line around it like the one around a glowing player.
   Going to a turtle turns the view as little as it takes to see it past the blocks around it.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
+  A double click on either goes there.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
-  The mouse drags, turns, and zooms the view.
+  The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.
   It can't be moved or zoomed out past what the turtles have seen.
