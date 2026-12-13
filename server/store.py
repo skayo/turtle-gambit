@@ -7,7 +7,8 @@ from typing import Any, Literal
 import msgspec
 from msgspec import Struct
 
-from server.messages import Position, Result, Stack
+from server.feed import Feed
+from server.messages import Equipment, Position, Result, Stack
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS turtles (
@@ -16,6 +17,9 @@ CREATE TABLE IF NOT EXISTS turtles (
     home TEXT,
     fuel INTEGER,
     slots TEXT,
+    selected TEXT,
+    equipment TEXT,
+    totals TEXT,
     stopped INTEGER NOT NULL DEFAULT 0,
     last_seen REAL
 );
@@ -43,6 +47,25 @@ CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
 """
 
 
+class Totals(Struct):
+    """What a turtle has done so far."""
+
+    moves: int = 0
+    dug: int = 0
+    placed: int = 0
+
+    def add(self, action: str) -> None:
+        match action:
+            case "forward" | "back" | "up" | "down":
+                self.moves += 1
+            case "dig" | "digUp" | "digDown":
+                self.dug += 1
+            case "place" | "placeUp" | "placeDown":
+                self.placed += 1
+            case _:
+                pass
+
+
 class State(Struct):
     id: int
     position: Position | None = None
@@ -50,6 +73,9 @@ class State(Struct):
     fuel: int | None = None
     slots: list[Stack | None] = []
     """What it holds in each of its 16 slots, or nothing until it has first answered."""
+    selected: int = 1
+    equipment: Equipment = Equipment()
+    totals: Totals = msgspec.field(default_factory=Totals)
     stopped: bool = False
     last_seen: float | None = None
 
@@ -78,19 +104,23 @@ class Job(Struct):
 class Store:
     """The state of every turtle, its jobs, and the log of every command and its result."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, feed: Feed):
+        self._feed = feed
         self._db = sqlite3.connect(path, autocommit=True)
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = NORMAL")
         self._db.executescript(SCHEMA)
         # An older database lacks the newer columns.
         columns = [name for _, name, *_ in self._db.execute("PRAGMA table_info(turtles)")]
-        for column in ("home", "slots"):
+        for column in ("home", "slots", "selected", "equipment", "totals"):
             if column not in columns:
                 self._db.execute(f"ALTER TABLE turtles ADD COLUMN {column} TEXT")
 
     def states(self) -> list[State]:
-        rows = self._db.execute("SELECT id, position, home, fuel, slots, stopped, last_seen FROM turtles ORDER BY id")
+        rows = self._db.execute(
+            "SELECT id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen "
+            "FROM turtles ORDER BY id"
+        )
         return [
             State(
                 id,
@@ -98,26 +128,34 @@ class Store:
                 _decode(home, Position),
                 fuel,
                 _decode(slots, list[Stack | None]) or [],
+                _decode(selected, int) or 1,
+                _decode(equipment, Equipment) or Equipment(),
+                _decode(totals, Totals) or Totals(),
                 bool(stopped),
                 last_seen,
             )
-            for id, position, home, fuel, slots, stopped, last_seen in rows
+            for id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen in rows
         ]
 
     def save(self, state: State) -> None:
         self._db.execute(
-            "INSERT OR REPLACE INTO turtles (id, position, home, fuel, slots, stopped, last_seen) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO turtles "
+            "(id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 state.id,
                 _encode(state.position),
                 _encode(state.home),
                 state.fuel,
                 _encode(state.slots),
+                _encode(state.selected),
+                _encode(state.equipment),
+                _encode(state.totals),
                 state.stopped,
                 state.last_seen,
             ),
         )
+        self._feed.turtle_changed(state.id)
 
     def log_command(self, turtle: int, action: str, arguments: list[Any]) -> int:
         cursor = self._db.execute(
@@ -128,20 +166,17 @@ class Store:
         return cursor.lastrowid
 
     def log_result(self, id: int, result: Result) -> None:
-        self._db.execute("UPDATE commands SET result = ? WHERE id = ?", (_encode(result), id))
+        self._end_command(id, "result", _encode(result))
 
     def log_failure(self, id: int, reason: str) -> None:
-        self._db.execute("UPDATE commands SET failure = ? WHERE id = ?", (reason, id))
+        self._end_command(id, "failure", reason)
+
+    def command(self, id: int) -> LoggedCommand:
+        [command] = self._commands("WHERE id = ?", id)
+        return command
 
     def last_commands(self, turtle: int, count: int) -> list[LoggedCommand]:
-        rows = self._db.execute(
-            "SELECT id, action, arguments, sent, result, failure FROM commands WHERE turtle = ? ORDER BY id DESC LIMIT ?",
-            (turtle, count),
-        )
-        return [
-            LoggedCommand(id, action, msgspec.json.decode(arguments), sent, _decode(result, Result), failure)
-            for id, action, arguments, sent, result, failure in rows
-        ]
+        return self._commands("WHERE turtle = ? ORDER BY id DESC LIMIT ?", turtle, count)
 
     def add_job(self, turtle: int, script: str, arguments: dict[str, Any]) -> Job:
         cursor = self._db.execute(
@@ -156,6 +191,7 @@ class Store:
             "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ? WHERE id = ?",
             (job.state, job.problem, job.started, job.ended, job.id),
         )
+        self._feed.turtle_changed(job.turtle)
 
     def job(self, id: int) -> Job | None:
         return next(self._jobs("WHERE id = ?", id), None)
@@ -168,6 +204,17 @@ class Store:
 
     def unfinished_jobs(self) -> list[Job]:
         return list(self._jobs("WHERE state IN ('waiting', 'running')"))
+
+    def _end_command(self, id: int, column: str, value: str | None) -> None:
+        [(turtle,)] = self._db.execute(f"UPDATE commands SET {column} = ? WHERE id = ? RETURNING turtle", (value, id))
+        self._feed.command_ended(turtle, id)
+
+    def _commands(self, which: str, *values: int) -> list[LoggedCommand]:
+        rows = self._db.execute(f"SELECT id, action, arguments, sent, result, failure FROM commands {which}", values)
+        return [
+            LoggedCommand(id, action, msgspec.json.decode(arguments), sent, _decode(result, Result), failure)
+            for id, action, arguments, sent, result, failure in rows
+        ]
 
     def _jobs(self, which: str, *values: int) -> Iterator[Job]:
         rows = self._db.execute(

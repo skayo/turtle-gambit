@@ -8,6 +8,7 @@ import msgspec
 from aiohttp.web import WebSocketResponse
 
 from server.connection import CommandFailed, Connection
+from server.feed import Feed
 from server.map import Map
 from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Side, chunk_of, written
 from server.store import LoggedCommand, State, Store
@@ -25,6 +26,7 @@ MOVES: dict[Move, tuple[Side, ...]] = {
     "turnRight": ("front",),
 }
 DIGS: dict[str, Side] = {"dig": "front", "digUp": "up", "digDown": "down"}
+PLACINGS: dict[str, Side] = {"place": "front", "placeUp": "up", "placeDown": "down"}
 INSPECTIONS: dict[str, Side] = {"inspect": "front", "inspectUp": "up", "inspectDown": "down"}
 
 # The blocks no turtle digs, by name or by tag, and `never_dig` in the config file adds more.
@@ -63,11 +65,18 @@ class InventoryFull(CommandFailed):
 
 class Turtle:
     def __init__(
-        self, state: State, store: Store, map: Map, never_dig: set[str], dig_in_chunks: tuple[Chunk, Chunk] | None
+        self,
+        state: State,
+        store: Store,
+        map: Map,
+        feed: Feed,
+        never_dig: set[str],
+        dig_in_chunks: tuple[Chunk, Chunk] | None,
     ):
         self.state = state
         self._store = store
         self._map = map
+        self._feed = feed
         self._never_dig = never_dig
         self._dig_in_chunks = dig_in_chunks
         self._connection: Connection | None = None
@@ -90,7 +99,7 @@ class Turtle:
     ) -> list[Any]:
         """Returns what the turtle's function returned. Commands wait in line, and the limit starts when this one is sent.
 
-        After a move or a dig, the turtle looks at what that brought into view, unless `look` is off.
+        After moving, digging, or placing, the turtle looks at what that brought into view, unless `look` is off.
         """
         async with self._line:
             await self._check(action, limit)
@@ -137,6 +146,7 @@ class Turtle:
             status.cancel()
             if self._connection is connection:
                 self._connection = None
+            self._feed.turtle_changed(self.state.id)
             log.info("turtle %d disconnected", self.state.id)
 
     async def is_answering(self) -> bool:
@@ -221,7 +231,7 @@ class Turtle:
         except CommandFailed as failure:
             self._store.log_failure(id, str(failure))
             raise
-        self._store.log_result(id, msgspec.structs.replace(result, seen={}, slots=[]))
+        self._store.log_result(id, msgspec.structs.replace(result, seen={}, slots=[], selected=1, equipment=None))
         if result.error is not None:
             raise CommandFailed(result.error)
         return result.returned or []
@@ -236,7 +246,10 @@ class Turtle:
             raise
         self._now_at(result.position)
         self.state.fuel = result.fuel
-        self.state.slots = result.slots
+        self.state.slots, self.state.selected = result.slots, result.selected
+        self.state.equipment = result.equipment or self.state.equipment
+        if result.returned and result.returned[0] is True:
+            self.state.totals.add(command.action)
         self.state.last_seen = time.time()
         self._store.save(self.state)
         self._last_seen, self._last_looked = result.seen, time.monotonic()
@@ -281,15 +294,22 @@ def _is_move(action: str) -> TypeIs[Move]:
 def _brought_into_view(action: str) -> tuple[Side, ...]:
     if _is_move(action):
         return MOVES[action]
-    return (DIGS[action],) if action in DIGS else ()
+    side = DIGS.get(action) or PLACINGS.get(action)
+    return (side,) if side else ()
 
 
 class Fleet:
     def __init__(
-        self, store: Store, map: Map, never_dig: Iterable[str], dig_in_chunks: tuple[Chunk, Chunk] | None = None
+        self,
+        store: Store,
+        map: Map,
+        feed: Feed,
+        never_dig: Iterable[str],
+        dig_in_chunks: tuple[Chunk, Chunk] | None = None,
     ):
         self.map = map
         self._store = store
+        self._feed = feed
         self._never_dig = NEVER_DIG.union(never_dig)
         self._dig_in_chunks = dig_in_chunks
         self._turtles = {state.id: self._turtle(state) for state in store.states()}
@@ -307,4 +327,4 @@ class Fleet:
         return self._turtles[id]
 
     def _turtle(self, state: State) -> Turtle:
-        return Turtle(state, self._store, self.map, self._never_dig, self._dig_in_chunks)
+        return Turtle(state, self._store, self.map, self._feed, self._never_dig, self._dig_in_chunks)

@@ -30,6 +30,7 @@ The turtle program needs none, since the control server sends nothing while the 
 - The inventory is 16 slots, laid out 4 by 4.
 - There are two upgrade slots.
   `turtle.equipLeft()` and `turtle.equipRight()` swap an upgrade with the item in the selected slot, while the program runs.
+  `turtle.getEquippedLeft()` and `turtle.getEquippedRight()` take a tick each, while `turtle.getItemDetail(slot)` answers at once.
 - A diamond pickaxe breaks every block that can be broken, but gets nothing from one that needs a better pickaxe.
 
 ## Speed

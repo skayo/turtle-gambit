@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -7,7 +8,7 @@ import signal
 import socket
 import sys
 import tempfile
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,32 @@ class Answer:
     exit_code: int
 
 
+type News = dict[str, Any]
+
+
+class Page:
+    """Follows the control server as the GUI does, without drawing any of it."""
+
+    everything: News
+    """What it heard first."""
+
+    def __init__(self, lines: aiohttp.StreamReader):
+        self._lines = lines
+
+    async def read(self) -> tuple[str, News]:
+        event, data, _ = [(await self._lines.readline()).decode().strip() for _ in range(3)]
+        return event.removeprefix("event: "), json.loads(data.removeprefix("data: "))
+
+    async def wait_for(self, **state: Any) -> News:
+        """Returns the first news of a turtle in this state."""
+        async with asyncio.timeout(10):
+            while True:
+                _, news = await self.read()
+                for turtle in news["turtles"]:
+                    if all(turtle[name] == value for name, value in state.items()):
+                        return news
+
+
 class ControlServer:
     """The control server and the command line tool, run as the programs a person would run."""
 
@@ -36,12 +63,14 @@ class ControlServer:
     def __init__(self, home: Path):
         self.port = free_port()
         self.address = f"http://127.0.0.1:{self.port}"
+        self._page_port = free_port()
+        self.page = f"http://127.0.0.1:{self._page_port}"
         self._environment = os.environ | {"TURTLE_GAMBIT_HOME": str(home)}
         self._log = home / "control-server.log"
         self.home = home
         (home / "scripts").mkdir()
         (home / "config.toml").write_text(
-            f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\n',
+            f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\npage_port = {self._page_port}\n',
         )
 
     async def start(self) -> None:
@@ -72,6 +101,14 @@ class ControlServer:
         output, _ = await process.communicate()
         assert process.returncode is not None
         return Answer(output.decode().strip(), process.returncode)
+
+    @contextlib.asynccontextmanager
+    async def open_page(self) -> AsyncGenerator[Page]:
+        async with aiohttp.ClientSession(read_bufsize=2**24) as client, client.get(f"{self.page}/live") as live:
+            page = Page(live.content)
+            event, page.everything = await page.read()
+            assert event == "everything"
+            yield page
 
     def write_script(self, name: str, text: str) -> None:
         (self.home / f"scripts/{name}.py").write_text(text)
@@ -142,6 +179,8 @@ class FakeTurtle:
             assert self.position
             block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
             return {"returned": [True, block] if block else [False, "No block to inspect"]}
+        elif action == "status":
+            return {"returned": [], "equipment": {"left": "minecraft:diamond_pickaxe"}}
         return {"returned": []}
 
     def _store(self, name: str) -> None:

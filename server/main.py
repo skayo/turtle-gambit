@@ -5,10 +5,12 @@ import signal
 from aiohttp import web
 
 from server import config
+from server.feed import Feed
 from server.fleet import Fleet
 from server.jobs import Jobs
 from server.local import local_app
 from server.map import Map
+from server.page import page_app
 from server.public import public_app
 from server.store import Store
 
@@ -26,21 +28,28 @@ async def serve(settings: config.Config) -> None:
         asyncio.get_running_loop().add_signal_handler(number, stopped.set)
 
     database = config.home() / "turtles.db"
-    store, map = Store(database), Map(database)
-    fleet, jobs = Fleet(store, map, settings.never_dig, settings.dig_in_chunks), Jobs(store, map)
+    feed = Feed()
+    store, map = Store(database, feed), Map(database, feed)
+    fleet, jobs = Fleet(store, map, feed, settings.never_dig, settings.dig_in_chunks), Jobs(store, map)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     local = web.AppRunner(local_app(fleet, jobs), access_log=None)
+    # A page in a tab that sleeps doesn't hear that it's over, and would hold up the end for a minute.
+    page = web.AppRunner(page_app(fleet, jobs, store, feed), access_log=None, shutdown_timeout=1)
     try:
         # A second control server fails here, before it could take over the first one's socket file.
         await public.setup()
         await web.TCPSite(public, "127.0.0.1", settings.port).start()
         await local.setup()
         await web.UnixSite(local, str(config.socket_path())).start()
-        log.info("listening on port %d", settings.port)
+        await page.setup()
+        await web.TCPSite(page, "127.0.0.1", settings.page_port).start()
+        log.info("listening to turtles on port %d", settings.port)
+        log.info("showing them at http://localhost:%d", settings.page_port)
         await stopped.wait()
     finally:
         jobs.close()
         for turtle in fleet:
             turtle.hang_up()
+        await page.cleanup()
         await local.cleanup()
         await public.cleanup()

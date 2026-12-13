@@ -40,7 +40,7 @@ A turtle only ever answers.
 ```json
 {"id": 42, "action": "turnLeft", "arguments": [], "look": ["front"]}
 {"id": 42, "returned": [true], "position": {"x": 120, "y": 63, "z": -40, "facing": "west"}, "fuel": 911,
- "slots": [{"name": "minecraft:cobblestone", "count": 12}, null, ...],
+ "slots": [{"name": "minecraft:cobblestone", "count": 12}, null, ...], "selected": 1,
  "seen": {"front": {"name": "minecraft:furnace", "state": {"facing": "east", "lit": false}, "tags": {"minecraft:mineable/pickaxe": true}}}}
 ```
 
@@ -50,7 +50,9 @@ A turtle only ever answers.
 - `look` names the sides to look at once the action is done: `front`, `up`, and `down`.
   `seen` holds the block on each of them as `turtle.inspect()` returns it, or `null` for air.
   A block that is a peripheral also gets the tag `turtle-gambit:peripheral`.
-- `slots` holds what is in each of the 16 slots, or `null` for an empty one.
+- `slots` holds what is in each of the 16 slots, or `null` for an empty one, and `selected` is the number of the slot it uses.
+- `equipment` holds the item on each side, and whether the turtle is an advanced one, as in `{"left": "minecraft:diamond_pickaxe", "advanced": false}`.
+  It comes only with the answer to an equip or to a `status` without `look`, since reading it takes a tick for each side.
 - `position` is left out until someone sets it, and the control server refuses to move a turtle that has none.
 
 A turtle answers as soon as it has moved, and then its animation holds it for 0.4 seconds.

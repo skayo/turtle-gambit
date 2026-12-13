@@ -135,6 +135,33 @@ async def test_a_turtle_leaves_containers_and_computers_alone(control_server: Co
         assert minecraft.is_block(kept, 8, -60, 7)
 
 
+async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.run("item replace block 8 -60 8 container.1 with minecraft:chest")
+    minecraft.run("item replace block 8 -60 8 container.5 with minecraft:coal 37")
+    await control_server.turtles("send", 7, "select", 2)
+
+    async with control_server.open_page() as page:
+        [known] = page.everything["turtles"]
+        assert known["equipment"] == {"left": None, "right": "minecraft:diamond_pickaxe", "advanced": False}
+        assert known["slots"][1] == {"name": "minecraft:chest", "count": 1}
+        assert known["slots"][5] == {"name": "minecraft:coal", "count": 37}
+        assert known["selected"] == 2
+
+        await control_server.turtles("send", 7, "place")
+        news = await page.wait_for(id=7)
+        [known] = news["turtles"]
+        assert known["slots"][1] is None
+        [chest] = [block for block in news["blocks"] if block["name"] == "minecraft:chest"]
+        assert (chest["state"]["facing"], chest["places"]) == ("south", [[8, -60, 7]])
+
+        minecraft.run("item replace block 8 -60 8 container.1 with minecraft:crafting_table")
+        await control_server.turtles("send", 7, "equipLeft")
+        [known] = (await page.wait_for(id=7))["turtles"]
+        assert known["equipment"]["left"] == "minecraft:crafting_table"
+        assert known["slots"][1] is None
+
+
 async def run(control_server: ControlServer, *arguments: object) -> float:
     """Runs a script on turtle 7 until it is done, and returns how many seconds it took."""
     ran = await control_server.turtles("run", 7, *arguments, "--wait")

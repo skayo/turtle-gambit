@@ -27,8 +27,7 @@ class JobRequest(Struct):
 
 
 def local_app(fleet: Fleet, jobs: Jobs) -> web.Application:
-    def described(turtle: Turtle) -> dict[str, Any]:
-        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": jobs.running_or_failed(turtle)}
+    described = jobs.described
 
     def named(request: web.Request) -> Turtle:
         id = int(request.match_info["id"])

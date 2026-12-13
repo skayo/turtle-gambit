@@ -2,10 +2,13 @@ import sqlite3
 import threading
 import time
 from collections.abc import Mapping
+from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 import msgspec
 
+from server.feed import Feed
 from server.messages import Block, Place
 
 SCHEMA = """
@@ -28,7 +31,9 @@ CREATE TABLE IF NOT EXISTS blocks (
 class Map:
     """The block at every place a turtle has seen, as it was when last seen."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, feed: Feed):
+        self._path = path
+        self._feed = feed
         # Scripts read the map from their own threads, and the lock keeps two threads off one statement.
         self._db = sqlite3.connect(path, autocommit=True, check_same_thread=False)
         self._lock = threading.Lock()
@@ -80,6 +85,19 @@ class Map:
                 "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)",
                 (*place, block.name, _encode(block.state), time.time()),
             )
+        self._feed.block_seen(place, block)
+
+    def everything(self) -> list[dict[str, Any]]:
+        """Every block on the map in JSON, with all the places that hold the same one. A large map takes seconds."""
+        # With a connection of its own, it holds up nobody who uses the map in the meantime.
+        with closing(sqlite3.connect(self._path)) as db:
+            rows = db.execute(
+                "SELECT block, state, json_group_array(json_array(x, y, z)) FROM map GROUP BY block, state"
+            )
+            return [
+                {"name": name, "state": msgspec.Raw(state), "places": msgspec.Raw(places)}
+                for name, state, places in rows
+            ]
 
     def _find(self, place: Place) -> tuple[Block, float] | None:
         with self._lock:

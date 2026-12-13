@@ -10,6 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
+import msgspec
+
 from server.connection import CommandFailed
 from server.fleet import Turtle, TurtleStopped
 from server.map import Map
@@ -72,6 +74,11 @@ class Jobs:
     def running(self, turtle: Turtle) -> Job | None:
         line = self._lines[turtle.state.id]
         return line[0].job if line else None
+
+    def described(self, turtle: Turtle) -> dict[str, Any]:
+        """All that is known about a turtle, for the programs outside the control server."""
+        job = self.running_or_failed(turtle)
+        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": job}
 
     def running_or_failed(self, turtle: Turtle) -> Job | None:
         """The job a turtle is busy with, or the one that failed and left it parked."""

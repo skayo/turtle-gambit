@@ -179,12 +179,31 @@ local function slots()
   return held
 end
 
+-- A player can change the equipment by hand, so a status tells it too.
+local TELLS_EQUIPMENT = { status = true, equipLeft = true, equipRight = true }
+
+local function equipment()
+  local left, right = turtle.getEquippedLeft(), turtle.getEquippedRight()
+  return { left = left and left.name, right = right and right.name, advanced = term.isColor() }
+end
+
 local function answer(command)
   local outcome = table.pack(pcall(perform, command))
   if outcome[2] == "Terminated" then error("Terminated", 0) end
 
-  local result = { id = command.id, position = position, fuel = turtle.getFuelLevel(), slots = slots() }
-  if command.look then result.seen = look(command.look) end
+  local result = {
+    id = command.id,
+    position = position,
+    fuel = turtle.getFuelLevel(),
+    slots = slots(),
+    selected = turtle.getSelectedSlot(),
+  }
+  if command.look then
+    result.seen = look(command.look)
+  elseif TELLS_EQUIPMENT[command.action] then
+    -- This takes a tick for each side, so a status that looks at a block to dig goes without it.
+    result.equipment = equipment()
+  end
   if outcome[1] then
     result.returned = json_list(outcome, 2)
   else

@@ -1,0 +1,136 @@
+import asyncio
+import json
+import sqlite3
+
+import aiohttp
+
+from tests.conftest import ControlServer, FakeTurtle
+
+STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
+LOG = {"name": "minecraft:oak_log", "state": {"axis": "x"}, "tags": {}}
+
+
+async def test_a_page_hears_everything_when_it_opens(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks[0, 64, -1] = STONE
+    turtle.blocks[1, 64, 0] = STONE
+    turtle.blocks[0, 63, 0] = LOG
+    await control_server.turtles("position", 7, 0, 64, 0, "west")
+    await control_server.turtles("send", 7, "turnRight")
+    await control_server.turtles("send", 7, "dig")
+    await control_server.turtles("send", 7, "turnRight")
+    await control_server.turtles("send", 7, "forward")
+    await control_server.turtles("send", 7, "inspectDown")
+
+    async with control_server.open_page() as page:
+        [known] = page.everything["turtles"]
+        assert known["position"] == {"x": 0, "y": 64, "z": 0, "facing": "east"}
+        assert known["home"] == {"x": 0, "y": 64, "z": 0, "facing": "west"}
+        assert (known["id"], known["fuel"], known["online"], known["stopped"]) == (7, 1000, True, False)
+        assert known["job"] is None
+        assert known["slots"] == [{"name": "minecraft:stone", "count": 1}, *[None] * 15]
+        assert known["equipment"] == {"left": "minecraft:diamond_pickaxe", "right": None, "advanced": False}
+        assert known["totals"] == {"moves": 0, "dug": 1, "placed": 0}
+        assert [command["action"] for command in known["commands"]] == [
+            "setPosition",
+            "turnRight",
+            "dig",
+            "turnRight",
+            "forward",
+            "inspectDown",
+        ]
+        assert known["commands"][4]["result"]["returned"] == [False, "Movement obstructed"]
+
+        places = {(block["name"], json.dumps(block["state"])): block["places"] for block in page.everything["blocks"]}
+        assert places == {
+            ("minecraft:air", "{}"): [[0, 64, -1], [0, 64, 0], [0, 65, 0]],
+            ("minecraft:stone", "{}"): [[1, 64, 0]],
+            ("minecraft:oak_log", '{"axis": "x"}'): [[0, 63, 0]],
+        }
+
+
+async def test_a_page_hears_of_a_move_in_one_piece(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks[0, 65, -1] = STONE
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+
+    async with control_server.open_page() as page:
+        await control_server.turtles("send", 7, "up")
+        event, news = await page.read()
+
+        assert event == "changes"
+        [known] = news["turtles"]
+        assert (known["position"]["y"], known["fuel"], known["totals"]["moves"]) == (65, 999, 1)
+        assert [(command["action"], command["result"]["returned"]) for command in known["commands"]] == [("up", [True])]
+        assert {(block["name"], *block["places"][0]) for block in news["blocks"]} == {
+            ("minecraft:air", 0, 65, 0),
+            ("minecraft:stone", 0, 65, -1),
+            ("minecraft:air", 0, 66, 0),
+            ("minecraft:air", 0, 64, 0),
+        }
+
+
+async def test_a_page_hears_why_a_command_failed(control_server: ControlServer, turtle: FakeTurtle):
+    async with control_server.open_page() as page:
+        turtle.answers = lambda command: None
+        await control_server.turtles("send", 7, "detect", "--limit", 0.5)
+
+        [known] = (await page.wait_for(online=False))["turtles"]
+        assert [command["failure"] for command in known["commands"]] == ["no answer within 0.5 seconds"]
+
+
+async def test_a_page_hears_when_a_turtle_comes_goes_and_is_stopped(control_server: ControlServer, turtle: FakeTurtle):
+    async with control_server.open_page() as page:
+        await control_server.turtles("stop", 7)
+        await page.wait_for(stopped=True)
+        await control_server.turtles("resume", 7)
+        await page.wait_for(stopped=False)
+        await turtle.leave()
+        await page.wait_for(online=False)
+        await turtle.connect()
+        await page.wait_for(online=True)
+
+
+async def test_a_page_hears_how_a_job_goes(control_server: ControlServer, turtle: FakeTurtle):
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    control_server.write_script("rise", "def rise(turtle):\n    turtle.up()\n    raise ValueError('no way')\n")
+
+    async with control_server.open_page() as page:
+        await control_server.turtles("run", 7, "rise", "--wait")
+        async with asyncio.timeout(10):
+            states: list[str] = []
+            while "failed" not in states:
+                _, news = await page.read()
+                states += [turtle["job"]["state"] for turtle in news["turtles"]]
+        assert states[0] == "running"
+
+
+async def test_the_control_server_stops_with_a_page_open(control_server: ControlServer, turtle: FakeTurtle):
+    async with control_server.open_page():
+        await control_server.stop()
+        await control_server.start()
+
+
+async def test_another_website_cannot_read_where_the_turtles_are(control_server: ControlServer):
+    async with aiohttp.ClientSession() as client:
+        for path in ("/live", "/"):
+            async with client.get(control_server.page + path, headers={"Host": "evil.example:8879"}) as refused:
+                assert refused.status == 403
+
+
+async def test_turtles_from_an_earlier_version_are_still_known(control_server: ControlServer):
+    await control_server.stop()
+    database = sqlite3.connect(control_server.home / "turtles.db", autocommit=True)
+    database.executescript(
+        """
+        DROP TABLE turtles;
+        CREATE TABLE turtles (id INTEGER PRIMARY KEY, position TEXT, fuel INTEGER, stopped INTEGER, last_seen REAL);
+        INSERT INTO turtles VALUES (5, '{"x": 1, "y": 2, "z": 3, "facing": "west"}', 900, 0, 1000.0);
+        """
+    )
+    database.close()
+    await control_server.start()
+
+    async with control_server.open_page() as page:
+        [known] = page.everything["turtles"]
+        assert known["position"] == {"x": 1, "y": 2, "z": 3, "facing": "west"}
+        assert known["slots"] == []
+        assert known["totals"] == {"moves": 0, "dug": 0, "placed": 0}

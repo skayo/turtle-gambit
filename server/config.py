@@ -18,6 +18,8 @@ class Config(Struct, frozen=True):
     """What turtles connect to. A tunnel leads from here to `port`."""
     token: str
     port: int = 8878
+    page_port: int = 8879
+    """What a browser on this computer opens. Nothing outside may reach it."""
     never_dig: tuple[Annotated[str, Meta(pattern=r"^#?[a-z0-9_.-]+:[a-z0-9_./-]+$")], ...] = ()
     """More blocks that no turtle digs, by name or by tag, such as "minecraft:bookshelf" or "#minecraft:logs"."""
     dig_in_chunks: tuple[Chunk, Chunk] | None = None

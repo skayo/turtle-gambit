@@ -1,0 +1,67 @@
+import asyncio
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+from server.messages import Block, Place
+
+
+@dataclass
+class News:
+    turtles: dict[int, list[int]] = field(default_factory=dict[int, list[int]])
+    """Each turtle that changed, with the IDs of its commands that ended."""
+    blocks: dict[Place, Block] = field(default_factory=dict[Place, Block])
+
+
+class Follower:
+    """Gathers what changes until it is read, so that a slow reader gets only the latest."""
+
+    def __init__(self) -> None:
+        self.news = News()
+        self.has_news = asyncio.Event()
+        self.is_over = False
+
+    async def read(self) -> News | None:
+        """Waits for something to change, and returns None once nothing will anymore."""
+        await self.has_news.wait()
+        self.has_news.clear()
+        if self.is_over:
+            return None
+        news, self.news = self.news, News()
+        return news
+
+
+class Feed:
+    """Hears of every change from the store, the map, and the fleet, and passes it on to whoever follows."""
+
+    def __init__(self) -> None:
+        self._followers: set[Follower] = set()
+
+    @contextmanager
+    def follow(self) -> Generator[Follower]:
+        follower = Follower()
+        self._followers.add(follower)
+        try:
+            yield follower
+        finally:
+            self._followers.remove(follower)
+
+    def turtle_changed(self, id: int) -> None:
+        for follower in self._followers:
+            follower.news.turtles.setdefault(id, [])
+            follower.has_news.set()
+
+    def command_ended(self, turtle: int, command: int) -> None:
+        for follower in self._followers:
+            follower.news.turtles.setdefault(turtle, []).append(command)
+            follower.has_news.set()
+
+    def block_seen(self, place: Place, block: Block) -> None:
+        for follower in self._followers:
+            follower.news.blocks[place] = block
+            follower.has_news.set()
+
+    def close(self) -> None:
+        for follower in self._followers:
+            follower.is_over = True
+            follower.has_news.set()

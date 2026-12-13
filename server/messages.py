@@ -95,6 +95,14 @@ class Stack(Struct, frozen=True):
     count: int
 
 
+class Equipment(Struct, frozen=True):
+    """What a turtle carries on each side, by the ID of the item, and whether it is an advanced turtle."""
+
+    left: str | None = None
+    right: str | None = None
+    advanced: bool = False
+
+
 def failure_in(returned: list[Any]) -> str | None:
     """A turtle function fails with false and a reason. A false alone answers a question, such as detect."""
     match returned:
@@ -116,3 +124,7 @@ class Result(Struct, omit_defaults=True):
     """The block on each side the command asked to look at, or None for air."""
     slots: list[Stack | None] = []
     """What the turtle holds in each of its 16 slots."""
+    selected: int = 1
+    """The slot it uses, counted from 1."""
+    equipment: Equipment | None = None
+    """Left out unless the command can have changed it."""
