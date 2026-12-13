@@ -59,6 +59,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The six blocks around a turtle lie in a crafting grid seen from above, so that each one's place says which side it is on.
 - The textures and fonts belong to Mojang and the mods' authors, so each person builds them from their own Minecraft install and git ignores them.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
+- Every turtle refuels with lava from a cauldron at its own home, so that coming home is all it takes.
 
 ## Rejected
 
@@ -79,6 +80,11 @@ Work stays on a single turtle until the way it is commanded and watched is appro
    Whichever of these is easiest:
    - A Raspberry Pi behind the same tunnel, which runs the same program at no new cost.
    - Cloudflare Workers with a Durable Object, which costs 5 dollars a month, needs code written for that platform, and loses what is in memory when idle.
+4. **How the lava gets to the cauldron at each home.**
+   "Lava as fuel" in `docs/pack.md` describes an Extractor, which makes enough for nine turtles that mine, and fills only what is right below it.
+   Either each home has one of its own above its cauldron, or a single one feeds all of them, if something can carry its lava there.
+
+   Recommendation: one for each home, since that is known to work and needs no pipes.
 
 ## Projects worth reading before building
 
