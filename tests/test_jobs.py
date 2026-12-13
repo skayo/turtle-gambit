@@ -198,7 +198,7 @@ async def test_a_job_that_cannot_start_is_refused(control_server: ControlServer,
         assert refused.exit_code == 1
         return refused.text
 
-    assert (await refusal("dance")).startswith("there is no script called dance, only add_turtle, climb")
+    assert re.fullmatch("there is no script called dance, only add_turtle, .*climb, .*", await refusal("dance"))
     assert await refusal("climb") == "climb takes (height: int): missing a required argument: 'height'"
     assert await refusal("climb", "high") == "climb takes (height: int): height: Expected `int`, got `str`"
     assert await refusal("climb", 1, "dig=true") == (
