@@ -220,6 +220,12 @@ body {
 }
 
 #panel {
+  --window: url("./frames/window.svg");
+  --inset: url("./frames/inset.svg");
+  --slot: url("./frames/slot.svg");
+  --selected-slot: url("./frames/selected-slot.svg");
+  --pushed-in: #8b8b8b;
+
   position: absolute;
   top: max(0px, round(50% - 107 * var(--px), 1px));
   right: calc(30 * var(--px));
@@ -228,6 +234,15 @@ body {
 
 #panel[inert] {
   visibility: hidden;
+}
+
+/* Gold, as the mod draws the screen of an advanced turtle. */
+#panel.advanced {
+  --window: url("./frames/gold/window.svg");
+  --inset: url("./frames/gold/inset.svg");
+  --slot: url("./frames/gold/slot.svg");
+  --selected-slot: url("./frames/gold/selected-slot.svg");
+  --pushed-in: #a0a068;
 }
 
 :where(#panel) :where(h2, p, dl, dd, ol) {
@@ -240,7 +255,7 @@ body {
 .window,
 .tools {
   border: calc(4 * var(--px)) solid;
-  border-image: url("./frames/window.svg") 4 fill / calc(4 * var(--px));
+  border-image: var(--window) 4 fill / calc(4 * var(--px));
 }
 
 .window {
@@ -257,7 +272,7 @@ body {
   height: calc(123 * var(--px));
   padding: calc(2 * var(--px));
   border: var(--px) solid;
-  border-image: url("./frames/inset.svg") 1 / var(--px);
+  border-image: var(--inset) 1 / var(--px);
   background: var(--terminal) padding-box;
   color: var(--white);
   font-family: Terminal, ui-monospace, monospace;
@@ -402,7 +417,7 @@ body {
   background:
     url("./frames/facing.svg") center / calc(9 * var(--px)) no-repeat,
     var(--turtle) center / calc(16 * var(--px)) no-repeat,
-    url("./frames/slot.svg") 0 0 / 100%;
+    var(--slot) 0 0 / 100%;
   content: "";
 }
 
@@ -496,7 +511,7 @@ body {
   position: relative;
   width: calc(18 * var(--px));
   height: calc(18 * var(--px));
-  background: url("./frames/slot.svg") 0 0 / 100%;
+  background: var(--slot) 0 0 / 100%;
 }
 
 :is(.sides, .holds, .tools) .pictured::before {
@@ -521,7 +536,7 @@ body {
   position: absolute;
   inset: calc(-2 * var(--px));
   z-index: 1;
-  background: url("./frames/selected-slot.svg") 0 0 / 100%;
+  background: var(--selected-slot) 0 0 / 100%;
   pointer-events: none;
   content: "";
 }
@@ -545,8 +560,8 @@ body {
   padding: 0;
   border: 0 solid;
   border-image:
-    url("./frames/window.svg") 4 fill / calc(4 * var(--px)) 0
-    calc(4 * var(--px)) calc(4 * var(--px));
+    var(--window) 4 fill / calc(4 * var(--px)) 0 calc(4 * var(--px))
+    calc(4 * var(--px));
   background: none;
   cursor: pointer;
 }
@@ -574,8 +589,8 @@ body {
 .switch:active::before {
   margin: calc(-1 * var(--px));
   border: var(--px) solid;
-  border-image: url("./frames/inset.svg") 1 / var(--px);
-  background: #8b8b8b padding-box;
+  border-image: var(--inset) 1 / var(--px);
+  background: var(--pushed-in) padding-box;
   content: "";
 }
 

@@ -98,6 +98,7 @@ export class TurtlePanel {
       turtle;
     const { x, y, z } = position;
     const { full, isTrouble } = statusOf(turtle, new Date());
+    this.panel.classList.toggle("advanced", turtle.isAdvanced);
     this.part("h2").textContent = nameOf(turtle);
     this.part(".status").textContent = full;
     this.part("header").classList.toggle("trouble", isTrouble);

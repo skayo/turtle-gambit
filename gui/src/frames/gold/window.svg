@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 9 9" shape-rendering="crispEdges">
+  <title>The edge of a window, for an advanced turtle</title>
+  <path fill="#000" d="M2 0h4v1h-4zM1 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM8 3h1v1h-1zM0 4h1v1h-1zM8 4h1v1h-1zM0 5h1v1h-1zM8 5h1v1h-1zM1 6h1v1h-1zM8 6h1v1h-1zM2 7h1v1h-1zM7 7h1v1h-1zM3 8h4v1h-4z"/>
+  <path fill="#898a48" d="M6 3h2v1h-2zM6 4h2v1h-2zM5 5h3v1h-3zM3 6h5v1h-5zM3 7h4v1h-4z"/>
+  <path fill="#dedd96" d="M2 1h4v1h-4zM1 2h5v1h-5zM1 3h3v1h-3zM1 4h2v1h-2zM1 5h2v1h-2z"/>
+  <path fill="#c7c86e" d="M6 2h1v1h-1zM4 3h2v1h-2zM3 4h3v1h-3zM3 5h2v1h-2zM2 6h1v1h-1z"/>
+</svg>

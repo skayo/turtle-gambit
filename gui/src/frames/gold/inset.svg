@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3" viewBox="0 0 3 3" shape-rendering="crispEdges">
+  <title>The edge of a screen set into a window, for an advanced turtle</title>
+  <path fill="#000" d="M1 1h1v1h-1z"/>
+  <path fill="#898a48" d="M0 0h2v1h-2zM0 1h1v1h-1z"/>
+  <path fill="#a0a068" d="M2 0h1v1h-1zM0 2h1v1h-1z"/>
+  <path fill="#dedd96" d="M2 1h1v1h-1zM1 2h2v1h-2z"/>
+</svg>

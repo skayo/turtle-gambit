@@ -37,7 +37,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It follows the turtle until someone moves it away, and then stays put, so that a place can be watched while the turtle works.
   It can't be moved or zoomed out past what the turtles have seen.
   While the turtle is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
-  Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game.
+  Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game, in gold for an advanced turtle.
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
   Its commands are listed by the minute, with failures in red, and a round that repeats is one line, such as `(dig, forward) x24`.
   The list scrolls back through about the last 45 minutes of a turtle that mines.
