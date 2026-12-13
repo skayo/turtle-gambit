@@ -82,6 +82,15 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   The turtle burns the coal it digs, and unloads there whenever its slots are full.
   Give it chests first, and a trash can for the stone.
   When every chest is full or its fuel runs low, it comes home and the job fails with the reason.
+- `quarry(turtle, x1, z1, x2, z2, heights, shaft_x, shaft_z, chests)` digs out all the rock of an area, three blocks high around each of the heights, and brings it to chests that stand near its home.
+  It is for stone in bulk, such as `heights=[26,22]` and `chests=[[120,64,-40],[120,64,-38]]`.
+  Its only shaft can be anywhere in the area.
+  The turtle burns the coal it digs, and drops the rest into the chests from above, the first one first.
+  That includes the empty buckets of any lava it was given.
+  When they have no room left or its fuel runs low, it comes home and the job fails with the reason.
+  Before `turtles resume`, make room in the chests, or put coal, charcoal, or lava into the turtle, which burns it by itself.
+  Give every turtle an area and a shaft of its own, since turtles that meet can get stuck.
+  Gravel that falls in from above stays on the floor.
 
 ## Emptying a turtle
 

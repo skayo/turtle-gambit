@@ -479,6 +479,45 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
     assert_map_matches(control_server, minecraft)
 
 
+async def test_a_quarry_fills_the_chests_and_lives_on_its_coal(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -38, 4)
+    minecraft.run("fill 4 -60 8 20 -40 24 minecraft:stone")
+    minecraft.run("fill 7 -55 12 16 -55 15 minecraft:diorite")
+    # This falls in from above, behind the turtle.
+    minecraft.run("fill 9 -48 12 12 -45 14 minecraft:gravel")
+    minecraft.run("fill 13 -51 11 14 -49 12 minecraft:coal_ore")
+    minecraft.run("setblock 10 -50 16 minecraft:chest")
+    chests = [(6, -38, 2), (10, -38, 2)]
+    for x, y, z in chests:
+        minecraft.run(f"setblock {x} {y} {z} minecraft:chest")
+    minecraft.fill_turtle(8, -38, 4, slot3="minecraft:lava_bucket 1")
+
+    minecraft.run("tick rate 1000")
+    await run(control_server, "quarry", 7, 10, 16, 19, [-50, -55, -44], 8, 10, [list(chest) for chest in chests])
+    assert minecraft.turtle_is_at(7, 8, -38, 4, "north")
+    assert "holds nothing, 16 slots empty" in (await control_server.turtles("show", 7)).text
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+    heights = (-51, -50, -49, -56, -55, -54, -45, -44, -43)
+    dug = [(x, y, z) for x in range(7, 17) for y in heights for z in range(10, 20)]
+    left = {place for place in dug if not minecraft.is_block("minecraft:air", *place)}
+    gravel = {(x, y, z) for x in range(9, 13) for y in (-51, -50, -49) for z in range(12, 15)}
+    assert minecraft.is_block("minecraft:chest", 10, -50, 16)
+    assert left - gravel <= {(10, y, 16) for y in (-51, -50, -49)}
+    # The shaft is the only way in.
+    assert minecraft.is_block("minecraft:air", 8, -40, 10)
+    assert minecraft.is_block("minecraft:stone", 8, -40, 11)
+
+    stored = "".join(minecraft.run(f"data get block {x} {y} {z} Items") for x, y, z in chests)
+    log = sqlite3.connect(control_server.home / "turtles.db")
+    [[totals]] = log.execute("SELECT json_extract(totals, '$.dug') FROM turtles")
+    coal = 12
+    assert sum(map(int, re.findall(r"count: (\d+)", stored))) == totals - coal + 1
+    assert '"minecraft:bucket"' in stored
+    assert '"minecraft:diorite"' in stored
+    assert '"minecraft:coal"' not in stored
+
+
 async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 4, -40, 4)
     minecraft.run("fill 5 -60 5 24 -44 24 minecraft:deepslate")

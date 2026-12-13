@@ -2,7 +2,7 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a turtle that sets up another one, a turtle that cuts down a tree, and the GUI.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a quarry that fills chests with stone, a turtle that sets up another one, a turtle that cuts down a tree, and the GUI.
 Not built yet: goals in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; and taking chosen items out of a chest.
 
 ## The modules

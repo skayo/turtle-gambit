@@ -54,6 +54,19 @@ Out of every 1,000 blocks at a height, these are:
 - In one simulated run, `mine_levels` kept a turtle that started with 2,200 fuel going for 8 hours, from height 48 down to -18.
   It burned 370 coal and stored 6,100 items in 5 chests, over 72 trips.
 
+## Stone in bulk
+
+Two turtles dug stone with the script `quarry` on the pack's server on 2026-12-13, some 40 blocks below home and in ground that had been strip mined before.
+
+- Each dug 70 blocks a minute and got 1.5 blocks out of 1 fuel, trips to the chests included.
+  So 1 coal lasts for about 120 blocks, and a bucket of lava for about 1,500.
+- They found no coal in their first 1,800 blocks.
+  The strip mine had already taken what it saw there.
+  So a quarry in such ground needs its fuel from elsewhere.
+- A turtle brought up some 470 blocks at a time, since every kind of ore takes a slot of its own.
+- At heights 20 to 39, a quarter of the rock that turtles saw there was granite, diorite, or andesite.
+  They lie in patches some 8 to 16 blocks wide, and the map shows where earlier tunnels met one.
+
 ## Lava as fuel
 
 An Extractor, from the mod XyCraft, fills a cauldron with lava every 100 seconds.
