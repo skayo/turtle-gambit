@@ -2,6 +2,7 @@
 
 import importlib
 import inspect
+import re
 import sys
 import threading
 import traceback
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, get_type_hints
 
 import msgspec
+import msgspec.inspect
 from msgspec import Struct
 
 import goals
@@ -31,6 +33,7 @@ HALF_A_STACK = 32
 UNSEEN = Block("unseen")
 
 type Script = Callable[..., object]
+type Kind = Literal["scripts", "goals"]
 
 type Box = tuple[Place, Place]
 """Two opposite corners, which both belong to it."""
@@ -322,22 +325,55 @@ class Turtle:
 _loading = threading.Lock()
 
 
-def load(kind: Literal["scripts", "goals"], name: str) -> Callable[..., Any]:
+def load(kind: Kind, name: str) -> Callable[..., Any]:
     """Reads a script or a goal and every script it calls anew, so that a change to one takes no restart."""
-    names = sorted(path.stem for folder in FOLDERS[kind] for path in folder.glob("*.py") if path.stem != "__init__")
+    names = _names(kind)
     if name not in names:
         raise JobRefused(f"there is no {kind[:-1]} called {name}, only {', '.join(names)}")
     with _loading:
-        for package in (scripts, goals):
-            package.__path__ = [str(folder) for folder in FOLDERS[package.__name__]]
-        for module in [module for module in sys.modules if module.startswith(("scripts.", "goals."))]:
-            del sys.modules[module]
-        importlib.invalidate_caches()
-        try:
-            return getattr(importlib.import_module(f"{kind}.{name}"), name)
-        # One that exits here would otherwise take the control server with it.
-        except BaseException as problem:
-            raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
+        _forget_all()
+        return _import(kind, name)
+
+
+def describe(kind: Kind) -> list[dict[str, str]]:
+    """What each script or goal takes and does. A file that only holds parts for others is left out."""
+    descriptions: list[dict[str, str]] = []
+    with _loading:
+        _forget_all()
+        for name in _names(kind):
+            try:
+                function = _import(kind, name)
+                if get_type_hints(function).get(next(iter(inspect.signature(function).parameters))) is not Turtle:
+                    continue
+            except JobRefused as problem:
+                if not isinstance(problem.__cause__, AttributeError):
+                    descriptions.append({"name": name, "takes": "", "does": str(problem)})
+            except StopIteration, TypeError, ValueError:
+                continue
+            else:
+                summary = (inspect.getdoc(function) or "").partition("\n\n")[0].replace("\n", " ")
+                descriptions.append({"name": name, "takes": _takes(function), "does": summary})
+    return descriptions
+
+
+def _names(kind: Kind) -> list[str]:
+    return sorted(path.stem for folder in FOLDERS[kind] for path in folder.glob("*.py") if path.stem != "__init__")
+
+
+def _forget_all() -> None:
+    for package in (scripts, goals):
+        package.__path__ = [str(folder) for folder in FOLDERS[package.__name__]]
+    for module in [module for module in sys.modules if module.startswith(("scripts.", "goals."))]:
+        del sys.modules[module]
+    importlib.invalidate_caches()
+
+
+def _import(kind: Kind, name: str) -> Callable[..., Any]:
+    try:
+        return getattr(importlib.import_module(f"{kind}.{name}"), name)
+    # One that exits here would otherwise take the control server with it.
+    except BaseException as problem:
+        raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
 
 
 def preview_of(script: Script, turtle: fleet.Turtle, map: Map, arguments: dict[str, Any]) -> Preview | None:
@@ -362,6 +398,24 @@ def where_it_broke(bug: BaseException) -> str:
     return f"{type(bug).__name__} in {Path(frame.filename).name}, line {frame.lineno}: {bug}"
 
 
+def _takes(script: Script) -> str:
+    """The parameters that a person can give, without any that only another script can, such as a function."""
+    types = get_type_hints(script)
+    _, *parameters = inspect.signature(script).parameters.values()
+    given = [one for one in parameters if _can_be_written(types.get(one.name, Any))]
+    # `server.messages.Place` is a `Place` to whoever reads this.
+    return re.sub(r"\b(?:\w+\.)+(?=[A-Z])", "", str(inspect.Signature(given)))
+
+
+def _can_be_written(type: Any) -> bool:
+    try:
+        kind = msgspec.inspect.type_info(type)
+    except TypeError:
+        return False
+    kinds = kind.types if isinstance(kind, msgspec.inspect.UnionType) else (kind,)
+    return not any(isinstance(kind, msgspec.inspect.CustomType) for kind in kinds)
+
+
 def arguments_for(script: Script, values: list[Any], options: dict[str, Any]) -> dict[str, Any]:
     """Gives each value the name of its parameter, and refuses one of the wrong type."""
     signature = inspect.Signature(list(inspect.signature(script).parameters.values())[1:])
@@ -370,7 +424,7 @@ def arguments_for(script: Script, values: list[Any], options: dict[str, Any]) ->
         arguments = signature.bind(*values, **options).arguments
         return {name: _converted(name, value, types.get(name, Any)) for name, value in arguments.items()}
     except TypeError as problem:
-        raise JobRefused(f"{script.__name__} takes {signature}: {problem}") from None
+        raise JobRefused(f"{script.__name__} takes {_takes(script)}: {problem}") from None
 
 
 def _converted(name: str, value: Any, type: Any) -> Any:

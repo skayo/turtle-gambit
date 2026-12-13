@@ -88,6 +88,18 @@ class Map:
             )
         return y
 
+    def open_by_height(self, x1: int, z1: int, x2: int, z2: int) -> dict[int, int]:
+        """How many places of an area are known to be open at each height, from the top down."""
+        with self._lock:
+            names = [name for name, tags in self._tags.items() if Block(name, tags=tags).is_open]
+            return dict(
+                self._db.execute(
+                    "SELECT y, count(*) FROM map WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ? "
+                    f"AND block IN ({', '.join('?' * len(names))}) GROUP BY y ORDER BY y DESC",
+                    (x1, x2, z1, z2, *names),
+                )
+            )
+
     def turtle(self, id: int) -> Position | None:
         """Where the turtle with this ID stood and which way it faced when another one last saw it."""
         with self._lock:

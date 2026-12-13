@@ -45,6 +45,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - Scripts are Python to keep them apart from the GUI's TypeScript, and the control server is Python because scripts run inside it.
 - Each call in a script is one command, spelled as the mod's docs spell it, and a call that fails ends the script unless the script handles it.
 - Resuming a stopped turtle carries on with its job, so that stopping one to look at it loses no work, and `turtles cancel` ends a job for good.
+- A new job is built from parts that other jobs already use, so that only its new step has to be written.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.

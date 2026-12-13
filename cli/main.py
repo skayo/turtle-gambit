@@ -29,6 +29,14 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("id", type=int, metavar="ID")
     command.set_defaults(run=_show)
 
+    command = commands.add_parser("scripts", help="show every goal and script, with what it takes and does")
+    command.set_defaults(run=_scripts)
+
+    command = commands.add_parser(
+        "base", help="show which homes are free, and where the mines are and what is dug there"
+    )
+    command.set_defaults(run=_base)
+
     command = commands.add_parser(
         "send",
         help="make a turtle do one thing, and wait for what comes of it",
@@ -153,6 +161,33 @@ def _show(asked: argparse.Namespace) -> int:
         sent = f"{command['action']} {_values(command['arguments'])}".strip()
         line = f"  {command['id']}  {_time(command['sent'])}  {sent}: {_outcome(command)}"
         print(line if len(line) <= 160 else f"{line[:160]}...")
+    return 0
+
+
+def _scripts(asked: argparse.Namespace) -> int:
+    found = _request("GET", "/scripts")
+    for title, kind in {"Goals, which turtles can share": "goals", "Scripts, for one turtle": "scripts"}.items():
+        print(title)
+        for one in found[kind]:
+            print(f"  {one['name']}{one['takes']}\n      {one['does']}")
+    return 0
+
+
+def _base(asked: argparse.Namespace) -> int:
+    base = _request("GET", "/base")
+    print("homes")
+    for home in base["homes"]:
+        print(f"  {_written(home['place'])}  {'free' if home['turtle'] is None else f'turtle {home["turtle"]}'}")
+    for mine in base["mines"]:
+        x1, z1, x2, z2 = mine["area"]
+        print(f"mine {mine['name']}, from {x1} {z1} to {x2} {z2}, up to height {mine['top']}")
+        print(f"  shafts at {', '.join(map(_written, mine['shafts']))}")
+        if mine["turtles"]:
+            print(f"  in there now: turtle {', '.join(map(str, mine['turtles']))}")
+        dug = [f"{height} {share:.0%}" for height, share in mine["open"].items() if share >= 0.01]
+        print(f"  open at each height: {', '.join(dug) or 'nothing yet'}")
+    if not base["mines"]:
+        print(f"no mine is written down in {base['file']} yet")
     return 0
 
 
@@ -348,6 +383,10 @@ def _held(slots: list[dict[str, Any] | None]) -> str:
             counts[stack["name"]] += stack["count"]
     items = ", ".join(f"{count} {name}" for name, count in counts.most_common()) or "nothing"
     return f"holds {items}, {slots.count(None)} slots empty"
+
+
+def _written(place: list[int]) -> str:
+    return " ".join(map(str, place))
 
 
 def _spot(position: dict[str, Any]) -> str:

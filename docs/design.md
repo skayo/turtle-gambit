@@ -2,8 +2,26 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a quarry that fills chests with stone, a storage at home, a turtle that sets up another one, a turtle that keeps cutting and planting trees, a turtle that surveys land, a turtle that builds from a plan, a turtle that crafts and smelts, and the GUI.
-Not built yet: goals in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; several turtles on one build; and turtles that reach the storage without going home.
+Built so far:
+
+- the turtle program, the control server, the command line tool, and the GUI
+- the map, the dig rules, and the fuel rule
+- scripts that run as jobs, and goals that several turtles share
+- a storage at home, and trips home to empty and refuel a turtle
+- a strip mine, and a quarry
+- a turtle that sets up another one
+- a turtle that keeps cutting and planting trees
+- a turtle that surveys land
+- a turtle that builds from a plan
+- a turtle that crafts and smelts
+
+Not built yet:
+
+- goals in the GUI
+- turtles that refuel with lava by themselves
+- a way for turtles that meet in a tunnel to get past each other
+- several turtles on one build
+- turtles that reach the storage without going home
 
 ## The modules
 
@@ -90,8 +108,10 @@ Each job's script has a thread of its own, so one that never returns holds up no
 - **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
+- **The base**: where turtles can live, and where the mines and their shafts are.
+  People and agents write it down in `base.toml`, as `docs/jobs.md` says, and the control server only reads it.
 
-The GUI and the command line tool read all three.
+The command line tool reads all of these, and the GUI reads the first three.
 After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.

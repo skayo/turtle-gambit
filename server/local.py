@@ -1,5 +1,6 @@
 """What the command line tool reaches, through a socket file that only this computer's user can open."""
 
+import asyncio
 from typing import Any
 
 import msgspec
@@ -7,13 +8,14 @@ from aiohttp import web
 from aiohttp.typedefs import Handler
 from msgspec import Struct
 
+from server import base
 from server.connection import CommandFailed
 from server.fleet import DEFAULT_LIMIT, Fleet, Turtle
 from server.goals import Goals
 from server.jobs import Jobs
 from server.messages import Position
 from server.previews import Previews, Shown
-from server.script import JobRefused
+from server.script import JobRefused, ScriptFailed, describe
 
 
 class CommandRequest(Struct):
@@ -149,6 +151,36 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
         return _json(fleet.map.at((x, y, z)))
 
+    async def scripts(request: web.Request) -> web.Response:
+        return _json({kind: await asyncio.to_thread(describe, kind) for kind in ("goals", "scripts")})
+
+    async def whole_base(request: web.Request) -> web.Response:
+        known = base.load()
+        lives_at = {turtle.state.home.place: turtle.state.id for turtle in fleet if turtle.state.home is not None}
+        homes = [*known.homes, *(home for home in lives_at if home not in known.homes)]
+        return _json(
+            {
+                "file": str(base.path()),
+                "homes": [{"place": home, "turtle": lives_at.get(home)} for home in homes],
+                "mines": [described_mine(name, mine) for name, mine in known.mines.items()],
+            }
+        )
+
+    def is_in(mine: base.Mine, turtle: Turtle) -> bool:
+        position, home = turtle.state.position, turtle.state.home
+        return position is not None and home is not None and mine.holds(position.place, home.place)
+
+    def described_mine(name: str, mine: base.Mine) -> dict[str, Any]:
+        x1, z1, x2, z2 = mine.area
+        places = (x2 - x1 + 1) * (z2 - z1 + 1)
+        open_places = fleet.map.open_by_height(*mine.area)
+        return msgspec.structs.asdict(mine) | {
+            "name": name,
+            "area": mine.area,
+            "turtles": [turtle.state.id for turtle in fleet if is_in(mine, turtle)],
+            "open": {y: count / places for y, count in open_places.items() if y <= mine.top},
+        }
+
     app = web.Application(middlewares=[_report_failures])
     app.add_routes(
         [
@@ -163,6 +195,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
             web.post(r"/turtles/{id:-?\d+}/cancel", cancel),
             web.put(r"/turtles/{id:-?\d+}/preview", preview_job),
             web.delete(r"/turtles/{id:-?\d+}/preview", hide_job),
+            web.get("/scripts", scripts),
+            web.get("/base", whole_base),
             web.get("/jobs", last_jobs),
             web.get(r"/jobs/{id:\d+}", job),
             web.get("/goals", last_goals),
@@ -182,7 +216,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
 async def _report_failures(request: web.Request, handler: Handler) -> web.StreamResponse:
     try:
         return await handler(request)
-    except (CommandFailed, JobRefused) as failure:
+    except (CommandFailed, JobRefused, ScriptFailed) as failure:
         return _json({"error": str(failure)}, status=409)
     except msgspec.DecodeError as problem:
         return _json({"error": str(problem)}, status=400)

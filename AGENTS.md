@@ -6,6 +6,7 @@ Each turtle runs the turtle program, written in Lua, which opens a WebSocket to 
 
 Read the doc for the moment you are in, before you act:
 
+- Before you have turtles do something in the game, read `docs/jobs.md`, which is enough unless a step is missing.
 - Before you write or move code, read `docs/design.md`, which names the modules and the four layers of work: command, script, job, and goal.
 - Before you write or change a script for a turtle, read `docs/scripts.md`.
 - Before you write or change a goal, read `docs/goals.md`.

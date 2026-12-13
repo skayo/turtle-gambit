@@ -225,3 +225,20 @@ async def test_the_end_of_the_control_server_cuts_off_its_jobs(
     last, first = (await control_server.turtles("jobs")).text.splitlines()
     assert "cancelled" in last
     assert "cut off" in first
+
+
+async def test_one_command_lists_what_every_goal_and_script_takes_and_does(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_script("broken", "def broken(turtle):\n    return )")
+    control_server.write_script("parts", "def helps_others(turtle):\n    pass")
+    listed = (await control_server.turtles("scripts")).text
+    goals, scripts = listed.split("Scripts, for one turtle\n")
+    assert "  quarry(mine: str, heights: tuple[int, ...] = ())\n      Digs out all the rock of a mine, " in goals
+    # It leaves out `digs`, which is a function, and so only another script can give it.
+    assert "  go_beside(x: int, y: int, z: int, room_above: bool = False)\n      Goes next to a place, " in scripts
+    # What `in_trips` is put around takes and does the same as before, while `in_trips` itself is no script.
+    assert "  strip_mine(x1: int, z1: int, x2: int, z2: int, y: int)\n      Digs tunnels all over an area" in scripts
+    assert "in_trips" not in listed
+    assert "parts" not in scripts
+    assert "  broken\n      broken.py cannot be loaded: SyntaxError: " in scripts

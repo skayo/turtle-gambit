@@ -1,0 +1,56 @@
+# Having turtles do a job
+
+A job made only of goals and scripts that are on main starts right away on the live control server.
+Its parts are tested, every dig and move passes the check that `docs/design.md` describes, and `turtles stop` halts it at once.
+So there is nothing to simulate or rehearse first, and this page is all you need to read.
+
+1. **See what there is.**
+   `uv run turtles base` shows which homes are free, where the mines are, what is dug there, and who is in them.
+   `uv run turtles list` shows what each turtle is doing.
+2. **Find the goal.**
+   `uv run turtles scripts` lists every goal and script, with what each does and takes.
+   Prefer a goal, since turtles can share one, and it carries on after a lost connection.
+3. **Start it** for the turtles that should do it, as in `uv run turtles goal quarry hill "[26,22]" --turtles 7 8`.
+   It says at once if something is wrong, such as a mine that does not exist.
+   With `--preview` at the end of that line, the GUI's map only shows what would be dug, so that a person can check the place first.
+4. **Watch until every turtle has brought its first load home**, with `uv run turtles goals` and `uv run turtles show 7`.
+   A turtle that needs help comes home first, and `turtles goals` says why.
+
+`uv run turtles drop 3` ends goal 3, and its turtles finish the part that they are on.
+
+## When one step is missing
+
+Write only that step, and let the parts below do the rest.
+
+- A script for one turtle holds the new step.
+  With `@in_trips` above it, the turtle goes home whenever it is full or low on fuel, and `go_to(..., dig=True)` finds the way into a mine and out of it.
+  `docs/scripts.md` describes both.
+- A goal divides the work into parts and names those that are left.
+  `goals/quarry.py` does so in a few lines, and `docs/goals.md` says how it works.
+
+Add one test with a real turtle, as `docs/testing.md` says, and then start the job.
+If another script already does something close, have both call the same function instead of copying it.
+
+## Writing down the base
+
+`base.toml`, beside the config file in `~/.turtle-gambit/`, says where turtles live and mine:
+
+```toml
+homes = [[120, 64, -40], [120, 64, -39], [120, 64, -38]]
+
+[mines.hill]
+corners = [[90, -60], [137, -13]]
+top = 40
+shafts = [[114, -40], [114, -38]]
+```
+
+- `homes` lists every place meant for a turtle to live, taken or not.
+  Each one also needs the storage that `docs/storage.md` describes.
+- `corners` are the x and z of two opposite corners of a mine.
+  Keep them inside the chunks that are loaded.
+- `top` is the greatest height that is dug.
+  Leave some 5 blocks between it and the bottom of a sea or a lake.
+- `shafts` are the only ways in and out, each by its x and z, and each has to be inside the corners.
+  A turtle takes the one nearest to its home, so give turtles that work at the same time one each.
+
+The control server reads the file anew each time it needs it, so a change takes no restart.

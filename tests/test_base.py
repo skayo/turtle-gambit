@@ -134,3 +134,27 @@ async def test_a_trip_down_a_shaft_that_takes_too_much_fuel_is_refused_at_the_to
     refused = await control_server.turtles("run", 7, "go_to", 9, 35, 5, "dig=true", "--wait")
     assert refused.text.endswith("going to 9 35 5 and then home takes 86 fuel, and the turtle has 80")
     assert turtle.blocks == GROUND
+
+
+async def test_one_command_shows_which_homes_are_free_and_what_is_dug(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_base("homes = [[0, 64, 0], [0, 64, 1]]\n" + BASE_FILE)
+    # This opens a row of 14 of the 820 places that the mine has at each height.
+    await run(control_server, "go_to", -9, 35, 2, "dig=true")
+    assert (await control_server.turtles("base")).text.splitlines() == [
+        "homes",
+        "  0 64 0  turtle 7",
+        "  0 64 1  free",
+        "mine hill, from -9 -20 to 10 20, up to height 40",
+        "  shafts at 4 2",
+        "  in there now: turtle 7",
+        "  open at each height: 35 2%",
+    ]
+
+    control_server.write_base("")
+    shown = (await control_server.turtles("base")).text.splitlines()
+    assert shown[1:] == ["  0 64 0  turtle 7", f"no mine is written down in {control_server.home}/base.toml yet"]
+    control_server.write_base("homes = 3")
+    wrong = await control_server.turtles("base")
+    assert wrong.text == f"{control_server.home}/base.toml is wrong: Expected `array`, got `int` - at `$.homes`"
