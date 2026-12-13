@@ -84,6 +84,7 @@ It has three parts:
   - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
     A disk drive may be dug, since a turtle that set up another one takes its drive along.
+    A turtle without a pickaxe also digs nothing that needs one, such as stone and ore, since it would break that and get nothing.
   - One outside the chunks that `dig_in_chunks` in the config file names.
     A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.

@@ -153,6 +153,7 @@ class FakeTurtle:
         self.position: Position | None = None
         self.fuel = 1000
         self.slots: list[dict[str, Any] | None] = [None] * 16
+        self.tool = "minecraft:diamond_pickaxe"
         self.seconds_per_command = 0.0
         self.seen: list[Command] = []
         self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
@@ -181,7 +182,7 @@ class FakeTurtle:
             block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
             return {"returned": [True, block] if block else [False, "No block to inspect"]}
         elif action == "status":
-            return {"returned": [], "equipment": {"left": "minecraft:diamond_pickaxe"}}
+            return {"returned": [], "equipment": {"left": self.tool}}
         return {"returned": []}
 
     def _store(self, name: str) -> None:

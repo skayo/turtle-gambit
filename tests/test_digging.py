@@ -16,6 +16,7 @@ STONE = block("minecraft:stone", "minecraft:mineable/pickaxe")
 CHEST = block("minecraft:chest", "turtle-gambit:peripheral", "c:chests")
 IRON = block("minecraft:iron_ore", "c:ores", "c:ores/iron")
 MITHRIL = block("irons_spellbooks:mithril_ore", "c:ores", "minecraft:incorrect_for_diamond_tool")
+PLANKS = block("minecraft:oak_planks", "minecraft:mineable/axe")
 
 
 @pytest.fixture(autouse=True)
@@ -87,6 +88,22 @@ async def test_the_config_file_adds_to_what_is_never_dug(control_server: Control
         assert "no turtle digs" in (await control_server.turtles("send", 7, dig)).text
     await control_server.turtles("send", 7, "turnRight")
     assert (await control_server.turtles("send", 7, "dig")).exit_code == 0
+
+
+async def test_a_turtle_without_a_pickaxe_breaks_nothing_that_needs_one(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await turtle.leave()
+    turtle.tool = "minecraft:diamond_axe"
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    ore = IRON | {"tags": IRON["tags"] | {"minecraft:mineable/pickaxe": True}}
+    turtle.blocks = {(0, 64, -1): ore, (0, 65, 0): PLANKS}
+    refused = await control_server.turtles("send", 7, "dig")
+    assert refused.text == "turtle 7 has no pickaxe, and would break minecraft:iron_ore at 0 64 -1 for nothing"
+    assert (await control_server.turtles("send", 7, "digUp")).exit_code == 0
+    assert turtle.blocks == {(0, 64, -1): ore}
+    assert turtle.position == Position(0, 64, 0, "north")
 
 
 async def test_turtles_dig_only_in_the_chunks_that_the_config_names(control_server: ControlServer, turtle: FakeTurtle):
