@@ -16,7 +16,7 @@ import aiohttp
 import msgspec
 import pytest
 
-from server.fleet import DIGS, INSPECTIONS, MOVES
+from server.fleet import DIGS, INSPECTIONS, MOVES, PLACINGS
 from server.messages import Place, Position
 
 PROGRAMS = Path(sys.executable).parent
@@ -153,6 +153,7 @@ class FakeTurtle:
         self.position: Position | None = None
         self.fuel = 1000
         self.slots: list[dict[str, Any] | None] = [None] * 16
+        self._selected = 0
         self.tool = "minecraft:diamond_pickaxe"
         self.seconds_per_command = 0.0
         self.seen: list[Command] = []
@@ -181,6 +182,17 @@ class FakeTurtle:
             assert self.position
             block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
             return {"returned": [True, block] if block else [False, "No block to inspect"]}
+        elif action == "select":
+            self._selected = command["arguments"][0] - 1
+            return {"returned": [True]}
+        elif action in PLACINGS:
+            assert self.position
+            place, stack = self.position.beside(PLACINGS[action]), self.slots[self._selected]
+            if stack is None or place in self.blocks:
+                return {"returned": [False, "Cannot place block here"]}
+            self.blocks[place] = {"name": stack["name"]}
+            self.slots[self._selected] = stack | {"count": stack["count"] - 1} if stack["count"] > 1 else None
+            return {"returned": [True]}
         elif action == "status":
             return {"returned": [], "equipment": {"left": self.tool}}
         return {"returned": []}

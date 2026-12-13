@@ -27,13 +27,12 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
     leaves around its trunk. Without `leaves`, it digs only those in its way, which is a lot faster and drops too few
     saplings to go on like that.
 
-    The logs go last, from the top down. So if the job is cut off, the tree still stands on its lowest logs, and the next
-    try finds the rest of it from there.
+    The logs go last, from the top down, and the one at that place after all others. So if the job is cut off, that log
+    still stands, and the next try finds the rest of the tree from there.
     """
     started = time.time()
     # The leaves of a spruce can reach down to the ground, all around its trunk.
     go_beside(turtle, x, y, z, digs=_is_grown_leaf)
-    beside = turtle.position.place
     lowest = turtle.inspect()
     if not lowest.is_log:
         raise ScriptFailed(f"no tree stands at {written((x, y, z))}, where there is {lowest.name}")
@@ -42,12 +41,13 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
     reach = REACH_OF.get(lowest.name, REACH) if wide == 1 else REACH_OF_WIDE_TREES
     logs = _take_leaves(turtle, trunk, reach, started) if leaves else _climb(turtle)
     if wide > 1:
-        # No way leads beside some of them, so that nobody has seen those. The corner is the highest.
-        top = max(height for _, height, _ in logs)
+        # No way leads beside some of them, so that nobody has seen those. The corner grows the highest, but where a job
+        # was cut off, the others can be one log higher.
+        top = max(height for _, height, _ in logs) + 1
         logs = {(a, height, b) for a, _, b in trunk for height in range(y, top + 1)}
-    _take_logs(turtle, logs)
+    _take_logs(turtle, logs, trunk[0])
     plant(turtle, trunk, lowest.name.replace("_log", "_sapling"), digs=_is_grown_leaf)
-    go_to(turtle, *beside, digs=_is_grown_leaf)
+    go_beside(turtle, x, y, z, digs=_is_grown_leaf)
 
 
 def _climb(turtle: Turtle) -> set[Place]:
@@ -144,13 +144,14 @@ def _follow(turtle: Turtle, way: list[Step]) -> bool:
     return True
 
 
-def _take_logs(turtle: Turtle, logs: set[Place]) -> None:
+def _take_logs(turtle: Turtle, logs: set[Place], last: Place) -> None:
     """Digs each of them from above, one height after the other, from the top down."""
     left = set(logs)
     while left:
         highest = max(height for _, height, _ in left)
         log = min(
-            (log for log in left if log[1] == highest), key=lambda log: distance(_above(log), turtle.position.place)
+            (log for log in left if log[1] == highest),
+            key=lambda log: (log == last, distance(_above(log), turtle.position.place)),
         )
         left.remove(log)
         go_to(turtle, *_above(log), look=False, digs=_is_grown_leaf)

@@ -12,6 +12,7 @@ from tests.test_digging import PLANKS, STONE, block
 LOG = block("minecraft:birch_log", "minecraft:logs", "minecraft:mineable/axe")
 LEAF = block("minecraft:birch_leaves", "minecraft:leaves") | {"state": {"persistent": False}}
 HEDGE = block("minecraft:oak_leaves", "minecraft:leaves") | {"state": {"persistent": True}}
+SAPLING = {"name": "minecraft:birch_sapling"}
 
 
 def birch(x: int, y: int, z: int) -> dict[Place, dict[str, Any]]:
@@ -23,6 +24,26 @@ def birch(x: int, y: int, z: int) -> dict[Place, dict[str, Any]]:
         if abs(a) + abs(b) < 2 * reach
     }
     return leaves | {(x, y + height, z): LOG for height in range(6)}
+
+
+def wide_trunk(x: int, y: int, z: int) -> dict[Place, dict[str, Any]]:
+    return {(x + a, y + height, z + b): LOG for a in (0, 1) for b in (0, 1) for height in range(9)}
+
+
+async def cut_off_once(
+    control_server: ControlServer, turtle: FakeTurtle, kept: dict[str, Any], count: int, *run: object
+) -> None:
+    """Starts a job, and cuts it off once this many blocks of a kind are there."""
+    turtle.seconds_per_command = 0.01
+    await control_server.turtles(*run)
+    async with asyncio.timeout(20):
+        while list(turtle.blocks.values()).count(kept) != count:
+            await asyncio.sleep(0.001)
+    await turtle.leave()
+    await control_server.wait_for("was cut off")
+    turtle.seconds_per_command = 0
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
 
 
 @pytest.fixture(autouse=True)
@@ -60,22 +81,19 @@ async def test_the_trees_close_by_keep_their_trunks_until_it_is_their_turn(
 async def test_of_wide_trees_side_by_side_only_one_is_cut_and_replanted(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    def trunk(x: int, z: int) -> dict[Place, dict[str, Any]]:
-        return {(x + a, 64 + height, z + b): LOG for a in (0, 1) for b in (0, 1) for height in range(9)}
-
-    next_one = trunk(0, -6)
+    next_one = wide_trunk(0, 64, -6)
     crown = {(x, y, z): LEAF for x in range(-3, 5) for y in range(69, 75) for z in range(-11, -2)}
-    turtle.blocks = crown | trunk(0, -8) | next_one
+    turtle.blocks = crown | wide_trunk(0, 64, -8) | next_one
     turtle.slots[0] = {"name": "minecraft:birch_sapling", "count": 4}
     felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -8, 2, "--wait")
     assert felled.exit_code == 0, felled.text
     assert {place for place, kept in turtle.blocks.items() if kept == LOG} == set(next_one)
+    planted = {place for place, kept in turtle.blocks.items() if kept == SAPLING}
+    assert planted == {(0, 64, -8), (0, 64, -7), (1, 64, -8), (1, 64, -7)}
     # The leaves that its trunk does not touch stay.
-    assert not [
-        place for place in turtle.blocks if place not in next_one and -1 <= place[0] <= 2 and -9 <= place[2] <= -6
-    ]
+    around_it = {place for place in turtle.blocks if -1 <= place[0] <= 2 and -9 <= place[2] <= -6}
+    assert around_it <= planted | set(next_one)
     assert LEAF in turtle.blocks.values()
-    assert [command["action"] for command in turtle.seen].count("placeDown") == 4
 
 
 async def test_without_leaves_only_those_in_the_way_are_dug(control_server: ControlServer, turtle: FakeTurtle):
@@ -127,6 +145,19 @@ async def test_no_log_is_left_after_a_job_that_was_cut_off_is_started_again(
     assert LOG not in turtle.blocks.values()
 
 
+@pytest.mark.parametrize("logs", [19, 18, 17, 2])
+async def test_a_wide_tree_is_finished_wherever_its_felling_was_cut_off(
+    control_server: ControlServer, turtle: FakeTurtle, logs: int
+):
+    turtle.blocks = wide_trunk(0, 64, -5)
+    turtle.slots[0] = {"name": "minecraft:birch_sapling", "count": 4}
+    fell = ("run", 7, "fell_tree", 0, 64, -5, 2, "leaves=false")
+    await cut_off_once(control_server, turtle, LOG, logs, *fell)
+    felled = await control_server.turtles(*fell, "--wait")
+    assert felled.exit_code == 0, felled.text
+    assert turtle.blocks == dict.fromkeys([(0, 64, -5), (0, 64, -4), (1, 64, -5), (1, 64, -4)], SAPLING)
+
+
 async def test_a_wide_tree_is_planted_only_with_enough_saplings(control_server: ControlServer, turtle: FakeTurtle):
     turtle.slots[4] = {"name": "minecraft:spruce_sapling", "count": 3}
     failed = await control_server.turtles("run", 7, "plant_tree", 2, 64, -5, 2, "--wait")
@@ -134,19 +165,22 @@ async def test_a_wide_tree_is_planted_only_with_enough_saplings(control_server: 
         failed.text
     )
 
-    planted_below: list[Place] = []
-
-    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
-        if command["action"] == "placeDown" and turtle.position is not None:
-            planted_below.append(turtle.position.beside("down"))
-        return turtle.obey(command)
-
-    turtle.answers = obey
     turtle.slots[9] = {"name": "minecraft:spruce_sapling", "count": 1}
     await control_server.turtles("send", 7, "detect")  # tells the control server what the turtle holds now
     planted = await control_server.turtles("run", 7, "plant_tree", 2, 64, -5, 2, "--wait")
     assert planted.exit_code == 0, planted.text
-    assert sorted(planted_below) == [(2, 64, -5), (2, 64, -4), (3, 64, -5), (3, 64, -4)]
+    assert sorted(turtle.blocks) == [(2, 64, -5), (2, 64, -4), (3, 64, -5), (3, 64, -4)]
+
+
+async def test_planting_a_wide_tree_goes_on_where_it_was_cut_off(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.slots[0] = {"name": "minecraft:birch_sapling", "count": 8}
+    await control_server.turtles("send", 7, "detect")  # tells the control server what the turtle holds now
+    plant = ("run", 7, "plant_tree", 0, 64, -5, 2, "minecraft:birch_sapling")
+    await cut_off_once(control_server, turtle, SAPLING, 2, *plant)
+    planted = await control_server.turtles(*plant, "--wait")
+    assert planted.exit_code == 0, planted.text
+    assert turtle.blocks == dict.fromkeys([(0, 64, -5), (0, 64, -4), (1, 64, -5), (1, 64, -4)], SAPLING)
+    assert turtle.slots[0] == {"name": "minecraft:birch_sapling", "count": 4}
 
 
 async def test_where_no_tree_stands_the_job_says_so(control_server: ControlServer, turtle: FakeTurtle):

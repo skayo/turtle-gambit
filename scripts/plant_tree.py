@@ -21,11 +21,24 @@ def trunk_of(x: int, y: int, z: int, wide: int) -> list[Place]:
 
 
 def plant(turtle: Turtle, trunk: list[Place], sapling: str, digs: Digs | None = None) -> bool:
-    """Returns whether the turtle had a sapling for each place, since with fewer no such tree would grow."""
+    """Returns whether the turtle had a sapling for each place, since with fewer no such tree would grow.
+
+    The place that names the tree comes last. So once a sapling stands there, none is missing, and after a job that was
+    cut off, the next one plants only what is left.
+    """
     if sum(stack.count for stack in turtle.slots if stack and stack.name == sapling) < len(trunk):
         return False
-    for x, y, z in sorted(trunk, key=lambda place: distance(place, turtle.position.place)):
+    left = set(trunk)
+    while left:
+        place = min(left, key=lambda place: (place == trunk[0], distance(place, turtle.position.place)))
+        left.remove(place)
+        x, y, z = place
         go_to(turtle, x, y + 1, z, digs=digs)
+        there = turtle.inspectDown()
+        if there.name == sapling:
+            continue
+        if digs is not None and digs(there):
+            turtle.digDown()
         turtle.select(next(slot for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name == sapling))
         turtle.placeDown()
         turtle.inspectDown()  # puts it on the map, so that no turtle tries to go through it
