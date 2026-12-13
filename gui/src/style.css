@@ -29,6 +29,8 @@ body {
     calc(8 * var(--px)) / calc(10 * var(--px)) Minecraft,
     ui-monospace,
     monospace;
+  /* A Mac would draw letters bolder, which blurs the edges of their pixels. */
+  -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
