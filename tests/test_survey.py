@@ -9,13 +9,16 @@ from server.messages import Place, Position
 from tests.conftest import SCANNER, ControlServer, FakeTurtle
 
 STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
+SHAFT = 20, 8
 LEAVES = {"name": "minecraft:oak_leaves", "state": {}, "tags": {"minecraft:leaves": True}}
 
 
 def height_of_ground(x: int, z: int) -> int:
-    """Flat ground beside a cliff, with a pit that is deeper than a scan."""
+    """Flat ground beside a cliff, with a pit that is deeper than a scan, and the shaft of a mine."""
     if 4 <= x <= 6 and 4 <= z <= 6:
-        return 30
+        return 40
+    if (x, z) == SHAFT:
+        return 25
     return 85 if x > 24 else 60
 
 
@@ -47,8 +50,11 @@ async def test_a_survey_shows_the_top_of_the_ground_everywhere(
     for x, y, z, block in seen:
         if block != "minecraft:air":
             tops[x, z] = max(y, tops.get((x, z), y))
+    assert SHAFT not in tops
     for x in range(34):
         for z in range(17):
+            if (x, z) == SHAFT:
+                continue
             under_the_tree = 9 <= x <= 15 and 9 <= z <= 15
             assert tops[x, z] == (84 if under_the_tree else height_of_ground(x, z)), (x, z)
 

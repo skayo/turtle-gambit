@@ -230,6 +230,7 @@ It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every
 
 `survey(turtle, x1, z1, x2, z2)` flies over an area and puts its land on the map, with trees and buildings.
 It goes as far up and down as it takes to see the top of the ground everywhere, digs nothing, and comes home.
+It leaves out holes one block wide, such as the shaft of a mine.
 Started again, it skips what the map knows by then.
 
 - On the whole pack, 48 by 48 blocks took 2 minutes of plains, 4 of forest, and 9 of steep land with trees, and 250 to 1,000 fuel.

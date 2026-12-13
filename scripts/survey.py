@@ -81,13 +81,15 @@ def _places_to_scan(map: Map, square: list[Column]) -> Iterator[Goal]:
     covered = [top for column, top in tops.items() if top is not None and not _is_air(map, column, top)]
     if covered:
         yield x, max(covered) + SCAN_REACH, z
-    open_ends = [
-        (column, bottom)
+    open_ends = {
+        column: bottom
         for column, top in tops.items()
         if top is not None and (bottom := _bottom_of_air(map, column, top)) is not None
-    ]
-    for column, bottom in sorted(open_ends, key=lambda end: (end[1], _apart(end[0], middle))):
-        yield column[0], bottom, column[1]
+    }
+    for column in sorted(open_ends, key=lambda column: (open_ends[column], _apart(column, middle))):
+        # The shaft of a mine is one block wide, and leads down to where there is no land to see.
+        if any(_apart(column, other) == 1 for other in open_ends):
+            yield column[0], open_ends[column], column[1]
 
 
 def _bottom_of_air(map: Map, column: Column, top: int) -> int | None:
