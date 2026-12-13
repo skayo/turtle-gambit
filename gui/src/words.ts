@@ -91,6 +91,7 @@ export function fuelOf({ position, home, fuel }: Turtle): string {
   const moves = counted(fuel, "move");
   if (!home) return moves;
   const movesHome = movesBetween(position, home);
+  if (movesHome === 0) return `${moves}, at home`;
   return `${moves}, ${movesHome.toLocaleString()} to get home`;
 }
 

@@ -149,6 +149,10 @@ test("fuel is compared with the way home, in moves", () => {
     "2,703 moves, 15 to get home",
   );
   assert.equal(fuelOf(turtle({ home, fuel: 1 })), "1 move, 15 to get home");
+  assert.equal(
+    fuelOf(turtle({ home, position: home, fuel: 2703 })),
+    "2,703 moves, at home",
+  );
   assert.equal(fuelOf(turtle({ home: null, fuel: 0 })), "0 moves");
 });
 
