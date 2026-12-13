@@ -60,8 +60,9 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   A corridor leads from the shaft to the tunnels, and mines at several heights share the shaft.
   The map tells it what is already dug, so started again after it stopped, it carries on from there.
   `docs/pack.md` says which ore lies at which height.
-- `mine_levels(turtle, x1, z1, x2, z2, top, bottom)` strip mines an area at one height after another, 6 blocks apart.
-  It burns the coal it digs, and unloads by the shaft whenever its slots are full.
+- `mine_levels(turtle, x1, z1, x2, z2, top, bottom, shaft_x, shaft_z)` strip mines an area at one height after another, 6 blocks apart.
+  Its one shaft can be anywhere in the area, and the trash can and the chests are beside it at the top height.
+  It burns the coal it digs, and unloads there whenever its slots are full.
   Give the turtle chests first, and a trash can for the stone.
   When every chest is full or its fuel runs low, it comes home and the job fails with the reason.
 
