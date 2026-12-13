@@ -60,14 +60,19 @@ def _dig_until_full(turtle: Turtle, area: Area, strip: int, depot: Place) -> boo
 
 
 def _enter(turtle: Turtle, area: Area, depot: Place) -> None:
-    """Brings the turtle down the shaft. Without this, `dig_strip` would dig one of its own in a corner of the area."""
-    x, top, z = depot
-    if area.holds(turtle.position.place):
-        return
-    if turtle.position.y > top:
-        go_to(turtle, x, None, z)
-    go_to(turtle, *depot, look=False, dig=True)
-    go_to(turtle, x, area.y, z, dig=True)
+    """Brings the turtle down the shaft, and digs from there to the corner of the area where `dig_strip` starts.
+
+    As long as that corner is closed, `dig_strip` would go home and dig a shaft of its own above it.
+    """
+    x, _, z = depot
+    is_underground = turtle.position.y < turtle.home.y
+    if not (is_underground and area.holds(turtle.position.place)):
+        if not is_underground:
+            go_to(turtle, x, None, z)
+        go_to(turtle, *depot, look=False, dig=True)
+        go_to(turtle, x, area.y, z, dig=True)
+    if not turtle.map.is_open(area.shaft):
+        go_to(turtle, *area.shaft, dig=True)
 
 
 def _store(turtle: Turtle, depot: Place) -> None:

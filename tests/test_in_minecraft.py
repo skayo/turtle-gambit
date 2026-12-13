@@ -240,6 +240,9 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     shown = (await control_server.turtles("show", 7)).text
     assert "holds 2 minecraft:chest, 15 slots empty" in shown
+    # The only way in is the shaft, with none above the corner where each height starts.
+    assert minecraft.is_block("minecraft:air", 13, -41, 14)
+    assert minecraft.is_block("minecraft:deepslate", 8, -41, 8)
     [fuel] = re.findall(r"fuel (\d+)", shown)
     assert int(fuel) > 1000
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
