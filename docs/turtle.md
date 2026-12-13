@@ -81,20 +81,37 @@ The turtle program needs none, since the control server sends nothing while the 
 
 ## Placing
 
-Turtles did all of this on the private Minecraft server on 2026-12-13, once or twice each.
+Turtles did all of this on the private Minecraft server on 2026-12-13.
+`research/placing-2026-12-13.md` says what came out for each of 57 kinds of blocks.
 
-- `turtle.placeDown()` works over open air and over water, so a turtle can lay a floor on the sea.
-- A log from `turtle.placeDown()` stands on end, and one from `turtle.place()` lies along the way the turtle faces, in water too.
+`turtle.placeDown()` works over open air and over water, so a turtle can lay a floor on the sea.
+
+How a block comes out depends on the side of a block that the turtle clicks to place it, and on where the turtle looks.
+It clicks the first of these that there is, and water does not count:
+
+1. The block behind the new one, as the turtle sees it.
+2. With `turtle.place()`, the block below the new one.
+3. The turtle itself.
+   With `turtle.place()`, the turtle then looks the other way, so a block that would face it faces away.
+
+- **A log** lies along the line from the clicked block to the new one.
   So a turtle lays a floor of lying logs by backing up and placing each one where it just was.
-- Below the turtle, stairs and a campfire face the way the turtle faces, and a trapdoor faces back at it.
-  So a turtle that faces out over the edge of a deck puts stairs there with their tall side outward.
-- On a solid block, a slab or a trapdoor takes the bottom half.
-  Over open air or water it takes the top half.
+  On a solid floor, the first log of a row stands on end, unless there is a block behind it.
+- **A slab, stairs, or a trapdoor** takes the top half when the turtle clicked the underside of something, and the bottom half otherwise.
+  So with `turtle.placeDown()`, it sits at the top over air and at the bottom over a block.
+- **Stairs, gates, doors, beds, and campfires** face the way the turtle looks, which is where the tall side of stairs goes.
+- **A trapdoor, a furnace, a chest, and most other blocks** face back at the turtle.
+- **A barrel, a piston, a dispenser, and a rod** face away from the block that was clicked, and an observer and a hopper face it.
+- **A torch, a ladder, a button, a lever, and a lantern** hold on to the block that was clicked, and without one the turtle can't place them.
+- **A door** goes in only with `turtle.place()`, on top of a block.
+
+Some blocks need more than that:
+
 - A slab, a trapdoor, or a campfire placed into water holds the water.
 - A trapdoor comes out closed, and using a shovel, a stick, or another trapdoor on it does not open it.
   The turtle's redstone opens it, and it closes again when the redstone stops or the turtle leaves.
   Over a redstone block it stays open.
-  An open trapdoor stands on the side opposite its `facing`, so one placed from a turtle that faces out over the edge stands on the outer side.
+  An open trapdoor stands on the side opposite its `facing`, so one placed from above by a turtle that faces out over the edge of a deck stands on the outer side.
 - A campfire comes out lit, and a turtle above it puts it out by placing down with a shovel selected.
 
 ## Telling blocks apart
