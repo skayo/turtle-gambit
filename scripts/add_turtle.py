@@ -11,18 +11,17 @@ from server.script import NoPeripheral, ScriptFailed, Turtle
 TURTLES = {"computercraft:turtle_normal", "computercraft:turtle_advanced"}
 DRIVE = "computercraft:disk_drive"
 FLOPPY_DISK = "computercraft:disk"
-COAL = "minecraft:coal"
 
-COAL_FOR_EACH = 16
+SOME_COAL = {"minecraft:coal": 16}
 LONGEST_SETUP = 60.0  # seconds
 POSITION_LABEL = re.compile(r"-?\d+ -?\d+ -?\d+ [NESW]")
 
 
-def add_turtle(turtle: Turtle, x: int, y: int, z: int) -> None:
-    """Puts down a turtle that this one carries, brings it into the fleet, and goes home.
+def add_turtle(turtle: Turtle, x: int, y: int, z: int, gives: dict[str, int] = SOME_COAL) -> None:
+    """Puts down a turtle that this one carries, hands it some items, brings it into the fleet, and goes home.
 
-    The place becomes the new turtle's home. It takes 16 coal, and a disk drive and a floppy disk for the time being.
-    Started again, it carries on where it stopped.
+    The place becomes the new turtle's home. The new turtle burns the coal and the lava that it is given. This takes a
+    disk drive and a floppy disk for the time being. Started again, it carries on where it stopped.
     """
     place = x, y, z
     go_beside(turtle, *place, room_above=True)
@@ -33,7 +32,9 @@ def add_turtle(turtle: Turtle, x: int, y: int, z: int) -> None:
         _refuse_if_used(turtle.callPeripheral("front", "getLabel"), place)
     elif block.is_open:
         _refuse_if_used(_name_in(turtle, _slot_with(turtle, TURTLES)), place)
-        _slot_with(turtle, {COAL}, COAL_FOR_EACH)
+        for name, count in gives.items():
+            if sum(stack.count for stack in turtle.slots if stack and stack.name == name) < count:
+                raise ScriptFailed(f"the turtle has to carry {count} {name}")
     else:
         raise ScriptFailed(f"no turtle can stand at {written(place)}, where there is {block.name}")
 
@@ -47,11 +48,10 @@ def add_turtle(turtle: Turtle, x: int, y: int, z: int) -> None:
         turtle.place()
         turtle.inspect()  # tells the control server where the new turtle is
     if not _has_joined(turtle):
-        # Without any left, an earlier try gave the new turtle its coal.
-        if coal := _find(turtle, {COAL}, COAL_FOR_EACH):
-            turtle.select(coal)
-            turtle.drop(COAL_FOR_EACH)
-        turtle.callPeripheral("front", "turnOn")
+        # One that is on got its items in an earlier try.
+        if not turtle.callPeripheral("front", "isOn"):
+            _hand_over(turtle, gives)
+            turtle.callPeripheral("front", "turnOn")
         _wait_until_it_joins(turtle)
 
     _stand(turtle, above, facing)
@@ -78,6 +78,16 @@ def _set_up_drive(turtle: Turtle) -> None:
         turtle.select(disk)
         turtle.drop()
     turtle.writeInstaller("front")
+
+
+def _hand_over(turtle: Turtle, gives: dict[str, int]) -> None:
+    """Drops these items into the turtle ahead, as far as an earlier try left any."""
+    for name, count in gives.items():
+        for slot, stack in enumerate(turtle.slots, 1):
+            if count > 0 and stack and stack.name == name:
+                turtle.select(slot)
+                turtle.drop(count)
+                count -= stack.count
 
 
 def _wait_until_it_joins(turtle: Turtle) -> None:
@@ -114,13 +124,8 @@ def _name_in(turtle: Turtle, slot: int) -> str | None:
     return detail["displayName"] if detail else None
 
 
-def _slot_with(turtle: Turtle, names: set[str], count: int = 1) -> int:
-    slot = _find(turtle, names, count)
-    if slot is None:
-        raise ScriptFailed(f"the turtle has to carry {count} {' or '.join(sorted(names))}")
-    return slot
-
-
-def _find(turtle: Turtle, names: set[str], count: int) -> int | None:
-    stacks = enumerate(turtle.slots, 1)
-    return next((slot for slot, stack in stacks if stack and stack.name in names and stack.count >= count), None)
+def _slot_with(turtle: Turtle, names: set[str]) -> int:
+    for slot, stack in enumerate(turtle.slots, 1):
+        if stack and stack.name in names:
+            return slot
+    raise ScriptFailed(f"the turtle has to carry a {' or a '.join(sorted(names))}")

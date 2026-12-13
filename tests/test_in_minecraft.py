@@ -248,8 +248,15 @@ async def test_a_new_turtle_joins_although_the_control_server_was_down_when_it_b
     control_server: ControlServer, minecraft: Minecraft
 ):
     await install(control_server, minecraft, 7, 8, -60, 8)
-    minecraft.fill_turtle(8, -60, 8, **FOR_A_NEW_TURTLE)
-    await control_server.turtles("run", 7, "add_turtle", 12, -60, 5)
+    minecraft.fill_turtle(
+        *(8, -60, 8),
+        **FOR_A_NEW_TURTLE,
+        slot4="minecraft:lava_bucket 1",
+        slot5="minecraft:spruce_sapling 12",
+        slot6="minecraft:lava_bucket 1",
+    )
+    gives = 'gives={"minecraft:spruce_sapling": 10, "minecraft:lava_bucket": 2}'
+    await control_server.turtles("run", 7, "add_turtle", 12, -60, 5, gives)
     log = sqlite3.connect(control_server.home / "turtles.db")
     async with asyncio.timeout(30):
         while not log.execute("SELECT * FROM commands WHERE arguments LIKE '%turnOn%'").fetchone():
@@ -259,8 +266,10 @@ async def test_a_new_turtle_joins_although_the_control_server_was_down_when_it_b
     await control_server.start()
     await control_server.wait_for("turtle 7, online", seconds=60)
 
-    await run(control_server, "add_turtle", 12, -60, 5)
-    await control_server.wait_for("turtle 0, online, 12 -60 5 north, fuel 1280")
+    await run(control_server, "add_turtle", 12, -60, 5, gives)
+    await control_server.wait_for("turtle 0, online, 12 -60 5 north, fuel 2000")
+    held = (await control_server.turtles("show", 0)).text.splitlines()[1]
+    assert held.startswith("holds 10 minecraft:spruce_sapling, 2 minecraft:bucket")
     assert len((await control_server.turtles("list")).text.splitlines()) == 2
     assert minecraft.is_block("minecraft:air", 12, -59, 5)
 

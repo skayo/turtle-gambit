@@ -23,11 +23,21 @@ async def test_a_new_turtle_learns_its_place_from_the_one_that_saw_it_and_burns_
 ):
     await sees(control_server, turtle, 12, "east")
     new = FakeTurtle(control_server, 12)
+    new.slots[:3] = [
+        {"name": name, "count": 1} for name in ("minecraft:oak_sapling", "minecraft:coal", "minecraft:lava_bucket")
+    ]
     await new.connect()
     await control_server.wait_for("turtle 12, online, 0 64 -1 east")
     assert "home 0 64 -1 east" in (await control_server.turtles("show", 12)).text
     # Its position is also its label, which tells the turtle that put it down that it is ready.
-    assert [command["action"] for command in new.seen] == ["status", "refuel", "setPosition"]
+    assert [(command["action"], *command["arguments"]) for command in new.seen] == [
+        ("status",),
+        ("select", 2),
+        ("refuel",),
+        ("select", 3),
+        ("refuel",),
+        ("setPosition", 0, 64, -1, "east"),
+    ]
     await new.leave()
 
 

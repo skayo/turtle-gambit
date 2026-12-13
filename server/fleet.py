@@ -41,6 +41,9 @@ NEVER_DIG = {
 # These may be dug although a tag above covers them, unless the config file names them.
 MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes its drive along
 
+# What a new turtle burns of the things that it was given.
+FUEL = {"minecraft:coal", "minecraft:lava_bucket"}
+
 # All in seconds.
 DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
 STATUS_INTERVAL = 30.0  # Cloudflare drops a connection after 125 of silence, and a turtle hangs up after 90
@@ -309,9 +312,13 @@ class Turtle:
     async def _take_in(self) -> None:
         """Gets a new turtle ready for its first job, once the turtle that put it down has seen it there."""
         position = self._map.turtle(self.state.id)
-        if position is not None:
-            await self.command("refuel", [])  # with what the other turtle gave it
-            await self.set_position(position)
+        if position is None:
+            return
+        for slot, stack in enumerate(self.state.slots, 1):
+            if stack is not None and stack.name in FUEL:
+                await self.command("select", [slot])
+                await self.command("refuel", [])
+        await self.set_position(position)
 
 
 def _is_move(action: str) -> TypeIs[Move]:

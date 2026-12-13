@@ -30,7 +30,9 @@ The pack leaves all of these recipes unchanged.
 The script `add_turtle` does all of it, as in `turtles run 5 add_turtle 120 64 -40`.
 The parent puts the child down there, and that place becomes the child's home.
 It has to be open, and so do the block above it and the two blocks beside those, where the parent stands.
-The parent carries the child, 16 coal, a disk drive, and a floppy disk, and it gets the drive and the floppy disk back.
+The parent carries the child, a disk drive, and a floppy disk, and it gets the drive and the floppy disk back.
+It also hands the child 16 coal, or the items that `gives` names, as in `gives='{"minecraft:lava_bucket": 2, "minecraft:spruce_sapling": 10}'`.
+The child burns the coal and the lava among them.
 If the job is cut off, starting it again finishes it.
 A turtle that was in the fleet before is refused, since it would go by the position in its old label.
 
@@ -38,11 +40,11 @@ A new turtle has no files, and the only way another turtle can put files on it i
 
 1. The parent places the drive where it will touch the child from above, and drops in the floppy disk.
    It writes a `startup.lua` on it that runs the line that `turtles install` prints.
-2. It places the child below the drive, drops the coal into it, and turns it on.
+2. It places the child below the drive, drops the items into it, and turns it on.
 3. The child boots and runs the floppy disk's `startup.lua`, which downloads the installer and runs it.
 4. The installer saves itself as the child's own `/startup.lua`, downloads the turtle program, and starts it.
 5. The child connects.
-   The control server has it burn its coal, and tells it the position and facing that the parent saw it in.
+   The control server has it burn its fuel, and tells it the position and facing that the parent saw it in.
 6. The child's position is also its label, which tells the parent that the child is ready.
    The parent digs up the drive, and the floppy disk comes with it.
 
