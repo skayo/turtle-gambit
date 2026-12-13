@@ -13,6 +13,9 @@ export type Picture = {
   data: Uint8Array;
 };
 
+/** A picture that shows for some of the game's ticks, and its number in its file. */
+export type Frame = { picture: Picture; number: number; ticks: number };
+
 // How many pictures a block that joins up with its neighbors keeps in one file,
 // across and down. The first is for a block that stands alone.
 const JOINED_LAYOUTS: Record<string, [across: number, down: number]> = {
@@ -38,21 +41,43 @@ export function blank(width: number, height = width): Picture {
   return { width, height, data: new Uint8Array(width * height * 4) };
 }
 
-/** The first of the pictures that a file holds, going by the notes beside it. */
-export function firstPicture(file: Picture, notes?: Json): Picture {
+/**
+ * The pictures that a file shows, in order and each for some ticks, going by the
+ * notes beside it. Most files hold a single picture.
+ */
+export function framesOf(
+  file: Picture,
+  notes?: Json,
+): readonly [Frame, ...Frame[]] {
   const { width, height } = file;
+  const alone = (picture: Picture): [Frame] => [
+    { picture, number: 0, ticks: 1 },
+  ];
   if (notes?.fusion?.type === "connecting") {
     const [across, down] = JOINED_LAYOUTS[notes.fusion.layout ?? "full"] ?? [
       1, 1,
     ];
-    return corner(file, width / across, height / down);
+    return alone(cut(file, 0, width / across, height / down));
   }
-  if (notes?.animation) {
-    const frame = Math.min(width, height);
-    const { width: across = frame, height: down = frame } = notes.animation;
-    return corner(file, across, down);
-  }
-  return file;
+  if (!notes?.animation) return alone(file);
+
+  const { frametime = 1, frames: listed = [], ...size } = notes.animation;
+  const square = Math.min(width, height);
+  const across = size.width > 0 ? size.width : square;
+  const down = size.height > 0 ? size.height : square;
+  const count = Math.floor(width / across) * Math.floor(height / down);
+  const order: Json[] = listed.length > 0 ? listed : [...Array(count).keys()];
+  const [first, ...others] = order
+    .map((frame) => ({
+      number: frame.index ?? frame,
+      ticks: Math.max(Math.trunc(frame.time ?? frametime), 1),
+    }))
+    .filter(({ number }) => number < count)
+    .map((frame) => ({
+      ...frame,
+      picture: cut(file, frame.number, across, down),
+    }));
+  return first ? [first, ...others] : alone(file);
 }
 
 /** The picture as a square tile, as sharp as the sheet has room for. */
@@ -140,10 +165,19 @@ export function over(below: Picture, above: Picture): Picture {
   return { ...below, data };
 }
 
-function corner(file: Picture, width: number, height: number): Picture {
+/** One of the pictures of a size that a file holds, counted along each row. */
+function cut(
+  file: Picture,
+  number: number,
+  width: number,
+  height: number,
+): Picture {
   const piece = blank(Math.max(width | 0, 1), Math.max(height | 0, 1));
+  const inRow = Math.floor(file.width / piece.width);
+  const left = (number % inRow) * piece.width;
+  const top = Math.floor(number / inRow) * piece.height;
   for (let row = 0; row < piece.height; row++) {
-    const start = row * file.width * 4;
+    const start = ((top + row) * file.width + left) * 4;
     const line = file.data.subarray(start, start + piece.width * 4);
     piece.data.set(line, row * piece.width * 4);
   }

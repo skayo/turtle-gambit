@@ -1,11 +1,11 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
+  type Frustum,
   Group,
   Mesh,
   ShaderMaterial,
   Sphere,
-  type Texture,
   Vector3,
 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
@@ -13,7 +13,7 @@ import type { SeenWorld, Sight } from "../seen-world.ts";
 import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
 import { cellsAlong, meets } from "./ray.ts";
-import { PICTURE } from "./sheet-picture.ts";
+import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 
 const SECTION = 16;
 const REACH = 512;
@@ -22,12 +22,13 @@ type Section = {
   readonly origin: Position;
   readonly cells: Map<string, Position>;
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial[]>;
+  moving: ReadonlySet<number>;
 };
 
 const vertexShader = /* glsl */ `
-  attribute vec3 tile;
+  attribute vec4 tile;
   attribute vec3 color;
-  flat varying vec3 vTile;
+  flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
 
@@ -40,7 +41,7 @@ const vertexShader = /* glsl */ `
 `;
 
 const solidShader = /* glsl */ `
-  flat varying vec3 vTile;
+  flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
 
@@ -54,7 +55,7 @@ const solidShader = /* glsl */ `
 `;
 
 const clearShader = /* glsl */ `
-  flat varying vec3 vTile;
+  flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
 
@@ -114,10 +115,13 @@ export class BlockFaces {
   private readonly sections = new Map<string, Section>();
   private readonly outdated = new Set<Section>();
 
-  constructor(seen: SeenWorld, shapes: BlockShapes, sheet: Texture) {
+  constructor(
+    seen: SeenWorld,
+    shapes: BlockShapes,
+    { uniforms }: SheetPictures,
+  ) {
     this.seen = seen;
     this.shapes = shapes;
-    const uniforms = { sheet: { value: sheet } };
     const isSeenThrough = { transparent: true, depthWrite: false };
     this.materials = [
       new ShaderMaterial({
@@ -159,10 +163,23 @@ export class BlockFaces {
       const { origin, cells, mesh } = section;
       const around = new SightsAround(this.seen, origin);
       const builder = new FaceBuilder(around, this.shapes);
+      const faces = builder.facesOf(cells.values(), origin);
       mesh.geometry.dispose();
-      mesh.geometry = geometryOf(builder.facesOf(cells.values(), origin));
+      mesh.geometry = geometryOf(faces);
+      section.moving = faces.moving;
     }
     this.outdated.clear();
+  }
+
+  /** The animations on the blocks in view, which must be drawn already. */
+  movingIn(view: Frustum): Set<number> {
+    const moving = new Set<number>();
+    for (const section of this.sections.values()) {
+      if (section.moving.size === 0) continue;
+      if (!view.intersectsObject(section.mesh)) continue;
+      for (const animation of section.moving) moving.add(animation);
+    }
+    return moving;
   }
 
   /** The block whose face a ray from the eye meets first. */
@@ -183,7 +200,12 @@ export class BlockFaces {
     const mesh = new Mesh(new BufferGeometry(), this.materials);
     mesh.position.set(origin.x, origin.y, origin.z);
     this.object.add(mesh);
-    const section = { origin, cells: new Map(), mesh };
+    const section = {
+      origin,
+      cells: new Map(),
+      mesh,
+      moving: new Set<number>(),
+    };
     this.sections.set(key, section);
     return section;
   }
@@ -198,7 +220,7 @@ function geometryOf({ position, uv, tile, color, triangles }: Faces) {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 3));
+  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 4));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
   geometry.setIndex(KINDS.flatMap((kind) => triangles[kind]));
   let start = 0;

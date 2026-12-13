@@ -1,4 +1,5 @@
 import {
+  Frustum,
   MathUtils,
   PerspectiveCamera,
   Scene,
@@ -13,7 +14,8 @@ import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
-import { sheetTexture } from "./sheet-picture.ts";
+import { isMotionReduced } from "./motion.ts";
+import { SheetPictures } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 
 const FIRST_VIEW_FROM = new Vector3(3.5, 4, 5.5);
@@ -23,7 +25,7 @@ const CLOSEST = 1.5;
 const EASY_TO_HIT_PX = 24;
 const DRAG_PX = 4;
 
-/** The 3D map. It draws only when something on it changes. */
+/** The 3D map. It draws only when something in view changes. */
 export class MapView {
   private readonly container: HTMLElement;
   private readonly seen: SeenWorld;
@@ -33,6 +35,7 @@ export class MapView {
   private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 4000);
   private readonly controls: OrbitControls;
   private readonly backdrop = new Backdrop();
+  private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
   private readonly outline = new BlockOutline();
   private readonly turtle: TurtleFigure;
@@ -44,6 +47,7 @@ export class MapView {
   private pointer: { x: number; y: number } | undefined;
   private hasTurtle = false;
   private frameRequested = false;
+  private nextFrame: number | undefined;
 
   constructor(
     container: HTMLElement,
@@ -54,9 +58,9 @@ export class MapView {
     this.container = container;
     this.seen = seen;
     this.textures = textures;
-    const sheet = sheetTexture(textures.blockSheet);
-    this.faces = new BlockFaces(seen, textures.shapes, sheet);
-    this.turtle = new TurtleFigure(textures, sheet);
+    this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
+    this.faces = new BlockFaces(seen, textures.shapes, this.pictures);
+    this.turtle = new TurtleFigure(textures, this.pictures);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(
       this.backdrop.object,
@@ -224,8 +228,27 @@ export class MapView {
     this.faces.refresh();
     this.placeTag();
     this.nameBlockPointedAt();
+    this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, this.camera);
     if (isMoving) this.requestFrame();
+    else this.keepPicturesMoving(now);
+  }
+
+  /** Draws again once a picture in view changes, and never if none does. */
+  private keepPicturesMoving(now: number): void {
+    clearTimeout(this.nextFrame);
+    if (isMotionReduced()) return;
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    const view = new Frustum().setFromProjectionMatrix(
+      projectionMatrix.clone().multiply(matrixWorldInverse),
+    );
+    const moving = [
+      ...this.faces.movingIn(view),
+      ...this.turtle.movingIn(view),
+    ];
+    const wait = this.pictures.untilChange(moving, now);
+    if (wait === Infinity) return;
+    this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
   }
 
   private nameBlockPointedAt(): void {

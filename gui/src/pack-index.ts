@@ -1,6 +1,14 @@
 import type { Rules } from "./block-rules.ts";
 import type { Box, Tile } from "./shape.ts";
 
+/** A picture that moves. Its frames are as wide as the tile that names it. */
+export type Animation = {
+  /** In the order they show, each for some of the game's ticks. */
+  frames: readonly (readonly [column: number, row: number, ticks: number])[];
+  /** Each frame turns into the next one bit by bit. */
+  fades?: true;
+};
+
 /**
  * What `npm run textures` writes about the pack. Blocks share most of their
  * rules, models, and shapes, so each of those is kept once in a list, and the
@@ -22,4 +30,18 @@ export type PackIndex = {
   models: readonly (readonly [shape: number, ...tiles: number[]])[];
   shapes: readonly (readonly Box[])[];
   tiles: readonly Tile[];
+  animations: readonly Animation[];
+};
+
+export const NO_PACK: PackIndex = {
+  names: {},
+  items: {},
+  blockItems: {},
+  upgrades: {},
+  blocks: {},
+  rules: [],
+  models: [],
+  shapes: [],
+  tiles: [],
+  animations: [],
 };

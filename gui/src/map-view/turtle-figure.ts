@@ -1,11 +1,11 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
+  type Frustum,
   Group,
   MathUtils,
   Mesh,
   ShaderMaterial,
-  type Texture,
   Vector3,
 } from "three";
 import { type Quad, sideOf } from "../shape.ts";
@@ -13,7 +13,7 @@ import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import type { Facing } from "../world.ts";
 import { progressOf } from "./motion.ts";
-import { PICTURE } from "./sheet-picture.ts";
+import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
 
 const MOVE_MS = 400;
 
@@ -25,9 +25,9 @@ const YAW: Record<Facing, number> = {
 };
 
 const vertexShader = /* glsl */ `
-  attribute vec3 tile;
+  attribute vec4 tile;
   attribute vec3 color;
-  flat varying vec3 vTile;
+  flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
 
@@ -46,7 +46,7 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
-  flat varying vec3 vTile;
+  flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
 
@@ -66,21 +66,18 @@ export class TurtleFigure {
   private readonly textures: Textures;
   private readonly body: Mesh<BufferGeometry, ShaderMaterial>;
   private look = "";
+  private moving: readonly number[] = [];
   private readonly start = new Vector3();
   private readonly end = new Vector3();
   private startYaw = 0;
   private turnBy = 0;
   private startedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(textures: Textures, sheet: Texture) {
+  constructor(textures: Textures, { uniforms }: SheetPictures) {
     this.textures = textures;
     this.body = new Mesh(
       new BufferGeometry(),
-      new ShaderMaterial({
-        uniforms: { sheet: { value: sheet } },
-        vertexShader,
-        fragmentShader,
-      }),
+      new ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
     );
     this.object.add(this.body);
     this.object.visible = false;
@@ -110,12 +107,19 @@ export class TurtleFigure {
     return progress < 1;
   }
 
+  /** The animations on what it carries, if it's in view. */
+  movingIn(view: Frustum): readonly number[] {
+    return view.intersectsObject(this.body) ? this.moving : [];
+  }
+
   private dress(turtle: Turtle): void {
     const look = JSON.stringify([turtle.isAdvanced, turtle.upgrades]);
     if (look === this.look) return;
     this.look = look;
+    const quads = this.textures.turtleOf(turtle);
     this.body.geometry.dispose();
-    this.body.geometry = geometryOf(this.textures.turtleOf(turtle));
+    this.body.geometry = geometryOf(quads);
+    this.moving = quads.flatMap(({ tile: [, , , , moving] }) => moving ?? []);
   }
 }
 
@@ -131,11 +135,7 @@ function geometryOf(quads: readonly Quad[]): BufferGeometry {
     .map((end) => end - 0.5);
   const normal = atCorners(normalOf);
   const uv = quads.flatMap((quad) => quad.uv.flat());
-  const tile = atCorners(({ tile: [column, row, width] }) => [
-    column,
-    row,
-    width,
-  ]);
+  const tile = atCorners((quad) => tileAsVec4(quad.tile));
   const color = atCorners((quad) => quad.color);
   const index = quads.flatMap((_, i) =>
     [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner),
@@ -145,7 +145,7 @@ function geometryOf(quads: readonly Quad[]): BufferGeometry {
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 3));
+  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 4));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
   geometry.setIndex(index);
   return geometry;

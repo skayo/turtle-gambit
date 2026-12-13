@@ -20,7 +20,7 @@ import { layersOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
   decode,
-  firstPicture,
+  framesOf,
   isGray,
   type Picture,
   seeThrough,
@@ -233,20 +233,56 @@ test("a tile is as sharp as its picture, up to the widest", () => {
   assert.equal(widthOf(64, 16), 16);
 });
 
-test("a file with many pictures is drawn as its first", () => {
-  const inFirst = (x: number, y: number) => x < 16 && y < 16;
-  const colorAt = (x: number, y: number) => (inFirst(x, y) ? FLECK : ROCK);
-  const frames = decode(pngOf(16, 48, colorAt));
+test("a block that joins up is drawn as it stands alone", () => {
+  const colorAt = (x: number) => (x < 16 ? FLECK : ROCK);
   const joined = decode(pngOf(80, 16, colorAt));
   const fusion = { type: "connecting", layout: "pieced" };
+  const [{ picture }, ...others] = framesOf(joined, { fusion });
 
-  for (const picture of [
-    firstPicture(frames, { animation: {} }),
-    firstPicture(joined, { fusion }),
-  ]) {
-    assert.deepEqual([picture.width, picture.height], [16, 16]);
-    assert.deepEqual(pixel(picture, 15, 15), FLECK);
-  }
+  assert.equal(others.length, 0);
+  assert.deepEqual([picture.width, picture.height], [16, 16]);
+  assert.deepEqual(pixel(picture, 15, 15), FLECK);
+});
+
+test("a picture moves through its frames as its notes say", () => {
+  // Its frames are 2 across and 2 down, and each is as red as its number.
+  const file = decode(
+    pngOf(32, 32, (x, y) => [Math.floor(x / 16) + 2 * Math.floor(y / 16)]),
+  );
+  const size = { width: 16, height: 16 };
+  const shown = (animation: object) =>
+    framesOf(file, { animation: { ...size, ...animation } }).map(
+      ({ picture, ticks }) => [pixel(picture, 15, 15)[0], ticks],
+    );
+  const inOrder = [
+    [0, 1],
+    [1, 1],
+    [2, 1],
+    [3, 1],
+  ];
+
+  assert.deepEqual(shown({}), inOrder);
+  assert.deepEqual(shown({ frames: [] }), inOrder);
+  assert.deepEqual(
+    shown({ frametime: 2, frames: [3, { index: 1, time: 5 }, 3, 9] }),
+    [
+      [3, 2],
+      [1, 5],
+      [3, 2],
+    ],
+  );
+});
+
+test("a frame is square unless its notes give a size", () => {
+  const strip = decode(pngOf(16, 48, () => ROCK));
+  const sizeOf = (animation: object) => {
+    const [{ picture }, ...others] = framesOf(strip, { animation });
+    return [picture.width, picture.height, others.length + 1];
+  };
+
+  assert.deepEqual(sizeOf({}), [16, 16, 3]);
+  assert.deepEqual(sizeOf({ width: 16, height: 24 }), [16, 24, 2]);
+  assert.deepEqual(sizeOf({ width: 64, height: 64 }), [16, 48, 1]);
 });
 
 test("a picture tells how much shows through it", () => {

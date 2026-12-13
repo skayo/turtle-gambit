@@ -1,7 +1,7 @@
 import { BlockShapes } from "./block-shapes.ts";
 import { carriedItem } from "./carried-item.ts";
 import { nameFromId } from "./names.ts";
-import type { PackIndex } from "./pack-index.ts";
+import { type Animation, NO_PACK, type PackIndex } from "./pack-index.ts";
 import { plainBox, type Quad, quadsOf, turnedQuad, WHITE } from "./shape.ts";
 import { drawSmallBlock } from "./small-block.ts";
 import type { Turtle } from "./turtle.ts";
@@ -11,18 +11,6 @@ const LEVELS = [0, 1, 2, 3, 4];
 const ICON_SIZE = 128;
 // An icon is seen from the south east, so west is up and to the right.
 const AWAY_FROM_VIEWER = { y: 3 };
-
-const NO_PACK: PackIndex = {
-  names: {},
-  items: {},
-  blockItems: {},
-  upgrades: {},
-  blocks: {},
-  rules: [],
-  models: [],
-  shapes: [],
-  tiles: [],
-};
 
 const PLAIN_TURTLE = quadsOf(
   [plainBox([2, 2, 2], [14, 14, 13]), plainBox([3, 6, 13], [13, 13, 15])],
@@ -35,6 +23,7 @@ const PLAIN_TURTLE = quadsOf(
  */
 export class Textures {
   readonly blockSheet: readonly ImageBitmap[];
+  readonly animations: readonly Animation[];
   readonly shapes: BlockShapes;
   private readonly itemSheet: ImageBitmap | undefined;
   private readonly index: PackIndex;
@@ -47,6 +36,7 @@ export class Textures {
   ) {
     this.index = index;
     this.blockSheet = blockSheet;
+    this.animations = index.animations;
     this.itemSheet = itemSheet;
     this.shapes = new BlockShapes(index);
   }

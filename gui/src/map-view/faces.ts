@@ -13,6 +13,7 @@ import {
   WHOLE_BLOCK,
 } from "../shape.ts";
 import { type Position, plus } from "../world.ts";
+import { tileAsVec4 } from "./sheet-picture.ts";
 
 /** The kinds of face, in the order they're drawn. */
 export const KINDS = ["solid", "clear", "unseen"] as const;
@@ -26,6 +27,8 @@ export type Faces = {
   color: number[];
   /** The corners of every triangle. */
   triangles: Record<Kind, number[]>;
+  /** The animations among the pictures. */
+  moving: Set<number>;
 };
 
 /** How bright the game draws each side of a block. */
@@ -101,6 +104,7 @@ export class FaceBuilder {
       tile: [],
       color: [],
       triangles: { solid: [], clear: [], unseen: [] },
+      moving: new Set(),
     };
     for (const cell of cells) {
       for (const quad of this.facesAt(cell)) {
@@ -134,7 +138,8 @@ export class FaceBuilder {
     origin: Position,
   ): number[] {
     const first = faces.position.length / 3;
-    const [column, row, width] = quad.tile;
+    const [, , , , moving] = quad.tile;
+    if (moving !== undefined) faces.moving.add(moving);
     const light = this.lightOn(quad, cell);
     quad.corners.forEach(([x, y, z], i) => {
       const bright = light[i] ?? 1;
@@ -144,7 +149,7 @@ export class FaceBuilder {
         cell.z - origin.z + z - 0.5,
       );
       faces.uv.push(...(quad.uv[i] ?? []));
-      faces.tile.push(column, row, width);
+      faces.tile.push(...tileAsVec4(quad.tile));
       faces.color.push(...quad.color.map((channel) => channel * bright));
     });
 

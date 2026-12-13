@@ -24,6 +24,8 @@ export type Tile = readonly [
   row: number,
   width: number,
   seeThrough: number,
+  /** Which of the pack's animations it's the first frame of, if it moves. */
+  animation?: number,
 ];
 
 /** The first tile on every sheet. A block without a picture colors it in. */

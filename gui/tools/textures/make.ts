@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Rules } from "../../src/block-rules.ts";
 import { nameFromId } from "../../src/names.ts";
-import type { PackIndex } from "../../src/pack-index.ts";
+import type { Animation, PackIndex } from "../../src/pack-index.ts";
 import type { Box, BoxFace, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
 import { BLOCKS as DRAWN_IN_CODE } from "./drawn-in-code.ts";
@@ -17,11 +17,11 @@ import { Sheet } from "./sheet.ts";
 import {
   blank,
   decode,
-  firstPicture,
+  type Frame,
+  framesOf,
   isGray,
   LEVELS,
   over,
-  type Picture,
   seeThrough,
   shrinking,
   TILE_SIZE,
@@ -114,11 +114,9 @@ for (const [item, model] of Object.entries(UPGRADES)) {
 }
 
 const built = models.all.map((model) => modelOf(pack, model));
+const blockTextures = new Set(built.flatMap(({ textures }) => textures));
 const files = pack.textures(
-  new Set([
-    ...built.flatMap(({ textures }) => textures),
-    ...[...layersByItem.values()].flat(),
-  ]),
+  new Set([...blockTextures, ...[...layersByItem.values()].flat()]),
 );
 
 const white = { ...blank(TILE_SIZE), data: new Uint8Array(1024).fill(255) };
@@ -128,14 +126,29 @@ const blockSheet = new Sheet();
 const tiles = new Numbered<Tile>();
 tiles.numberOf([...blockSheet.add("white", () => shrinking(white)), 0]);
 
+const animations: Animation[] = [];
 const tileNumbers = new Map<string, { tile: number; isGray: boolean }>();
-for (const texture of new Set(built.flatMap((model) => model.textures))) {
-  const picture = toTile(pictureOf(texture));
-  const place = blockSheet.add(texture, () => shrinking(picture));
-  tileNumbers.set(texture, {
-    tile: tiles.numberOf([...place, seeThrough(picture)]),
-    isGray: isGray(picture),
+for (const texture of blockTextures) {
+  const frames = framesIn(texture).map(({ picture, number, ticks }) => {
+    const tile = toTile(picture);
+    const spot = blockSheet.add(`${texture} ${number}`, () => shrinking(tile));
+    return { tile, spot, ticks };
   });
+  const [column = 0, row = 0, width = 1] = frames[0]?.spot ?? [];
+  const showsThrough = Math.max(...frames.map(({ tile }) => seeThrough(tile)));
+  const still = [column, row, width, showsThrough] as const;
+  const moves = frames.length > 1;
+  tileNumbers.set(texture, {
+    tile: tiles.numberOf(moves ? [...still, animations.length] : still),
+    isGray: frames.every(({ tile }) => isGray(tile)),
+  });
+  if (moves) {
+    const { interpolate } = pack.textureNotes.get(texture).animation;
+    animations.push({
+      frames: frames.map(({ spot, ticks }) => [spot[0], spot[1], ticks]),
+      ...(interpolate && { fades: true }),
+    });
+  }
 }
 
 const shapes = new Numbered<Box[]>();
@@ -154,7 +167,9 @@ const itemSheet = new Sheet();
 const items: PackIndex["items"] = {};
 for (const [item, layers] of layersByItem) {
   const place = itemSheet.add(layers.join(" "), () => [
-    layers.map((layer) => toTile(pictureOf(layer), TILE_SIZE)).reduce(over),
+    layers
+      .map((layer) => toTile(framesIn(layer)[0].picture, TILE_SIZE))
+      .reduce(over),
   ]);
   items[item] = [...place, 0];
 }
@@ -179,6 +194,7 @@ const index: PackIndex = {
   models: shapedModels,
   shapes: shapes.all,
   tiles: tiles.all,
+  animations,
 };
 mkdirSync(OUTPUT, { recursive: true });
 for (const level of LEVELS) {
@@ -199,15 +215,15 @@ console.log(
 );
 if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 
-function pictureOf(texture: string): Picture {
+function framesIn(texture: string): readonly [Frame, ...Frame[]] {
   const file = files.get(texture);
   try {
-    if (file) return firstPicture(decode(file), pack.textureNotes.get(texture));
+    if (file) return framesOf(decode(file), pack.textureNotes.get(texture));
   } catch {
     // The game can't draw a broken picture either.
   }
   unreadable++;
-  return white;
+  return [{ picture: white, number: 0, ticks: 1 }];
 }
 
 function gameNameOf(id: string): string | undefined {

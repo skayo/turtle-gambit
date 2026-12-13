@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BlockShapes, Shape } from "./block-shapes.ts";
-import type { PackIndex } from "./pack-index.ts";
+import { NO_PACK, type PackIndex } from "./pack-index.ts";
 import {
   type Box,
   CLEAR,
@@ -73,10 +73,8 @@ test("liquids hide the faces between them, though they don't fill the block", ()
 });
 
 const INDEX: PackIndex = {
-  names: {},
-  items: {},
+  ...NO_PACK,
   blockItems: { "a:lamp": [0, 0] },
-  upgrades: {},
   blocks: {
     "a:lamp": [0, 0, 1],
     "a:pebble": [1, 0, 1],

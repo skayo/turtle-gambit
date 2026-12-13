@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BlockShapes } from "../block-shapes.ts";
-import type { PackIndex } from "../pack-index.ts";
+import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld, type Sight } from "../seen-world.ts";
 import { CLEAR, OPAQUE, plainBox, WHOLE_BLOCK } from "../shape.ts";
 import { DOWN, type Position, plus, SIDES, UP } from "../world.ts";
@@ -10,24 +10,29 @@ import { FaceBuilder } from "./faces.ts";
 const HERE: Position = { x: 0, y: 0, z: 0 };
 const block = (name: string) => ({ name, state: {} });
 const [STONE, GLASS, TORCH] = [block("stone"), block("glass"), block("torch")];
+const LAMP = block("lamp");
 
 const one = { variants: [{ state: "", choices: [{ model: 0 }] }] };
 const PACK: PackIndex = {
-  names: {},
-  items: {},
-  blockItems: {},
-  upgrades: {},
-  blocks: { stone: [0, 0], glass: [0, 1], torch: [0, 2] },
+  ...NO_PACK,
+  blocks: {
+    stone: [0, 0],
+    glass: [0, 1],
+    torch: [0, 2],
+    lamp: [0, 3],
+  },
   rules: [one],
   models: [
     [0, 0],
     [0, 1],
     [1, 0],
+    [0, 2],
   ],
   shapes: [[plainBox(...WHOLE_BLOCK)], [plainBox([7, 0, 7], [9, 10, 9])]],
   tiles: [
     [0, 0, 1, OPAQUE],
     [1, 0, 1, CLEAR],
+    [2, 0, 1, OPAQUE, 7],
   ],
 };
 
@@ -141,6 +146,20 @@ test("a wall nobody has looked at turns toward the open space it borders", () =>
     assert.equal(count(unseen), 1);
     assert.deepEqual(facingOf(unseen, position), plus(minus(HERE, side), HERE));
   }
+});
+
+test("a mesh knows which of its pictures move", () => {
+  const shapes = new BlockShapes(PACK);
+  const seen = worldOf([
+    [HERE, STONE],
+    [UP, null],
+    [plus(UP, UP), LAMP],
+  ]);
+  const movingIn = (cell: Position) =>
+    new FaceBuilder(seen, shapes).facesOf([cell], HERE).moving;
+
+  assert.deepEqual([...movingIn(plus(UP, UP))], [7]);
+  assert.deepEqual([...movingIn(HERE)], []);
 });
 
 test("a floor is darker between walls than out in the open", () => {
