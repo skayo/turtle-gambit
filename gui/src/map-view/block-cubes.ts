@@ -17,7 +17,7 @@ import {
 } from "three";
 import { GROUND_PALE } from "../pale.ts";
 import type { Textures } from "../textures.ts";
-import { keyOf, type Position, SIDES } from "../world.ts";
+import { DOWN, keyOf, type Position, SIDES, UP } from "../world.ts";
 import { progressOf } from "./motion.ts";
 
 export const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;
@@ -34,10 +34,10 @@ type PerBlock = (typeof PER_BLOCK)[number];
 const glslSides = SIDES.map(({ x, y, z }) => `vec3(${x}, ${y}, ${z})`).join();
 const glslViews = VIEWS.map((view, i) => `const int ${view} = ${i};`).join(" ");
 
-// A block is in the way if it would hide a tunnel or the turtle: none of its
-// open sides faces the viewer, or it's above the turtle or in front of it. Each
-// view draws those blocks at its own size. Ground with no open side is never
-// drawn, since it's inside the ground.
+// A block is in the way if it would hide a tunnel or the turtle. Ceilings hide a
+// tunnel, and so do walls turned away from the viewer, but a floor is what shows
+// where a tunnel runs. Each view draws the blocks in the way at its own size.
+// Ground with no open side is never drawn, since it's inside the ground.
 const vertexShader = /* glsl */ `
   attribute vec3 cell;
   attribute vec3 tiles;
@@ -57,17 +57,39 @@ const vertexShader = /* glsl */ `
   varying vec2 vFace;
 
   const float GROUND_PALE = ${GROUND_PALE};
+  const float SMALL = 0.36;
+  const float NEAR_TURTLE = 5.0;
+  const float FAR_FROM_TURTLE = 8.0;
+  const int UP = ${SIDES.indexOf(UP)};
+  const int DOWN = ${SIDES.indexOf(DOWN)};
   ${glslViews}
   const vec3 SIDES[6] = vec3[6](${glslSides});
 
-  float facingViewer() {
+  bool isOpen(int side) {
+    return (int(openSides) >> side & 1) == 1;
+  }
+
+  float hidingTunnel() {
+    bool isFloor = isOpen(UP);
+    bool isCeiling = isOpen(DOWN);
+    if (isFloor) return 0.0;
+    if (isCeiling) return 1.0;
+
     vec3 toEye = normalize(eye - cell);
-    float facing = -1.0;
+    float facingViewer = -1.0;
     for (int i = 0; i < 6; i++) {
-      bool open = (int(openSides) >> i & 1) == 1;
-      if (open) facing = max(facing, dot(SIDES[i], toEye));
+      if (isOpen(i)) facingViewer = max(facingViewer, dot(SIDES[i], toEye));
     }
-    return facing;
+    return 1.0 - smoothstep(-0.12, 0.12, facingViewer);
+  }
+
+  float hidingTurtle(vec3 fromTurtle) {
+    vec3 sight = normalize(eye - turtle);
+    float toward = dot(fromTurtle, sight);
+    float aside = length(fromTurtle - toward * sight);
+    float aboveItsFeet = smoothstep(-0.8, -0.3, fromTurtle.y);
+    return smoothstep(0.15, 0.6, toward) * (1.0 - smoothstep(1.2, 1.8, aside))
+      * aboveItsFeet;
   }
 
   float sizeIn(int shown, vec3 fromTurtle) {
@@ -76,20 +98,15 @@ const vertexShader = /* glsl */ `
     if (isGround && shown == ore) return 0.14;
     if (shown == solid) return 1.0;
 
-    vec3 sight = normalize(eye - turtle);
-    float toward = dot(fromTurtle, sight);
-    float aside = length(fromTurtle - toward * sight);
+    float inFront = hidingTurtle(fromTurtle);
+    if (shown == ore) return mix(1.0, SMALL, inFront);
 
-    float turnedAway = 1.0 - smoothstep(-0.12, 0.12, facingViewer());
-    float overhead = smoothstep(0.3, 0.8, fromTurtle.y);
-    float inFront = smoothstep(0.15, 0.6, toward) * (1.0 - smoothstep(1.1, 2.4, aside));
-    float inTheWay = shown == ore ? inFront : max(max(turnedAway, overhead), inFront);
+    float inTheWay = max(hidingTunnel(), inFront);
     if (shown == cutAway) return 1.0 - inTheWay;
 
-    float beside = 1.0 - smoothstep(1.05, 1.6, length(fromTurtle));
-    float covering = step(0.4, toward) * (1.0 - smoothstep(0.55, 1.0, aside));
-    float small = mix(isGround ? 0.28 : 0.42, 0.55, beside);
-    return mix(1.0, mix(small, 0.2, covering), inTheWay);
+    float far = smoothstep(NEAR_TURTLE, FAR_FROM_TURTLE, length(fromTurtle));
+    float small = isGround ? SMALL * (1.0 - far) : SMALL;
+    return mix(1.0, small, inTheWay);
   }
 
   void main() {

@@ -23,7 +23,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
   It shows a 3D map of every block seen, drawn with the game's own textures.
-  A block that would hide a tunnel or a turtle shrinks to a small cube.
+  A block that would hide a tunnel or a turtle shrinks to a small cube, or disappears if it is plain rock far from the turtle.
   Three other views cut those blocks away, draw every block full size, or shrink plain rock to dots so that ore stands out.
   Clicking a turtle shows where it is, what it has done, what it holds, its status, and what it sees around it.
 
