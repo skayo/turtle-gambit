@@ -23,6 +23,7 @@ function turtle(state: Partial<Turtle>): Turtle {
     online: true,
     lastSeen: new Date(),
     stopped: false,
+    parked: false,
     job: null,
     slots: [],
     selectedSlot: 1,
@@ -88,6 +89,15 @@ test("a turtle at work says so only on its own screen", () => {
   assert.deepEqual(saidIn({ stopped: true }), ["Stopped", "Stopped in go_to"]);
 });
 
+test("a turtle that goals skip says so while it has nothing to do", () => {
+  const { brief, full, isTrouble } = statusIn({ parked: true });
+
+  assert.deepEqual([brief, isTrouble], ["Idle", false]);
+  assert.equal(full, "Idle until you resume it");
+  assert.equal(statusIn({ parked: true, stopped: true }).full, "Stopped");
+  assert.equal(statusIn({ parked: true, job: AT_WORK }).full, "go_to");
+});
+
 test("an offline turtle says since when, or since which day", () => {
   const since = (lastSeen: string) =>
     statusIn({ online: false, lastSeen: new Date(lastSeen) }).full;
@@ -100,11 +110,12 @@ test("the time before a line is short", () => {
   assert.equal(clockOf(new Date("2026-12-12T19:05:59")), "7:05");
 });
 
-test("a turtle that's resumed carries on with its job, if it has one", () => {
+test("a turtle that's resumed carries on, or gets jobs from goals again", () => {
   const effect = (state: Partial<Turtle>) => effectOf("resume", turtle(state));
 
   assert.equal(effect({ job: AT_WORK }), "It carries on with go_to");
-  assert.equal(effect({ job: FAILED }), "");
+  const parked = { parked: true, job: FAILED };
+  assert.equal(effect(parked), "Goals give it jobs again");
   assert.equal(effect({}), "");
 });
 

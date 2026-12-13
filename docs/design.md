@@ -44,8 +44,9 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The blocks on its six sides lie in a crafting grid seen from above, with the turtle in the middle and what is ahead of it at the top.
   A side where no turtle has looked has a question mark, and any block that is not plain rock is named beside the grid.
   A turtle that is offline, needs help, or needs fuel says so in red, over the turtle, on its screen, and in the title of the browser's tab.
-  A button on its screen stops the turtle, and resumes it once it is stopped.
-  Presses in quick succession all do what the first one did, so pressing Stop twice in a hurry never resumes the turtle.
+  A button on its screen stops the turtle, and resumes it once it is stopped or parked.
+  Presses in quick succession all do what the first one did, and a press right after the button changed does what it did before.
+  So pressing Stop twice in a hurry, or just as a job fails, never resumes the turtle.
 
 ## The four layers of work
 
@@ -97,8 +98,8 @@ It has three parts:
 
 A script deals with the problems it can, and when it cannot, its job fails.
 A job that a goal gave gets one more try, and the failure stays on record.
-When that fails too, or when a person started the job, the turtle parks, its status says why, and the GUI shows that it needs help.
-Goals give a parked turtle no jobs until someone resumes it.
+When that fails too, or when a person started the job, the turtle parks, its status says why, and the GUI shows that it needs help and what to do next.
+Goals give a parked turtle no jobs until someone resumes it, from the GUI or the command line tool.
 
 A job is cut off when its turtle loses its connection and when the control server stops.
 Nothing is wrong in the game then, so a goal carries on as soon as the turtle is back, while a job that a person started has to be started again.

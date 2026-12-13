@@ -229,6 +229,7 @@ class PretendTurtle {
       online: true,
       lastSeen: new Date(),
       stopped: false,
+      parked: false,
       job: this.isDone ? null : JOB,
       slots: [...slots],
       selectedSlot: 1,

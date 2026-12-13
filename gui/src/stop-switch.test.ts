@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StopSwitch } from "./stop-switch.ts";
-import type { Control, Turtle } from "./turtle.ts";
+import type { Control, Job, Turtle } from "./turtle.ts";
+
+const FAILED: Job = { script: "go_to", state: "failed", problem: "no way" };
 
 test("the button that stops a turtle resumes it once it's stopped", ({
   mock,
@@ -29,6 +31,45 @@ test("presses in a hurry all do what the first one did", ({ mock }) => {
   assert.equal(button.ariaLabel, "Resume Turtle 5");
 });
 
+test("the button resumes a turtle that goals skip, unless it's busy", () => {
+  const { button, show } = switchOf({ isAnswered: true });
+
+  show({ parked: true, job: FAILED });
+  assert.equal(button.ariaLabel, "Resume Turtle 5");
+  show({ parked: true, job: { ...FAILED, state: "running" } });
+  assert.equal(button.ariaLabel, "Stop Turtle 5");
+});
+
+test("a press on Stop still stops the turtle if its job has just failed", ({
+  mock,
+}) => {
+  mock.timers.enable({ apis: ["Date"] });
+  const { sent, show, press } = switchOf({ isAnswered: true });
+  mock.timers.tick(60_000);
+
+  show({ parked: true, job: FAILED });
+  mock.timers.tick(300);
+  press();
+  assert.deepEqual(sent, ["stop"]);
+  mock.timers.tick(1000);
+  press();
+  assert.deepEqual(sent, ["stop", "resume"]);
+});
+
+test("what changed before the screen opened doesn't hold up a press", ({
+  mock,
+}) => {
+  mock.timers.enable({ apis: ["Date"] });
+  const { stopSwitch, sent, show, press } = switchOf({ isAnswered: true });
+  mock.timers.tick(60_000);
+
+  stopSwitch.startAnew();
+  show({ parked: true, job: FAILED });
+  press();
+
+  assert.deepEqual(sent, ["resume"]);
+});
+
 test("a press that failed can be repeated at once", async ({ mock }) => {
   mock.method(console, "error", () => {});
   const { stopSwitch, sent, press } = switchOf({ isAnswered: false });
@@ -44,17 +85,17 @@ test("a press that failed can be repeated at once", async ({ mock }) => {
 /** A switch for turtle 5, and a control server that does what it's told or not. */
 function switchOf({ isAnswered }: { isAnswered: boolean }) {
   const sent: Control[] = [];
-  const turtle = (stopped: boolean) =>
-    ({ id: 5, stopped, job: null }) as Turtle;
   const target = Object.assign(new EventTarget(), { dataset: {} });
   const button = target as unknown as HTMLElement;
   const send = async (control: Control) => {
     sent.push(control);
     if (!isAnswered) throw new Error("no answer");
-    stopSwitch.show(turtle(control === "stop"));
+    show({ stopped: control === "stop" });
   };
   const stopSwitch = new StopSwitch(button, send, () => {});
-  stopSwitch.show(turtle(false));
+  const show = (state: Partial<Turtle>) =>
+    stopSwitch.show({ id: 5, stopped: false, job: null, ...state } as Turtle);
+  show({});
   const press = () => button.dispatchEvent(new Event("click"));
-  return { button, stopSwitch, sent, press };
+  return { button, stopSwitch, sent, show, press };
 }

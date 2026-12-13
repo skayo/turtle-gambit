@@ -24,6 +24,8 @@ export type Turtle = {
   online: boolean;
   lastSeen: Date;
   stopped: boolean;
+  /** Whether goals give it no jobs until someone resumes it. */
+  parked: boolean;
   job: Job | null;
   slots: readonly (Stack | null)[];
   selectedSlot: number;

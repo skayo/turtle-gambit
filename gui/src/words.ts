@@ -43,7 +43,7 @@ export function noticeOf(
 
 /** The most pressing thing about a turtle. */
 export function statusOf(turtle: Turtle, now: Date): Status {
-  const { online, lastSeen, stopped, job } = turtle;
+  const { online, lastSeen, stopped, parked, job } = turtle;
   const trouble = (brief: string, full = brief) => {
     return { brief, full, isTrouble: true };
   };
@@ -59,7 +59,8 @@ export function statusOf(turtle: Turtle, now: Date): Status {
   if (stopped) {
     return calm("Stopped", isBusy ? `Stopped in ${job.script}` : "Stopped");
   }
-  return isBusy ? calm("", job.script) : calm("Idle");
+  if (isBusy) return calm("", job.script);
+  return calm("Idle", parked ? "Idle until you resume it" : "Idle");
 }
 
 const CONTROLS: Record<Control, string> = { stop: "Stop", resume: "Resume" };
@@ -69,9 +70,10 @@ export function labelOf(control: Control, turtle: Turtle): string {
 }
 
 /** What the turtle does after that, if there's something to say. */
-export function effectOf(control: Control, { job }: Turtle): string {
+export function effectOf(control: Control, { job, parked }: Turtle): string {
   if (control === "stop") return "It waits until you resume it";
-  return job?.state === "running" ? `It carries on with ${job.script}` : "";
+  if (job?.state === "running") return `It carries on with ${job.script}`;
+  return parked ? "Goals give it jobs again" : "";
 }
 
 /** What to do once the control server hasn't done what a button asked for. */

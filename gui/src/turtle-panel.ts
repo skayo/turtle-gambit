@@ -66,7 +66,7 @@ export class TurtlePanel {
   toggle(): void {
     this.panel.inert = this.isOpen;
     this.sights.forget();
-    this.stopSwitch.forgetFailure();
+    this.stopSwitch.startAnew();
     this.did.follow();
     this.onToggle(this.isOpen);
     this.requestFrame();
@@ -109,6 +109,7 @@ export class TurtlePanel {
     const done = inWords(totals);
     const facts = [
       end && row("Why", make("dd", isFailed ? "why bad" : "why", end)),
+      isFailed && row("Next", make("dd", "", "Fix that, then press Resume")),
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
       row("Fuel", make("dd", needsFuel(turtle) ? "bad" : "", fuelOf(turtle))),
       done && row("Did", make("dd", "", done)),

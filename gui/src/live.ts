@@ -31,6 +31,7 @@ type ToldTurtle = {
   online: boolean;
   last_seen: number;
   stopped: boolean;
+  parked: boolean;
   job: Job | null;
   /** None until the turtle has first answered. */
   slots: readonly (Stack | null)[];
@@ -108,6 +109,7 @@ function turtleFrom(
     online: told.online,
     lastSeen: new Date(told.last_seen * 1000),
     stopped: told.stopped,
+    parked: told.parked,
     job: told.job,
     slots: Array.from({ length: 16 }, (_, i) => told.slots[i] ?? null),
     selectedSlot: told.selected,

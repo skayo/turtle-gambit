@@ -3,14 +3,15 @@ import { effectOf, failureOf, labelOf } from "./words.ts";
 
 const IN_A_HURRY_MS = 500;
 
-/** The button that stops a turtle, and resumes it once it's stopped. */
+/** The button that stops a turtle, and resumes it once it waits for a person. */
 export class StopSwitch {
   private readonly button: HTMLElement;
   private readonly send: (control: Control, id: number) => Promise<void>;
   private readonly onChange: () => void;
   private turtle: Turtle | undefined;
-  private pressed: Control = "stop";
-  private pressedAt = -Infinity;
+  private offered: Control | undefined;
+  private meant: Control = "stop";
+  private settledAt = -Infinity;
   private failed: Control | undefined;
 
   constructor(
@@ -28,7 +29,9 @@ export class StopSwitch {
     const { button } = this;
     const control = controlFor(turtle);
     this.turtle = turtle;
-    if (this.failed !== control) this.forgetFailure();
+    if (this.offered && this.offered !== control) this.settle();
+    this.offered = control;
+    if (this.failed !== control) this.failed = undefined;
 
     const label = labelOf(control, turtle);
     const note = this.problem || effectOf(control, turtle);
@@ -43,21 +46,17 @@ export class StopSwitch {
     return failed && turtle ? failureOf(failed, turtle) : "";
   }
 
-  forgetFailure(): void {
+  /** Forgets what the button said and did before it was out of sight. */
+  startAnew(): void {
+    this.offered = undefined;
     this.failed = undefined;
   }
 
   private async press(): Promise<void> {
     const { turtle } = this;
     if (!turtle) return;
-    // Presses in quick succession all do what the first one did, since nobody who
-    // presses Stop twice in a hurry wants the turtle to go on.
-    const now = Date.now();
-    if (now - this.pressedAt > IN_A_HURRY_MS) this.pressed = controlFor(turtle);
-    this.pressedAt = now;
-
-    const control = this.pressed;
-    this.forgetFailure();
+    const control = this.settle();
+    this.failed = undefined;
     this.onChange();
     try {
       await this.send(control, turtle.id);
@@ -67,8 +66,22 @@ export class StopSwitch {
       this.onChange();
     }
   }
+
+  /**
+   * Returns what a press does. Right after a press, or after the button changed,
+   * that's still what it did before. Nobody who presses Stop twice in a hurry, or
+   * just as the turtle's job fails, wants the turtle to go on.
+   */
+  private settle(): Control {
+    const now = Date.now();
+    const isInAHurry = now - this.settledAt <= IN_A_HURRY_MS;
+    if (!isInAHurry && this.offered) this.meant = this.offered;
+    this.settledAt = now;
+    return this.meant;
+  }
 }
 
-function controlFor({ stopped }: Turtle): Control {
-  return stopped ? "resume" : "stop";
+function controlFor({ stopped, parked, job }: Turtle): Control {
+  const isBusy = job?.state === "running";
+  return stopped || (parked && !isBusy) ? "resume" : "stop";
 }
