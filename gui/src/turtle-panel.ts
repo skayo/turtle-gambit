@@ -72,14 +72,15 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
-    const { id, position, facing, slots, selectedSlot, upgrades } = turtle;
+    const { id, position, facing, slots, selectedSlot, upgrades, totals } =
+      turtle;
     const { x, y, z } = position;
     this.part("h2").textContent = `Turtle ${id}`;
     this.part(".status").textContent = statusOf(turtle, new Date());
     refresh(this.part(".facts"), [
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
       row("Fuel", make("dd", canGetHome(turtle) ? "" : "bad", fuelOf(turtle))),
-      row("Did", make("dd", "", inWords(deeds.totals))),
+      row("Did", make("dd", "", inWords(totals))),
     ]);
 
     const newestFirst = deeds

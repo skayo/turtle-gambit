@@ -18,6 +18,7 @@ function turtle(state: Partial<Turtle>): Turtle {
     selectedSlot: 1,
     isAdvanced: false,
     upgrades: { left: null, right: null },
+    totals: { moves: 0, dug: 0, placed: 0 },
     ...state,
   };
 }
@@ -25,11 +26,14 @@ function turtle(state: Partial<Turtle>): Turtle {
 test("a status says the most pressing thing", () => {
   const now = new Date("2026-12-12T20:00:00");
   const lastSeen = new Date("2026-12-12T19:30:00");
-  const job = "Strip mine";
+  const job = { script: "go_to", state: "running", problem: null } as const;
+  const failed = { ...job, state: "failed", problem: "no way" } as const;
 
   assert.equal(statusOf(turtle({}), now), "Idle");
-  assert.equal(statusOf(turtle({ job }), now), "Strip mine");
+  assert.equal(statusOf(turtle({ job }), now), "go_to");
   assert.equal(statusOf(turtle({ job, stopped: true }), now), "Stopped");
+  const parked = turtle({ job: failed, stopped: true });
+  assert.equal(statusOf(parked, now), "go_to failed");
   assert.match(
     statusOf(turtle({ job, stopped: true, online: false, lastSeen }), now),
     /^Offline since 7:30.PM$/,

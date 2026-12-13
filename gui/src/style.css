@@ -171,10 +171,12 @@ body {
   display: none;
 }
 
+#notice,
 #sample {
   position: absolute;
   top: calc(4 * var(--px));
   left: calc(4 * var(--px));
+  margin: 0;
   text-shadow: var(--ink-shadow);
 }
 

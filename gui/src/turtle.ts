@@ -2,6 +2,15 @@ import type { Block, Facing, Position } from "./world.ts";
 
 export type Stack = { name: string; count: number };
 
+/** A script at work on a turtle, or one that failed and left it parked. */
+export type Job = {
+  script: string;
+  state: "running" | "failed";
+  problem: string | null;
+};
+
+export type Totals = { moves: number; dug: number; placed: number };
+
 export type Turtle = {
   id: number;
   position: Position;
@@ -12,12 +21,13 @@ export type Turtle = {
   online: boolean;
   lastSeen: Date;
   stopped: boolean;
-  job: string | null;
+  job: Job | null;
   slots: readonly (Stack | null)[];
   selectedSlot: number;
   isAdvanced: boolean;
   /** The item ID of what it carries on each side, such as a pickaxe. */
   upgrades: { left: string | null; right: string | null };
+  totals: Totals;
 };
 
 /** A command, with what the turtle's function returned or why there is nothing. */
@@ -30,6 +40,11 @@ export type Command = {
 };
 
 export type Update =
+  /** All that's known follows, with the commands from before. */
+  | { kind: "start" }
+  | { kind: "lost" }
+  /** A turtle that nobody has told yet where it is. */
+  | { kind: "unplaced"; id: number }
   | { kind: "turtle"; turtle: Turtle }
   | { kind: "command"; command: Command }
   | { kind: "block"; position: Position; block: Block | null };

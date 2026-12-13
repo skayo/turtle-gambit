@@ -20,12 +20,23 @@ export function playStripMine(receive: (update: Update) => void): void {
   };
   for (let i = 0; i < STEPS_ALREADY_TAKEN; i++) take();
   keepTaking();
-  markCurrentLink();
+  addLinks();
 }
 
-function markCurrentLink(): void {
-  const links = document.querySelectorAll<HTMLAnchorElement>("#sample a");
-  for (const link of links) {
+function addLinks(): void {
+  const links = document.createElement("nav");
+  links.id = "sample";
+  links.append("Made up mine:");
+  const mines = {
+    "turtle alone": "/?sample",
+    "with a Geo Scanner": "/?sample&scanner",
+  };
+  for (const [name, address] of Object.entries(mines)) {
+    const link = document.createElement("a");
+    link.href = address;
+    link.textContent = name;
     if (link.href === location.href) link.ariaCurrent = "page";
+    links.append(link);
   }
+  document.querySelector("main")?.append(links);
 }

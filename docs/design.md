@@ -2,9 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, and a mine that empties and refuels its turtle.
-The GUI is started: it shows a made up mine and is not connected to the control server.
-Not built yet: goals, and taking chosen items out of a chest.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, a mine that empties and refuels its turtle, and the GUI for one turtle.
+Not built yet: goals, stopping a turtle from the GUI, and taking chosen items out of a chest.
 
 ## The modules
 
@@ -22,6 +21,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
+  It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
+  When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
   They are signs, beds, banners, heads, and blocks from some mods, such as Sophisticated Storage's chests and barrels, Modern Industrialization's machines, and many cables and pipes.
@@ -51,13 +52,13 @@ Each job's script has a thread of its own, so one that never returns holds up no
 
 ## What the control server keeps
 
-- **State**: each turtle's position, facing, home, fuel, inventory, and jobs.
+- **State**: each turtle's position, facing, home, fuel, inventory, what it carries on its sides, what it has done in total, and its jobs.
 - **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
 
 The GUI and the command line tool read all three.
-After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after every dig at what is there now.
+After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.
 

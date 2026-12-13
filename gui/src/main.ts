@@ -1,16 +1,18 @@
 import "./style.css";
 import { Deeds } from "./deeds.ts";
 import { loadFonts } from "./fonts.ts";
+import { follow } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
-import { playStripMine } from "./sample/play.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";
 import type { Turtle, Update } from "./turtle.ts";
 import { TurtlePanel } from "./turtle-panel.ts";
+import { noticeOf } from "./words.ts";
 
+const notice = document.getElementById("notice") as HTMLElement;
 const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
-const deeds = new Deeds();
+let deeds = new Deeds();
 let turtle: Turtle | undefined;
 
 const map = new MapView(
@@ -30,7 +32,13 @@ const panel = new TurtlePanel(
 );
 window.addEventListener("resize", makeRoom);
 
-playStripMine(receive);
+const wantsSample = new URLSearchParams(location.search).has("sample");
+if (import.meta.env.DEV && wantsSample) {
+  const { playStripMine } = await import("./sample/play.ts");
+  playStripMine(receive);
+} else {
+  follow(receive);
+}
 
 function makeRoom(): void {
   map.keepClear(panel.cover);
@@ -38,6 +46,9 @@ function makeRoom(): void {
 
 function receive(update: Update): void {
   switch (update.kind) {
+    case "start":
+      deeds = new Deeds();
+      break;
     case "turtle":
       turtle = update.turtle;
       map.turtleChanged(turtle);
@@ -50,5 +61,7 @@ function receive(update: Update): void {
     case "command":
       deeds.add(update.command);
   }
+  const words = noticeOf(update);
+  if (words !== undefined) notice.textContent = words;
   if (turtle) panel.show({ turtle, seen, deeds });
 }

@@ -1,14 +1,28 @@
-import type { Totals } from "./deeds.ts";
-import type { Turtle } from "./turtle.ts";
+import type { Totals, Turtle, Update } from "./turtle.ts";
 import { movesBetween } from "./world.ts";
+
+/** What to say over the map from now on, if an update changes that. */
+export function noticeOf(update: Update): string | undefined {
+  switch (update.kind) {
+    case "start":
+      return "No turtle has connected yet";
+    case "lost":
+      return "The control server isn't answering. Trying again...";
+    case "unplaced":
+      return `Tell turtle ${update.id} where it is: turtles position ${update.id} X Y Z FACING`;
+    case "turtle":
+      return "";
+  }
+}
 
 export function statusOf(
   { online, lastSeen, stopped, job }: Turtle,
   now: Date,
 ): string {
   if (!online) return `Offline since ${timeOf(lastSeen, now)}`;
+  if (job?.state === "failed") return `${job.script} failed`;
   if (stopped) return "Stopped";
-  return job ?? "Idle";
+  return job?.script ?? "Idle";
 }
 
 export function canGetHome({ position, home, fuel }: Turtle): boolean {

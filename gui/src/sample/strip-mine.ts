@@ -1,4 +1,4 @@
-import type { Stack, Turtle, Update } from "../turtle.ts";
+import type { Job, Stack, Totals, Turtle, Update } from "../turtle.ts";
 import {
   AHEAD,
   type Block,
@@ -21,6 +21,8 @@ const BRANCH_SPACING = 3;
 const BRANCH_PAIRS = 16;
 const SCAN_RADIUS = 8;
 const STACK_SIZE = 64;
+
+const JOB: Job = { script: "strip_mine", state: "running", problem: null };
 
 const LEFT_IN_PLACE = /redstone|lapis|lead/;
 
@@ -82,7 +84,8 @@ class PretendTurtle {
   private position: Position;
   private facing: Facing;
   private fuel = 3000;
-  private job: string | null = "Strip mine";
+  private isDone = false;
+  private readonly totals: Totals = { moves: 0, dug: 0, placed: 0 };
   private commandsDone = 0;
 
   constructor(position: Position, facing: Facing) {
@@ -110,6 +113,7 @@ class PretendTurtle {
   forward({ look }: { look: boolean }): Step {
     this.position = plus(this.position, AHEAD[this.facing]);
     this.fuel--;
+    this.totals.moves++;
     const sides = look ? [AHEAD[this.facing], UP, DOWN] : [];
     return this.actAndLook("forward", sides);
   }
@@ -140,7 +144,7 @@ class PretendTurtle {
   }
 
   finish(): Step {
-    this.job = null;
+    this.isDone = true;
     return this.step(0, []);
   }
 
@@ -160,6 +164,7 @@ class PretendTurtle {
     const block = this.blockAt(position);
     if (block) this.stow(DROPS[block] ?? { name: block, count: 1 });
     this.dug.add(keyOf(position));
+    this.totals.dug++;
     return this.step(8, [this.sight(position), this.did(action)]);
   }
 
@@ -208,7 +213,7 @@ class PretendTurtle {
   }
 
   private state(): Turtle {
-    const { position, facing, fuel, job, slots } = this;
+    const { position, facing, fuel, slots, totals } = this;
     return {
       id: 1,
       position,
@@ -218,11 +223,12 @@ class PretendTurtle {
       online: true,
       lastSeen: new Date(),
       stopped: false,
-      job,
+      job: this.isDone ? null : JOB,
       slots: [...slots],
       selectedSlot: 1,
       isAdvanced: false,
       upgrades: { left: "minecraft:diamond_pickaxe", right: null },
+      totals: { ...totals },
     };
   }
 }

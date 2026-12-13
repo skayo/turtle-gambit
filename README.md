@@ -7,7 +7,7 @@ The aim is a fleet that mines, builds, and grows itself from one turtle, by runn
 
 So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
 It also strip mines an area for hours, on the coal it finds, and stores the rest in chests.
-A GUI is being built on a made up mine.
+A web page shows the turtle on a 3D map of what it has seen.
 Everything above that, from goals to the fleet, is still to be built.
 
 ## Running it
@@ -36,17 +36,22 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 
 ## The GUI
 
-It needs Node 26.13 or newer, and for now it shows a made up mine.
-In `gui/`, run `npm install`, then `npm run dev`, and open the address it prints.
-
-To see blocks and text as they look in the game, build both from a Minecraft install with the same mods, which takes about 15 seconds:
+The control server serves it at <http://localhost:8879>, to the computer it runs on and no other.
+Building it needs Node 26.13 or newer, in `gui/`:
 
 ```sh
+npm install
 npm run textures -- path/to/1.21.1.jar path/to/mods
+npm run build
 ```
 
-The first path is the game's own jar, and the second is the folder of mods.
-Without them, every block is a cube in a flat color, and text is in a font of the system's.
+The second line reads how blocks and text look from a Minecraft install with the same mods, which takes about 15 seconds.
+Its first path is the game's own jar, and its second is the folder of mods.
+Without it, every block is a cube in a flat color, and text is in a font of the system's.
+Start the control server again after the first build.
+
+To work on the page itself, use `npm run dev`, which follows the control server on the same computer.
+At `/?sample`, the page it serves plays a made up mine instead.
 
 ## Where things are
 
