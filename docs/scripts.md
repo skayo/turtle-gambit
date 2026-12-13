@@ -104,6 +104,9 @@ It takes what is within 2 blocks of the trunk, or within 3 for a spruce, and lea
 - A birch or an oak takes about 90 seconds and 85 fuel, and gives 4 to 7 logs.
   A spruce takes up to 3 minutes and 135 fuel, and gives 5 to 8.
 - The leaves of one tree almost always drop a sapling for the next one, and usually several.
+- Trees can stand 4 blocks apart.
+  On the private Minecraft server, a turtle planted ten spruces in two rows that way, and cut and replanted all of them three times.
+- A sapling grows only while a player is near it, and not in a chunk that only a `/forceload` keeps running.
 
 ## Setting up a new turtle
 

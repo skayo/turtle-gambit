@@ -40,6 +40,23 @@ async def test_a_tree_is_cut_with_its_leaves_and_nothing_else_is(control_server:
     assert turtle.position.place == (0, 64, -4)
 
 
+async def test_the_trees_close_by_keep_their_trunks_until_it_is_their_turn(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    others = [(3, 64, -8), (-3, 64, -8), (0, 64, -11), (0, 64, -5)]
+    turtle.blocks = birch(0, 64, -8)
+    for other in others:
+        turtle.blocks |= birch(*other)
+    trunks = {(x, y + height, z) for x, y, z in others for height in range(6)}
+    felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -8, "--wait")
+    assert felled.exit_code == 0, felled.text
+    assert {place for place, kept in turtle.blocks.items() if kept == LOG} == trunks
+    for other in others:
+        felled = await control_server.turtles("run", 7, "fell_tree", *other, "--wait")
+        assert felled.exit_code == 0, felled.text
+    assert turtle.blocks == {}
+
+
 async def test_a_tree_that_grew_back_is_cut_again(control_server: ControlServer, turtle: FakeTurtle):
     for _ in range(2):
         turtle.blocks = birch(0, 64, -5)

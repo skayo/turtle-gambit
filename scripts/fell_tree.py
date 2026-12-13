@@ -52,16 +52,19 @@ def _take_leaves(turtle: Turtle, trunk: Place, reach: int, started: float) -> se
         # Where a tree has grown back, the map still has the air from after the last one.
         return turtle.map.at(place, since=started)
 
+    def is_near(place: Place) -> bool:
+        # A log farther away can belong to the next tree.
+        return max(abs(place[0] - trunk[0]), abs(place[2] - trunk[2])) <= reach
+
     def follow_logs() -> None:
-        while found := {place for place in edge - logs if (block := now_at(place)) and block.is_log}:
+        while found := {place for place in edge - logs if is_near(place) and (block := now_at(place)) and block.is_log}:
             logs.update(found)
             for x, y, z in found:
                 side_x, side_z = x + beside[0] - trunk[0], z + beside[2] - trunk[2]
                 edge.update([(x, y + 1, z), (x, y - 1, z), (side_x, y, side_z), (side_x, y + 1, side_z)])
 
     def is_left(place: Place) -> bool:
-        is_near = max(abs(place[0] - trunk[0]), abs(place[2] - trunk[2])) <= reach and place[1] >= trunk[1]
-        if place not in edge or place in kept or not is_near:
+        if place not in edge or place in kept or not is_near(place) or place[1] < trunk[1]:
             return False
         block = now_at(place)
         return block is None or _is_grown_leaf(block)
