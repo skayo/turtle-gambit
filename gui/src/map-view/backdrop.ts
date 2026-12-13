@@ -7,11 +7,11 @@ import {
   SphereGeometry,
   type Vector3,
 } from "three";
+import { SEA_LEVEL } from "../world.ts";
 
 const SKY = plain("#78a7ff");
 const FOG = plain("#c0d8ff");
 const DEEP_FOG = FOG.clone().multiplyScalar(0.2);
-const SEA_LEVEL = 63;
 const TWILIGHT = 16;
 
 // The game hangs the sky 16 blocks over the camera and the void 4 blocks under

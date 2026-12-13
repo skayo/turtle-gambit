@@ -9,6 +9,9 @@ export type Block = {
 
 export type Facing = "north" | "east" | "south" | "west";
 
+/** The height of the first open space over the sea. */
+export const SEA_LEVEL = 63;
+
 export const UP: Position = { x: 0, y: 1, z: 0 };
 export const DOWN: Position = { x: 0, y: -1, z: 0 };
 

@@ -18,6 +18,9 @@ import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 import { SKIPS_TURTLE } from "./turtle-mark.ts";
 
 const SECTION = 16;
+// A face's light depends on the place in front of it, and on what's over that.
+const AROUND = 2;
+const ACROSS = SECTION + 2 * AROUND;
 const REACH = 512;
 
 type Section = {
@@ -78,12 +81,12 @@ const unseenShader = /* glsl */ `
   }
 `;
 
-/** What's seen in a section and right beside it, looked up once for each place. */
+/** What's seen in a section and just around it, looked up once for each place. */
 class SightsAround {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly origin: Position;
   private readonly sights: Sight[] = [];
-  private readonly isLookedUp = new Uint8Array((SECTION + 2) ** 3);
+  private readonly isLookedUp = new Uint8Array(ACROSS ** 3);
 
   constructor(seen: Pick<SeenWorld, "blockAt">, origin: Position) {
     this.seen = seen;
@@ -91,10 +94,10 @@ class SightsAround {
   }
 
   blockAt(position: Position): Sight {
-    const x = position.x - this.origin.x + 1;
-    const y = position.y - this.origin.y + 1;
-    const z = position.z - this.origin.z + 1;
-    const i = x + (SECTION + 2) * (y + (SECTION + 2) * z);
+    const x = position.x - this.origin.x + AROUND;
+    const y = position.y - this.origin.y + AROUND;
+    const z = position.z - this.origin.z + AROUND;
+    const i = x + ACROSS * (y + ACROSS * z);
     if (!this.isLookedUp[i]) {
       this.isLookedUp[i] = 1;
       this.sights[i] = this.seen.blockAt(position);

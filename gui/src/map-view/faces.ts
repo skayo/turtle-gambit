@@ -13,7 +13,7 @@ import {
   WHITE,
   WHOLE_BLOCK,
 } from "../shape.ts";
-import { type Block, type Position, plus } from "../world.ts";
+import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 
 /** The kinds of face, in the order they're drawn. */
@@ -73,14 +73,13 @@ export class FaceBuilder {
   facesAt(cell: Position): readonly Quad[] {
     const block = this.seen.blockAt(cell);
     if (!block) return [];
-    const beside = DIRECTIONS.map((side) => {
-      const next = plus(cell, sideOf(side));
-      return {
-        next,
-        sight: this.seen.blockAt(next),
-        isWall: this.isSolid(next),
-      };
-    });
+    const around = DIRECTIONS.map((side) => plus(cell, sideOf(side)));
+    const isOutdoors = around.some((next) => this.isOutdoors(next));
+    const beside = around.map((next) => ({
+      next,
+      sight: this.seen.blockAt(next),
+      isWall: this.isSolid(next, isOutdoors),
+    }));
     const isBuried = beside.every(({ isWall }) => isWall);
     if (isBuried && this.shapes.isSolid(block)) return [];
 
@@ -149,10 +148,10 @@ export class FaceBuilder {
     });
   }
 
-  /** A dark wall wherever you could look past a cell to where no turtle has. */
+  /** A dark wall wherever you could look past a cell into rock nobody has seen. */
   unseenWallsOf(cell: Position): [Quad, Position][] {
     const block = this.seen.blockAt(cell);
-    if (block === undefined) return [];
+    if (block === undefined || this.isOutdoors(cell)) return [];
     return DIRECTIONS.flatMap((side): [Quad, Position][] => {
       const next = plus(cell, sideOf(side));
       if (this.seen.blockAt(next) !== undefined) return [];
@@ -201,14 +200,18 @@ export class FaceBuilder {
 
     const toward = sideOf(direction);
     const front = isFlush(quad) ? plus(cell, toward) : cell;
+    const isShownUnseen = this.seen.blockAt(front) === undefined;
+    const isOutdoors = isShownUnseen || this.isOutdoors(front);
     const [one, other] = toward.x ? [Z, Y] : toward.y ? [X, Z] : [X, Y];
     const lightAt = (a: number, b: number) => {
-      const isSolid = (p: number, q: number) =>
-        this.isSolid({
+      const isSolid = (p: number, q: number) => {
+        const next = {
           x: front.x + one.x * p + other.x * q,
           y: front.y + one.y * p + other.y * q,
           z: front.z + one.z * p + other.z * q,
-        });
+        };
+        return this.isSolid(next, isOutdoors);
+      };
       const [beside, above] = [isSolid(a, 0), isSolid(0, b)];
       const isCornerSolid = (beside && above) || isSolid(a, b);
       const solid = Number(beside) + Number(above) + Number(isCornerSolid);
@@ -224,9 +227,20 @@ export class FaceBuilder {
     });
   }
 
-  private isSolid(cell: Position): boolean {
+  /** Where no turtle has looked is rock, unless it's beside a place outdoors. */
+  private isSolid(cell: Position, isBesideOutdoors: boolean): boolean {
     const block = this.seen.blockAt(cell);
-    return block ? this.shapes.isSolid(block) : block === undefined;
+    if (block === undefined) return !isBesideOutdoors;
+    return block !== null && this.shapes.isSolid(block);
+  }
+
+  /**
+   * Whether a place that a turtle has seen is in the open air. No turtle sees the
+   * sky, so this goes by its height and by what's right above it.
+   */
+  private isOutdoors(cell: Position): boolean {
+    const isOpen = !this.isSolid(cell, false);
+    return cell.y >= SEA_LEVEL && isOpen && !this.isSolid(plus(cell, UP), true);
   }
 }
 

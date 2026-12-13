@@ -4,7 +4,7 @@ import { BlockShapes } from "../block-shapes.ts";
 import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld, type Sight } from "../seen-world.ts";
 import { CLEAR, OPAQUE, plainBox, WHOLE_BLOCK } from "../shape.ts";
-import { DOWN, type Position, plus, SIDES, UP } from "../world.ts";
+import { DOWN, type Position, plus, SEA_LEVEL, SIDES, UP } from "../world.ts";
 import { FaceBuilder } from "./faces.ts";
 
 const HERE: Position = { x: 0, y: 0, z: 0 };
@@ -129,6 +129,61 @@ test("open space has a wall wherever no turtle has looked", () => {
 
   assert.equal(count(solid), 0);
   assert.equal(count(unseen), 4);
+});
+
+test("outdoors, open air goes on where no turtle has looked", () => {
+  const wallsAt = (y: number, over: Sight) => {
+    const here = { ...HERE, y };
+    const seen = worldOf([[here, null]]);
+    if (over !== undefined) seen.see(plus(here, UP), over);
+    return count(facesIn(seen, [here]).unseen);
+  };
+
+  assert.equal(wallsAt(SEA_LEVEL, undefined), 0);
+  assert.equal(wallsAt(SEA_LEVEL, null), 0);
+  assert.equal(wallsAt(SEA_LEVEL, TORCH), 0);
+  assert.equal(wallsAt(SEA_LEVEL, STONE), 5, "in a tunnel through a hill");
+  assert.equal(wallsAt(SEA_LEVEL - 1, undefined), 6);
+});
+
+test("a block outdoors shows every side, and one in rock only the open ones", () => {
+  const sidesUnder = (y: number) => {
+    const open = { ...HERE, y };
+    const under = plus(open, DOWN);
+    const seen = worldOf([
+      [open, null],
+      [under, STONE],
+    ]);
+    return count(facesIn(seen, [under]).solid);
+  };
+
+  assert.equal(sidesUnder(SEA_LEVEL), 6);
+  assert.equal(sidesUnder(SEA_LEVEL - 1), 1);
+});
+
+test("the rock over a tunnel through a hill doesn't hide what's in it", () => {
+  const tunnel = { ...HERE, y: 80 };
+  const ceiling = plus(tunnel, UP);
+  const seen = worldOf([
+    [tunnel, null],
+    [ceiling, STONE],
+  ]);
+
+  assert.equal(count(facesIn(seen, [ceiling]).solid), 1);
+});
+
+test("where no turtle has looked darkens a tunnel's floor, and not the ground", () => {
+  const brightUnder = (y: number) => {
+    const open = { ...HERE, y };
+    const floor = plus(open, DOWN);
+    const seen = worldOf(SIDES.map((side) => [plus(floor, side), STONE]));
+    seen.see(floor, STONE);
+    seen.see(open, null);
+    return brightnessOf(seen, floor);
+  };
+
+  assert.deepEqual(brightUnder(SEA_LEVEL), [1, 1, 1, 1]);
+  assert.deepEqual(brightUnder(SEA_LEVEL - 1), [0.4, 0.4, 0.4, 0.4]);
 });
 
 test("a block's face turns toward the open space it borders", () => {
