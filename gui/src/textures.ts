@@ -4,7 +4,7 @@ import { nameFromId } from "./names.ts";
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
 const WHITE = 0;
-const ICON_SIZE = 48;
+const ICON_SIZE = 96;
 
 type Tiles = readonly [top: number, side: number, bottom: number];
 type Matrix = [number, number, number, number, number, number];
@@ -103,9 +103,9 @@ export class Textures {
 
     const [top, side] = this.index.blocks[id] ?? [WHITE, WHITE];
     const faces: { tile: number; shade: number; flatten: Matrix }[] = [
-      { tile: top, shade: 0, flatten: [21, -10.5, 21, 10.5, 3, 12.5] },
-      { tile: side, shade: 0.2, flatten: [21, 10.5, 0, 23, 3, 12.5] },
-      { tile: side, shade: 0.4, flatten: [21, -10.5, 0, 23, 24, 23] },
+      { tile: top, shade: 0, flatten: [42, -21, 42, 21, 6, 25] },
+      { tile: side, shade: 0.2, flatten: [42, 21, 0, 46, 6, 25] },
+      { tile: side, shade: 0.4, flatten: [42, -21, 0, 46, 48, 46] },
     ];
     for (const { tile, shade, flatten } of faces) {
       pen.setTransform(...flatten);
