@@ -71,4 +71,4 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - [Jumbub/replicating-robots](https://github.com/Jumbub/replicating-robots) makes turtles from raw resources inside the game, smelting included.
 - [west3436/claudecraft](https://github.com/west3436/claudecraft) and [pants-the-person/cc-mcp](https://github.com/pants-the-person/cc-mcp) show which tools a language model can be given to drive turtles.
 
-What each one does and where it failed is in `research/prior-art-and-network.md`.
+What each one does, and the problems it ran into, are in `research/prior-art-and-network.md`.

@@ -25,9 +25,9 @@ A turtle equips each of these like any other upgrade, and its program reaches it
   A scan at radius 8 can return up to 4,913 block tables, which can be too large for one message.
   A user on this pack reports that sending a scan fails with "Too long without yielding".
 - The mod's docs are out of date: the scan is `scanBlocks`, and the list of warp points is `listPoints`.
-- **Untested:** the code shows three problems with warps.
-  A warp to another dimension with a Chunk Controller equipped throws an error inside the server's tick.
-  A warp does not check that its destination is empty.
+- **Untested:** the code shows three things to plan for with warps.
+  Take a Chunk Controller off before a warp to another dimension, since leaving it on causes an error on the server.
+  Make sure the destination is empty, since the warp does not check.
   A failed warp still spends its fuel.
 
 ## Chunk loading
@@ -61,11 +61,11 @@ A turtle far from the base can send items home and collect fuel without travelin
   **Untested:** whether that holds when a turtle is the one that digs it up.
 - An ender chest costs 4 blaze rods, 2 obsidian, wool, a chest, and an ender pearl.
 
-## What can stop the fleet
+## Server tools that affect the fleet
 
 - **Item clearing.** Every 5 minutes, Crash Utilities removes every item on the ground if more than 1,000 are loaded, so a turtle must leave nothing on the ground.
 - **The ban list.** Whoever runs the server can ban a block entity through a list the pack ships, and a banned one turns into a sign when its chunk loads.
-- **Profilers.** spark and Observable are installed, so a fleet that slows the server shows up by name.
+- **Profilers.** spark and Observable are installed, so whoever runs the server can see how much server time the fleet uses.
 
 ## Other mods
 

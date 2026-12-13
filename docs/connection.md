@@ -52,5 +52,5 @@ The Minecraft server's own copy was not read, and it may differ.
 3. Keep the same address for good, since every turtle stores it.
 4. Mark text that came from the game, such as sign text, item names, and chat, as data before an AI agent reads it, since other players can write it.
 
-The best known existing project, ottomated/turtle-gambit, is a different project with the same name.
-It failed on the first three: its commands had no timeout, all its turtles shared one queue, and its address changed each time its tunnel restarted.
+The best known existing project, ottomated/turtle-gambit, is a separate project with the same name.
+It shows why the first three matter: its commands had no timeout, all its turtles shared one queue, and its address changed each time its tunnel restarted.

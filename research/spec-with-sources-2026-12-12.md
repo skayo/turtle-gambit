@@ -8,7 +8,7 @@ The mod that adds turtles is CC: Tweaked, and the config the pack ships allows W
 This document records how turtles work, how that connection works, what self replication needs, which other mods in the pack help, and which choices are still open.
 Nothing here has been built or tested in the game yet.
 
-The facts were read on 2026-12-12 from the pack installed on this Mac and from each mod's source code at the installed version.
+The facts were read on 2026-12-12 from a local install of the pack and from each mod's source code at the installed version.
 The server's own files were not read, so its versions and config may differ.
 
 ## Goals
@@ -49,7 +49,7 @@ Advanced Peripherals 0.8.2a requires CC: Tweaked 1.119.0 or later, as its `META-
 Each fact names the file and line it came from.
 The roots are:
 
-- `pack/` is the install on this Mac, `~/Documents/curseforge/minecraft/Instances/All the Mods 10 - ATM10/`.
+- `pack/` is the folder of a local install of the pack.
 - Every other path is in the CC: Tweaked source at tag `v1.21.1-1.120.2`, <https://github.com/cc-tweaked/CC-Tweaked/tree/v1.21.1-1.120.2>, with these prefixes:
   - `shared/` is `projects/common/src/main/java/dan200/computercraft/shared/`.
   - `core/` is `projects/core/src/main/java/dan200/computercraft/core/`.
@@ -170,7 +170,7 @@ A move fails, with the reason in the second return value, when:
 - The ingredients sit in a 3 by 3 block of the 4 by 4 inventory, and every other slot must be empty (`shared/turtle/upgrades/TurtleInventoryCrafting.java:30`, `:63`).
   So a turtle has to put everything else into a chest before it crafts.
 
-### Containers and neighbours
+### Containers and neighbors
 
 - `drop` and `suck` use the face of the container that the turtle touches (`shared/turtle/core/TurtleDropCommand.java:44`).
 - Any block next to a turtle that holds items is a peripheral with `size`, `list`, `getItemDetail`, `getItemLimit`, `pushItems`, and `pullItems`, and the pack disables none of them (`shared/peripheral/generic/methods/AbstractInventoryMethods.java:43`, `pack/config/computercraft-server.toml:34`).
@@ -232,7 +232,7 @@ All of these are in `pack/config/computercraft-server.toml`.
 
 ### Ways to give the control server a public address
 
-A control server on this Mac is unreachable whenever the Mac sleeps, whichever tunnel carries it.
+A control server on a Mac is unreachable whenever the Mac sleeps, whichever tunnel carries it.
 Every option can also drop a socket without warning, so the turtle program's reconnect loop is needed with all of them.
 The quotes behind this table are in [`prior-art-and-network.md`](prior-art-and-network.md).
 
@@ -358,7 +358,7 @@ What to know before relying on these:
   A turtle with a Weak Automata Core equipped makes one by feeding a second weak core to 10 endermen (`ap/common/items/WeakAutomataCore.java:40`).
 - A Geo Scanner at radius 8 can return up to 4,913 block tables, which can exceed the 131,072 bytes that one WebSocket message holds, so the turtle program has to filter the result before it sends it.
 - Method names differ from the mod's docs and older versions: the scan is `scanBlocks`, and the list of warp points is `listPoints`.
-- Read from the code and not tested: a Chunk Controller left on a turtle during a warp to another dimension throws an error inside the server's tick (`ap/common/util/ChunkManager.java:135`), a warp does not check that its destination is empty, and a failed warp still spends its fuel.
+- Read from the code and not tested: a Chunk Controller left on a turtle during a warp to another dimension causes an error on the server (`ap/common/util/ChunkManager.java:135`), a warp does not check that its destination is empty, and a failed warp still spends its fuel.
 
 ## Keeping the fleet running while its owner is offline
 
@@ -408,7 +408,7 @@ Sources: [`ChunkTeamDataImpl.java`](https://github.com/FTBTeam/FTB-Chunks/blob/v
 
 ## Supply lines
 
-A roaming turtle can send items home and take fuel without travelling, by carrying a linked chest.
+A roaming turtle can send items home and take fuel without traveling, by carrying a linked chest.
 
 - An Ender Storage ender chest holds 27 slots, exposes a normal item inventory, and keeps its frequency when it is broken and placed again (`pack/config/EnderStorage.cfg:8`, [`BlockEnderStorage.java`](https://github.com/TheCBProject/EnderStorage/blob/1.21.1/src/main/java/codechicken/enderstorage/block/BlockEnderStorage.java) line 70).
   It costs 4 blaze rods, 2 obsidian, wool, a chest, and an ender pearl.
@@ -420,13 +420,13 @@ A roaming turtle can send items home and take fuel without travelling, by carryi
 
 None of this was tested in the game.
 
-## What in the pack can stop the fleet
+## Server tools that affect the fleet
 
 - **Item clearing.** Crash Utilities checks every 5 minutes, and when more than 1,000 item entities are loaded it removes all of them (`pack/config/crashutilities-server.toml:1` to `:10`).
   Turtles must not leave items on the ground, and a fleet that spills items can trigger the clear for every player.
 - **The ban list.** A pack script lets whoever runs the server ban a block entity, and a banned one turns into a sign when its chunk loads (`pack/kubejs/server_scripts/banlist_script.js`).
   The list is empty as shipped.
-- **Profilers.** spark and Observable are installed, so a fleet that slows the server shows up by name.
+- **Profilers.** spark and Observable are installed, so whoever runs the server can see how much server time the fleet uses.
 
 ## What exists already
 
@@ -478,7 +478,7 @@ Create Crafts & Additions, Draconic Evolution, Supplementaries, Energy Meter, Lo
 
 ### Automation that needs no computer
 
-- Super Factory Manager runs a text program that moves items, fluids, and energy between labelled inventories, which suits keeping an ender chest stocked with fuel.
+- Super Factory Manager runs a text program that moves items, fluids, and energy between labeled inventories, which suits keeping an ender chest stocked with fuel.
 - Integrated Dynamics with Integrated Scripting is a second scripting system for base logistics.
 
 ### Machines that mine or build without turtles
@@ -495,17 +495,17 @@ The pick is a recommendation, with its reason.
 
 ### 1. Where the control server runs
 
-- **This Mac, behind a Cloudflare named tunnel.** Everything runs and is debugged in one place, and the fleet loses the control server whenever the Mac sleeps.
+- **A Mac, behind a Cloudflare named tunnel.** Everything runs and is debugged in one place, and the fleet loses the control server whenever the Mac sleeps.
 - **An ordinary program on a host that is always on.** The same program as on the Mac, reachable all day, for the price of the host.
 - **Cloudflare Workers with a Durable Object.** Turtles stay connected, free within the plan's daily limits, but the program must be written for that platform, which counts incoming messages against those limits and resets its memory when idle.
 
-Pick: write one ordinary long running program that keeps its state in a SQLite file, run it on this Mac behind a named tunnel while it is being built, and move it unchanged to a host that is always on once the fleet has to run unattended.
+Pick: write one ordinary long running program that keeps its state in a SQLite file, run it on a Mac behind a named tunnel while it is being built, and move it unchanged to a host that is always on once the fleet has to run unattended.
 Path finding and the map of seen blocks need a process that stays up, the most developed existing project runs this way, and the same code runs in both places.
 
 ### 2. How the control server gives a turtle work
 
 - **Lua text that the turtle runs on arrival.** Eight of nine existing projects do this, one step per message, so a turtle stops whenever the connection does.
-- **A fixed list of actions.** Safe and simple, and an AI agent cannot write a new behaviour.
+- **A fixed list of actions.** Safe and simple, and an AI agent cannot write a new behavior.
 - **Jobs.** A job is a Lua program with an ID and a time limit, which the turtle program runs in a protected call beside a small library for moving, tracking position, and digging safely.
 
 Pick: jobs.
@@ -552,7 +552,7 @@ Pick: a limit of 4 turtles until one replication has run from start to finish un
 
 ## Not verified
 
-- Nothing was run in the game, so every behaviour here is read from source code, config files, or docs.
+- Nothing was run in the game, so every behavior here is read from source code, config files, or docs.
 - The server's own files were not read: its mod versions, its CC: Tweaked, FTB Chunks, FTB Ranks, and Advanced Peripherals settings, and its ban list.
 - Whether Cloudflare, ngrok, or Tailscale accept the WebSocket handshake that CC: Tweaked sends.
 - Whether a turtle keeps running in a chunk held by a World Spike, and whether a turtle with a Chunk Controller at radius 0 can always step into the next chunk.
@@ -570,5 +570,4 @@ The detail behind this document, with every source line, is in three notes:
 - [`other-mods.md`](other-mods.md)
 - [`prior-art-and-network.md`](prior-art-and-network.md)
 
-The notes call the control server "the hub".
-They also cite copies of source code in a temporary folder that will not last, and the GitHub links beside those paths point at the same files.
+`prior-art-and-network.md` calls the control server "the hub".

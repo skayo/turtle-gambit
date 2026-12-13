@@ -18,5 +18,7 @@ Read the doc for the moment you are in, before you act:
 The facts in `docs/` were read from source code and config on 2026-12-12, and only those that say so have been tested in the game.
 The design depends on each fact marked **untested**, so test it in the game before you build on it.
 
-When you edit a doc, keep it to facts about the system: what it does, what limits it, and the reason for each choice.
-Name no person in it.
+This repo is public, so write every file and commit message for a stranger to read.
+Keep a doc to facts about the system: what it does, what limits it, and the reason for each choice.
+Leave out who on the project decided or asked for something, private addresses and tokens, paths on one computer, and notes on how the work was done.
+Describe other people's projects fairly, and paraphrase a quote that holds a typo.

@@ -1,7 +1,7 @@
 # Other mods in All the Mods 10 version 8.7 that help or hinder a turtle fleet
 
 Read on 2026-12-12 from the pack install, the mod jars, and each mod's source at the installed version.
-CC: Tweaked itself and Advanced Peripherals are left to the other reports.
+CC: Tweaked itself is covered in [`spec-with-sources-2026-12-12.md`](spec-with-sources-2026-12-12.md), and Advanced Peripherals in [`advanced-peripherals.md`](advanced-peripherals.md).
 
 ## What matters most
 
@@ -9,8 +9,8 @@ CC: Tweaked itself and Advanced Peripherals are left to the other reports.
    The pack ships no FTB Chunks server config and no FTB Ranks file, so the mod defaults apply, and the default mode needs a permission that no default rank grants.
    A server admin can change this with one config line or one rank permission.
 2. The pack removes the recipe for Mekanism's Anchor Upgrade, and it stops PneumaticCraft chunk loading 300 seconds after the owner logs out.
-3. Two chunk loaders in the pack have no owner test in the code I read: the Railcraft World Spike (a turtle can place it, it loads 3 by 3 chunks, and it needs no fuel) and the Mekanism Dimensional Stabilizer (5 by 5 chunks, needs power).
-   The Applied Energistics 2 Spatial Anchor, the Immersive Engineering Resonanz Observer, and the Nature's Aura World Eye are also craftable chunk loaders, but I did not read their code for an owner test.
+3. Two chunk loaders in the pack have no owner test in the code that was read: the Railcraft World Spike (a turtle can place it, it loads 3 by 3 chunks, and it needs no fuel) and the Mekanism Dimensional Stabilizer (5 by 5 chunks, needs power).
+   The Applied Energistics 2 Spatial Anchor, the Immersive Engineering Resonanz Observer, and the Nature's Aura World Eye are also craftable chunk loaders, but their code was not read for an owner test.
 4. A turtle acts in the world as a fake player that carries its owner's UUID and name.
    With FTB Chunks defaults it can dig and place in unclaimed land and in its owner's claim, and it is blocked in another team's claim.
    A turtle placed by a turtle inherits the same owner.
@@ -22,11 +22,11 @@ CC: Tweaked itself and Advanced Peripherals are left to the other reports.
 
 ## How the evidence was gathered
 
-- Pack install: `~/Documents/curseforge/minecraft/Instances/All the Mods 10 - ATM10`.
-  Paths below that start with `config/`, `kubejs/`, `defaultconfigs/`, or `mods/` are inside that folder.
+- The pack was read from a local install.
+  Paths below that start with `config/`, `kubejs/`, `defaultconfigs/`, or `mods/` are inside its folder.
 - Jars were read as zip files, never run.
-  Lua method names come from a script that reads each class file's `@LuaFunction` annotations: `/private/tmp/claude-501/s/927867156173/scratchpad/scripts/luascan.py`, with output in `/private/tmp/claude-501/s/927867156173/scratchpad/out/`.
-- A second script searched all 495 jars in `mods/` for the three chunk loading calls (`TicketController`, `setChunkForced`, `addRegionTicket`): `/private/tmp/claude-501/s/927867156173/scratchpad/scripts/needlescan.py`, with output in `/private/tmp/claude-501/s/927867156173/scratchpad/out/chunkload-scan.txt`.
+  Lua method names come from a script that reads each class file's `@LuaFunction` annotations.
+- A second script searched all 495 jars in `mods/` for the three chunk loading calls (`TicketController`, `setChunkForced`, `addRegionTicket`).
 - Source was read at the tag that matches the jar where a tag exists.
   FTB Chunks `v2101.1.25`, FTB Ranks `v2101.1.5`, Mekanism `v1.21.1-10.7.19.85`, PneumaticCraft `8.2.24`, DimStorage `9.1.1`, and Railcraft `1.2.18` match the jars exactly.
   Ender Storage (branch `1.21.1`, the repository has no tags) and Entangled (branch `neoforge-1.21`, which declares version 1.3.21) have no matching tag, so those are branch heads.
@@ -52,7 +52,7 @@ Type names that matter here: `digitalMiner`, `teleporter`, `quantumEntangloporte
 Tiered blocks prefix the tier, as in `basicBin` or `ultimateEnergyCube` ([BlockType.java#L140-L146](https://github.com/mekanism/Mekanism/blob/v1.21.1-10.7.19.85/src/main/java/mekanism/common/content/blocktype/BlockType.java#L140-L146)).
 
 **Method list.**
-The jar ships its own method table at `data/mekanism/computer_help/methods.csv` inside `mods/Mekanism-1.21.1-10.7.19.85.jar` (776 rows, extracted to `/private/tmp/claude-501/s/927867156173/scratchpad/jar-mekanism/data/mekanism/computer_help/methods.csv`).
+The jar ships its own method table at `data/mekanism/computer_help/methods.csv` inside `mods/Mekanism-1.21.1-10.7.19.85.jar` (776 rows).
 Every method name below is copied from that file.
 
 **Setters need Public security.**
@@ -69,7 +69,7 @@ Methods marked "Requires Public Security" in that file throw "Setter not availab
 - Pack settings: radius limit 32 blocks and 80 ticks per block before upgrades (`config/Mekanism/general.toml:119-131`).
 - The pack replaces the miner's recipe with one that needs vibranium ingots, a Robit, and a Teleportation Core (`kubejs/server_scripts/mods/Mekanism/Recipes.js:35-49`).
 
-**Teleporter** (`teleporter`, 12 methods, lines 744 to 755): `createFrequency`, `setFrequency`, `getFrequency`, `getFrequencies`, `hasFrequency`, `getActiveTeleporters`, `getStatus`, `getEnergyItem`, and four frequency colour methods.
+**Teleporter** (`teleporter`, 12 methods, lines 744 to 755): `createFrequency`, `setFrequency`, `getFrequency`, `getFrequencies`, `hasFrequency`, `getActiveTeleporters`, `getStatus`, `getEnergyItem`, and four frequency color methods.
 The table has no method that triggers a teleport.
 It moves entities, and a turtle is a block, so it does not move turtles.
 
@@ -80,7 +80,7 @@ It moves entities, and a turtle is a block, so it does not move turtles.
 Radius is 1 to 2 and x, z are minus 2 to 2, so a computer can switch each of the 25 chunks on and off.
 
 **Shared by most machines.**
-`getEnergy`, `getMaxEnergy`, `getEnergyNeeded`, `getEnergyFilledPercentage`, `getDirection`, `getRedstoneMode`, `setRedstoneMode`, `getComparatorLevel` (lines 421 to 428), plus side configuration (`getMode`, `setMode`, `setEjecting`, lines 520 to 528), ejector colours (lines 503 to 514), `getInstalledUpgrades`, `getSupportedUpgrades`, `getOwnerName`, `getOwnerUUID`, `getSecurityMode`.
+`getEnergy`, `getMaxEnergy`, `getEnergyNeeded`, `getEnergyFilledPercentage`, `getDirection`, `getRedstoneMode`, `setRedstoneMode`, `getComparatorLevel` (lines 421 to 428), plus side configuration (`getMode`, `setMode`, `setEjecting`, lines 520 to 528), ejector colors (lines 503 to 514), `getInstalledUpgrades`, `getSupportedUpgrades`, `getOwnerName`, `getOwnerUUID`, `getSecurityMode`.
 
 **Formulaic Assemblicator** (`formulaicAssemblicator`, lines 347 to 367): `craftSingleItem`, `craftAvailableItems`, `fillGrid`, `emptyGrid`, `encodeFormula`, `setAutoMode`, `setStockControl`, `hasRecipe`.
 This is a computer driven crafter that could stand in for a crafty turtle at a base.
@@ -111,11 +111,11 @@ The registered pieces include `dig`, `place`, `harvest`, `pickup_item`, `drop_it
 
 **Other blocks.**
 Every PneumaticCraft block entity that implements `ILuaMethodProvider` gets a peripheral ([PneumaticTilePeripheral.java#L52-L60](https://github.com/TeamPneumatic/pnc-repressurized/blob/8.2.24/src/main/java/me/desht/pneumaticcraft/common/thirdparty/computercraft/PneumaticTilePeripheral.java#L52-L60)).
-I did not list their methods.
+Their methods are not listed here.
 
 ### Create 6.0.10
 
-Eighteen peripheral classes are in `mods/create-1.21.1-6.0.10.jar` under `com/simibubi/create/compat/computercraft/implementation/peripherals/` (scan output: `/private/tmp/claude-501/s/927867156173/scratchpad/out/luascan-create-1.21.1-6.0.10.jar.txt`).
+Eighteen peripheral classes are in `mods/create-1.21.1-6.0.10.jar` under `com/simibubi/create/compat/computercraft/implementation/peripherals/`.
 Create's own pages: <https://wiki.createmod.net/users/cc-tweaked-integration/logistics/packager> and its siblings.
 
 | Block | Type | Methods | Events |
@@ -140,18 +140,18 @@ Create's own pages: <https://wiki.createmod.net/users/cc-tweaked-integration/log
 | Nixie Tube | `Create_NixieTube` | `setText`, `setTextColour`, `setTextColor`, `setSignal` | |
 
 A package object returned by `getPackage` has `isEditable`, `getAddress`, `setAddress`, `list`, `getItemDetail`, `getOrderData`.
-The event names are string constants in the jar, and I matched each to its block by the class that holds it, not by reading the code that fires it.
+The event names are string constants in the jar, each matched to its block by the class that holds it and not by reading the code that fires it.
 The Stock Ticker's `requestFiltered` lets a base computer order items out of a Create logistics network to a named address.
 
 ### Immersive Engineering 12.4.2
 
-Peripherals are built from callback classes in `blusunrize/immersiveengineering/common/util/compat/computers/generic/` inside `mods/ImmersiveEngineering-1.21.1-12.4.2-194.jar` (listing: `/private/tmp/claude-501/s/927867156173/scratchpad/out/ie-callbacks.txt`).
+Peripherals are built from callback classes in `blusunrize/immersiveengineering/common/util/compat/computers/generic/` inside `mods/ImmersiveEngineering-1.21.1-12.4.2-194.jar`.
 The registry class `Callbacks` attaches them to these multiblocks, with these names: `crusher`, `arc_furnace`, `bottling_machine`, `diesel_generator`, `exavator` (the excavator, spelled that way in the jar), `fermenter`, `squeezer`, `mixer`, `refinery`, `assembler`, `auto_workbench`, `silo`, `sawmill`.
 It also covers the three capacitors, `floodlight`, `current_transformer`, `sample_drill`, and `tesla_coil`.
 
 The methods are mostly status reads.
 - Shared callback classes hold `getEnabled`, `setEnabled`, `getEnergyStored`, and `getMaxEnergyStored`.
-  I did not check which machines receive them.
+  Which machines receive them was not checked.
 - Most processing machines: `isRunning`.
 - Excavator: its own class holds only `isRunning`.
 - Core Sample Drill: `getSampleProgress`, `isSamplingFinished`, `getVeinNames`, `getVeinIntegrities`, `getVeinWeights`, `getVeinSaturations`, `reset`.
@@ -163,7 +163,7 @@ The methods are mostly status reads.
 - Tesla Coil: `setRSMode`, `setPowerMode`.
 
 Inventory and tank methods are declared with a placeholder (`getDescStack`, `getDescFluid`), and the code swaps `Desc` for a slot name when it registers them.
-I did not resolve the final names, or which face of a multiblock a computer must touch.
+The final names were not resolved, nor which face of a multiblock a computer must touch.
 The mod also links its bundled redstone connector to computers.
 
 ### Extreme Reactors 2.4.28 through ZeroCore 2
@@ -194,8 +194,6 @@ ZeroCore 2 adds shared multiblock methods: `mbIsConnected`, `mbIsAssembled`, `mb
 | `neovitae-1.21.1-1.1.55.jar` | nine, such as `neovitae:ara_vitae`, `neovitae:master_ritual_stone`, `neovitae:sanguine_crafter` | Status reads only, such as `getEssence`, `getProgress`, `isActive`. |
 | `supplementaries-1.21.1-4.1.4-neoforge.jar` | `cannon`, `speaker_block` | Cannon: `setYaw`, `setPitch`, `setPower`, `ignite`, and matching getters. Speaker: `setMessage`, `setVolume`, `activate`. |
 
-Full method lists are in the `luascan-*.txt` files in `/private/tmp/claude-501/s/927867156173/scratchpad/out/`.
-
 ## 2. Chunk loading
 
 ### FTB Chunks 2101.1.25 force loading
@@ -221,7 +219,7 @@ These are per player.
 A party uses the limits of its member with the largest limits, because `party_limit_mode` defaults to `LARGEST` (same file, lines 80 to 81, and [PartyLimitMode.java](https://github.com/FTBTeam/FTB-Chunks/blob/v2101.1.25/common/src/main/java/dev/ftb/mods/ftbchunks/data/PartyLimitMode.java)).
 `hard_team_claim_limit` and `hard_team_force_limit` default to 0, which means no hard limit (lines 78 to 79 and 90 to 91).
 Each limit also adds a per team "extra chunks" number (lines 137 to 151).
-I did not check how that number is set.
+How that number is set was not checked.
 
 **Force loaded chunks do not stay loaded while the whole team is offline, by default.**
 
@@ -268,7 +266,7 @@ allthemods.remove({ id: 'mekanism:upgrade/anchor' })
 ```
 
 (`kubejs/server_scripts/mods/Mekanism/Recipes.js:21`.)
-I found no replacement recipe and no quest that gives one.
+No replacement recipe was found, and no quest that gives one.
 So in this pack the upgrade is not craftable.
 
 **Dimensional Stabilizer.**
@@ -289,9 +287,9 @@ Hits that looked tied to a teleport, a boss fight, a camera, or one special mach
 | Mod | Block or item | Works with owner offline | Evidence |
 |---|---|---|---|
 | Railcraft Reborn 1.2.18 | World Spike | Yes. Placing it force loads the 3 by 3 chunks around it, and breaking it releases them. No fuel, no power, no owner check. Recipe: 4 gold ingots, 2 diamonds, 2 obsidian, 1 ender pearl. No pack script touches it. | [WorldSpikeBlock.java#L41-L65](https://github.com/Sm0keySa1m0n/Railcraft/blob/1.2.18/src/main/java/mods/railcraft/world/level/block/worldspike/WorldSpikeBlock.java#L41-L65), `data/railcraft/recipe/world_spike.json` in the jar |
-| Railcraft Reborn 1.2.18 | Personal World Spike | Probably. It extends the World Spike and records the placing player as owner, and only the owner or an operator can break it. I found no online test in its block or block entity source. | [PersonalWorldSpikeBlock.java#L20-L41](https://github.com/Sm0keySa1m0n/Railcraft/blob/1.2.18/src/main/java/mods/railcraft/world/level/block/worldspike/PersonalWorldSpikeBlock.java#L20-L41) |
+| Railcraft Reborn 1.2.18 | Personal World Spike | Probably. It extends the World Spike and records the placing player as owner, and only the owner or an operator can break it. Its block and block entity source has no online test. | [PersonalWorldSpikeBlock.java#L20-L41](https://github.com/Sm0keySa1m0n/Railcraft/blob/1.2.18/src/main/java/mods/railcraft/world/level/block/worldspike/PersonalWorldSpikeBlock.java#L20-L41) |
 | Railcraft Reborn 1.2.18 | World Spike Minecart | Not checked. | `data/railcraft/recipe/world_spike_minecart.json` in the jar |
-| Applied Energistics 2 19.2.20 | Spatial Anchor | Its guide page names no owner condition, and I did not read the code. Loads every chunk its network touches, for AE power: 80 + x(x+1)/2 per tick for x chunks. The pack has a quest that asks for one. | `assets/ae2/ae2guide/items-blocks-machines/spatial_anchor.md` in the jar, `config/ae2-common.toml:11`, `config/ftbquests/quests/chapters/applied_energistics_2.snbt:1451-1455` |
+| Applied Energistics 2 19.2.20 | Spatial Anchor | Its guide page names no owner condition, and the code was not read. Loads every chunk its network touches, for AE power: 80 + x(x+1)/2 per tick for x chunks. The pack has a quest that asks for one. | `assets/ae2/ae2guide/items-blocks-machines/spatial_anchor.md` in the jar, `config/ae2-common.toml:11`, `config/ftbquests/quests/chapters/applied_energistics_2.snbt:1451-1455` |
 | AE Infinity Booster | Wireless Access Point with a Dimension or Infinity Card | The config says it keeps that one chunk loaded "even when no players are nearby". Code not read. | `config/aeinfinitybooster-common.toml:11-13` |
 | Immersive Engineering 12.4.2 | Resonanz Observer (multiblock) | Not checked for an owner test. Defaults: 128 Flux per tick, one paper per 60 seconds, radius 32 blocks. | `IEServerConfig$Machines.class` and `ChunkLoaderLogic.class` in the jar |
 | Nature's Aura | World Eye | Not checked for an owner test. Needs a redstone signal (stronger means wider, about 30 blocks at most) and drains aura. Enabled in the pack. | `assets/naturesaura/patchouli_books/book/en_us/entries/using/chunk_loader.json` in the jar, `config/naturesaura-common.toml:26-27` |
@@ -304,8 +302,8 @@ Hits that looked tied to a teleport, a boss fight, a camera, or one special mach
 | Pylons | Infusion Pylon | No. One pylon per player, only while that player is online. | `config/pylons-server.toml:39-41` |
 | MineColonies | Colony chunks | No. Kept loaded only while an owner or officer has part of the colony loaded, then for a set time. | `assets/minecolonies/lang/en_us.json` in the jar, keys `minecolonies.config.forceloadcolony` and `minecolonies.config.loadtime` |
 | Compact Machines | A chunk loader room upgrade class exists | Not checked whether it is enabled. | `dev/compactmods/machines/room/upgrade/example/ChunkLoaderUpgradeComponent.class` in the jar |
-| Advanced Peripherals | Uses the chunk ticket API | Covered by the other report. | `de/srendi/advancedperipherals/common/util/ChunkManager.class` in the jar |
-| Neo Vitae, Mahou Tsukai, Ice and Fire, Just Dire Things, Tempad, SecurityCraft, Ars Nouveau, and others | Sanguine Crafter, familiar, summoning crystal, portals, time doors, cameras | Not examined. | `/private/tmp/claude-501/s/927867156173/scratchpad/out/chunkload-scan.txt` |
+| Advanced Peripherals | Uses the chunk ticket API | Covered in `advanced-peripherals.md`. | `de/srendi/advancedperipherals/common/util/ChunkManager.class` in the jar |
+| Neo Vitae, Mahou Tsukai, Ice and Fire, Just Dire Things, Tempad, SecurityCraft, Ars Nouveau, and others | Sanguine Crafter, familiar, summoning crystal, portals, time doors, cameras | Not examined. | The jar scan |
 
 **The World Spike is the one a turtle can carry.**
 It takes effect when the block is placed (`onPlace`), with no test of who placed it, so a turtle that places one loads the 3 by 3 chunks around it and can dig it up to move on.
@@ -331,7 +329,7 @@ var player = new TurtlePlayer(PlatformHelper.get().createFakePlayer(world, getPr
 return profile != null ? profile : DEFAULT_PROFILE;
 ```
 
-(`/private/tmp/claude-501/s/927867156173/scratchpad/cct-src/repo/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlayer.java:29-32, 45-56`.)
+(`projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlayer.java:29-32, 45-56` in the [CC: Tweaked source](https://github.com/cc-tweaked/CC-Tweaked/tree/v1.21.1-1.120.2) at tag `v1.21.1-1.120.2`.)
 On NeoForge the object is a subclass of NeoForge's `FakePlayer` (`.../projects/forge/src/main/java/dan200/computercraft/shared/platform/FakePlayerExt.java:20-26`).
 
 The owner is whoever placed the turtle block:
@@ -347,7 +345,7 @@ The owner is saved with the block as `Owner` (`.../shared/turtle/core/TurtleBrai
 
 Two consequences for replication:
 - `turtle.place()` uses the turtle's fake player as the placing player (`.../shared/turtle/core/TurtlePlaceCommand.java:169, 204`), so a turtle placed by a turtle gets its parent's owner profile.
-  A fleet grown from one turtle the user placed all acts as the user.
+  So a fleet grown from one turtle acts as the player who placed that turtle.
 - A turtle placed by something that is not a player (the `entity instanceof Player` test fails) has no owner and acts as `[ComputerCraft]`.
   A turtle placed by another mod's fake player gets that fake player's profile.
 
@@ -409,7 +407,7 @@ Team properties are listed in [FTBChunksProperties.java#L15-L40](https://github.
 
 ### The answer, under those defaults
 
-| Where the turtle digs or places | Turtle owned by the user | Turtle with no owner (`[ComputerCraft]`) |
+| Where the turtle digs or places | Turtle with an owner | Turtle with no owner (`[ComputerCraft]`) |
 |---|---|---|
 | Unclaimed land | Allowed | Allowed |
 | The owner's own claim | Allowed, because the fake player's UUID is a member of the team | Blocked, unless the team adds `[ComputerCraft]` to its named fake players or sets block edit mode to public |
@@ -421,7 +419,7 @@ Two edge cases in the code:
 - If the owner has FTB Chunks admin bypass on, their turtles bypass protection too, because the bypass is looked up by UUID ([ClaimedChunkManagerImpl.java#L186-L191 and L203-L207](https://github.com/FTBTeam/FTB-Chunks/blob/v2101.1.25/common/src/main/java/dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl.java#L186-L207)).
 
 These checks cover digging, placing, and right clicking.
-I did not trace whether moving items in and out of an inventory in someone else's claim is checked.
+Whether moving items in and out of an inventory in someone else's claim is checked was not traced.
 
 ## 4. Supply lines
 
@@ -476,26 +474,27 @@ The pack allows binding across dimensions at any distance (`config/entangled-com
 - Mekanism Quantum Entangloporter: the loot table copies `mekanism:inventory_frequency`, `mekanism:owner`, `mekanism:security`, `mekanism:side_config`, and `mekanism:upgrades` to the item (`data/mekanism/loot_table/blocks/quantum_entangloporter.json` in the jar).
   It also moves fluids, chemicals, and energy.
 - Functional Storage Ender Drawer: the block has a `copyTo` method that writes the block's data to the item, and the item tooltip reads a frequency (`EnderDrawerBlock.class` in the jar).
-  I did not trace it end to end.
+  It was not traced end to end.
 - Blocks that expose a player's inventory exist in Just Dire Things (`playeraccessor`), Actually Additions (`player_interface`), and PneumaticCraft (Aerial Interface).
-  They are no help while the player is offline, and I did not check them further.
+  They are no help while the player is offline, and they were not checked further.
 
 ### Fuel
 
 Fuel can come through the same chest: the base keeps a frequency stocked with fuel items, and the turtle places the chest, takes fuel, and digs the chest up.
 Whether a turtle can fill a bucket from an Ender Tank was not checked.
-Flux Networks and the Wireless Chargers mod move Forge Energy, which is not turtle fuel unless CC: Tweaked or Advanced Peripherals says otherwise in the other reports.
+Flux Networks and the Wireless Chargers mod move Forge Energy, which is not turtle fuel by itself.
+An automata core can turn the energy in a held item into fuel, as section 2.3 of [`advanced-peripherals.md`](advanced-peripherals.md) says.
 
-## 5. Anything else that is clearly relevant
+## 5. Other relevant mods
 
-Blocks and items named in these tables were confirmed in the mod's jar by an asset file, except those of Environmental Tech, Construction Sticks, and SecurityCraft, which come from the mod list alone (`/private/tmp/claude-501/s/927867156173/scratchpad/modlist.txt`).
+Blocks and items named in these tables were confirmed in the mod's jar by an asset file, except those of Environmental Tech, Construction Sticks, and SecurityCraft, which come from the mod list alone.
 What each does is from general knowledge of the mod, not from reading its code, except where a config file is cited.
 
 ### Programmable or scriptable automation
 
 | Mod | What it does | Why it matters |
 |---|---|---|
-| Super Factory Manager 4.34.0 | A Manager block runs a text program that moves items, fluids, and energy between labelled inventories over cables. | Can run base sorting and stocking, such as keeping an ender chest full of fuel, with no computer. |
+| Super Factory Manager 4.34.0 | A Manager block runs a text program that moves items, fluids, and energy between labeled inventories over cables. | Can run base sorting and stocking, such as keeping an ender chest full of fuel, with no computer. |
 | Integrated Dynamics, Integrated Tunnels, Integrated Scripting 1.1.1 | Logic networks, with scripts on a Scripting Drive. Integrated Tunnels has world block importers and exporters that break and place blocks. | A second scripting system for base logistics. |
 | PneumaticCraft drones | Programmable flying workers, also commandable from a computer (section 1). | The closest thing to a second fleet: they dig, place, carry, and craft. |
 | Modular Routers 13.2.7 | A router block with breaker, placer, and activator modules. | Fixed position block breaking and placing. |
@@ -519,7 +518,7 @@ What each does is from general knowledge of the mod, not from reading its code, 
 | Create | Mechanical Drill on a contraption | |
 | Railcraft Reborn, Steve's Carts | Tunnel Bore, drill cart modules | |
 | Environmental Tech | Void miners | Not checked in the jar. |
-| The pack's mining dimension | Extra ore generation defined in `kubejs/server_scripts/modpack/miningDim.js` | A dimension made for mining. I did not check how players reach it or whether claims work there. |
+| The pack's mining dimension | Extra ore generation defined in `kubejs/server_scripts/modpack/miningDim.js` | A dimension made for mining. How players reach it, and whether claims work there, was not checked. |
 
 ### Building that could replace turtles
 
@@ -533,16 +532,16 @@ What each does is from general knowledge of the mod, not from reading its code, 
 | Just Dire Things, Actually Additions, Industrial Foregoing, Oritech | Block Placer blocks | Place one block in front of them. |
 | Applied Energistics 2, Refined Storage | Formation Plane, Constructor | Place blocks from network storage. |
 
-### Server tools that could interfere
+### Server tools that affect a fleet
 
 | Mod or script | What it does | Why it matters |
 |---|---|---|
 | Crash Utilities | Every 5 minutes, if more than 1000 item entities are loaded, it removes all of them (`config/crashutilities-server.toml:1-10`, `enabled = true`). | Items a turtle drops or fails to pick up can vanish. A large fleet that spills items can trigger the clear for the whole server. |
-| The pack's ban list script | A server admin can list banned block entities, items, and entities in `server_banlist_config.json`. Banned block entities are replaced with a sign when their chunk loads (`kubejs/server_scripts/banlist_script.js:16-36, 72-87, 106-138`). The list is empty by default. | An admin who objects to the fleet can delete every turtle with one line. |
+| The pack's ban list script | A server admin can list banned block entities, items, and entities in `server_banlist_config.json`. Banned block entities are replaced with a sign when their chunk loads (`kubejs/server_scripts/banlist_script.js:16-36, 72-87, 106-138`). The list is empty by default. | If an admin bans the turtle block, every turtle becomes a sign. |
 | FTB Chunks and FTB Ranks | Claim limits, force load limits, fake player rules (sections 2 and 3). | Sets where the fleet can work and whether it runs offline. |
 | MineColonies | Colony protection inside colony borders. | Not checked whether it stops fake players. Avoid colonies. |
-| SecurityCraft, Modular Force Field Systems | Reinforced blocks and force fields. | Other players' defences may stop or harm turtles. Not checked. |
-| Observable, spark | Profilers that show what is slowing the server. | A large fleet will show up by name. |
+| SecurityCraft, Modular Force Field Systems | Reinforced blocks and force fields. | Other players' defenses may stop or harm turtles. Not checked. |
+| Observable, spark | Profilers that show what is slowing the server. | They show admins how much server time a fleet uses. |
 | FTB Chunks claim expiry | `max_idle_days_before_unclaim`, default 0, off (`FTBChunksWorldConfig.java` lines 76 to 77). | If a server turns it on, an absent owner loses the claim. |
 
 The mods named Restrictions and Unrestricted are not relevant: the first adds blocks that push and pull mobs and players, and the second is about chat reporting (`META-INF/neoforge.mods.toml` in each jar).
@@ -550,14 +549,14 @@ The mods named Restrictions and Unrestricted are not relevant: the first adds bl
 ## Not verified
 
 - Anything on the live server: its FTB Chunks config, its FTB Ranks file, its ban list, and any other admin change.
-- Nothing was run in the game, so every behaviour here is read from code, config, or data files.
+- Nothing was run in the game, so every behavior here is read from code, config, or data files.
 - Whether a turtle keeps running in a chunk held by a World Spike or a Mekanism anchor, which load without full chunk ticks.
 - Whether a turtle's dig returns an ender chest with its frequency.
-  The code path is the block's normal drop list, but I did not trace CC: Tweaked's dig through it.
+  The code path is the block's normal drop list, but CC: Tweaked's dig was not traced through it.
 - The Ender Storage and Entangled source was read at a branch head, not at a tag that matches the jar.
-  For Ender Storage I confirmed only the capability registration in the jar.
+  For Ender Storage, only the capability registration was confirmed in the jar.
 - Whether the Spatial Anchor, the Resonanz Observer, the World Eye, the quarry loaders, the World Spike Minecart, or the Steve's Carts module test for an online owner.
-  For the Personal World Spike I read only its block and block entity classes.
+  For the Personal World Spike, only its block and block entity classes were read.
 - Immersive Engineering's final inventory and tank method names, its capacitor type names, and where a computer must touch a multiblock.
 - Which Create block fires which event, beyond the class that holds the event name.
 - Method lists for PneumaticCraft blocks other than the Drone Interface.

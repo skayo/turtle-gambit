@@ -1,22 +1,21 @@
 # Prior art and network path for a turtle fleet hub
 
-Researched 2026-12-12.
-Every state below was read on that date.
-Repositories were cloned without credentials into `/private/tmp/claude-501/s/927867156173/scratchpad/prior-art/`, one folder each, and nothing from them was run.
-Line numbers refer to the commit named beside each repository.
+Researched on 2026-12-12, and every state below was read on that date.
+The hub is the program outside the game that turtles connect to, which the docs call the control server.
+Each repository was read at the commit named beside it, its line numbers refer to that commit, and nothing from it was run.
 
 ## What most affects the design
 
-1. Eight of the nine turtle control hubs in section 1 whose turtle programs I read send Lua source text to the turtle, which runs it with `loadstring` or `load`.
+1. Eight of the nine turtle control hubs in section 1 whose turtle programs were read send Lua source text to the turtle, which runs it with `loadstring` or `load`.
    `AlicornLunaa/rusty_turtles` is the one that restricts the turtle to a fixed table of named actions.
    The two agent bridges in section 3, cc-mcp and computercraft-live-mcp, also run Lua text.
 2. The command functions of turtle-gambit and turtle-control-panel have no timeout, and a search for timeout words in five other hubs found none on a sent command.
    A turtle that drops mid command leaves a promise that never settles, and in turtle-gambit that stalls one queue shared by all turtles.
 3. Most of these hubs track position by dead reckoning on the hub, and their issue lists and README files report it drifting.
    The designs that guard against drift save position on the turtle after each move, or ask GPS on connect.
-4. Each implementation I found that programs a child turtle uses a floppy disk: turtle-gambit, turtle-control, CCTurtleRemoteController, turtle-overhaul, turtle-control-panel's manual steps, Inksaver's script, turtlogenesis, the 140er turtle factory, and Mastermine.
+4. Every implementation in this survey that programs a child turtle uses a floppy disk: turtle-gambit, turtle-control, CCTurtleRemoteController, turtle-overhaul, turtle-control-panel's manual steps, Inksaver's script, turtlogenesis, the 140er turtle factory, and Mastermine.
    The program must be copied onto the child's own disk, the floppy has a size limit, and the hub address inside the program must stay valid.
-5. The programs I found that gather raw resources and build a turtle all run inside the game with no outside hub: Inksaver (2014, rewritten 2018), Jumbub (2021), the turtlogenesis script, and za3k (2025).
+5. The programs in this survey that gather raw resources and build a turtle all run inside the game with no outside hub: Inksaver (2014, rewritten 2018), Jumbub (2021), the turtlogenesis script, and za3k (2025).
    The outside hubs that offer replication (turtle-gambit, CCTurtleRemoteController, turtle-overhaul) place a turtle item that a player supplied.
 6. Reported time for one unattended replication run is between 2 hours 50 minutes and 12 hours, from forum and blog posts.
 7. The projects that let a language model drive turtles give it a short list of tools, run long jobs as local programs on the turtle, and put risky actions behind a player's confirmation.
@@ -28,9 +27,9 @@ Line numbers refer to the commit named beside each repository.
 
 ## 1. Outside programs that control turtles
 
-### How I searched
+### How the search was done
 
-I ran unauthenticated GitHub repository searches (top 20 to 25 results per query) for turtle remote control, WebSocket, swarm, replication, and model related terms, plus web searches.
+The search used GitHub repository searches (top 20 to 25 results per query) for turtle remote control, WebSocket, swarm, replication, and model related terms, plus web searches.
 The search is not exhaustive.
 Stars and push dates come from the GitHub search API.
 
@@ -46,22 +45,22 @@ https://github.com/ottomated/turtle-gambit, commit `bb266c2237`, 3 commits, last
   There is no GPS call in the repository.
   Position is saved per computer ID in `world.json` through `node-json-db` (`src/world.ts:9`, `:16`).
 - **World.** After each move the hub asks the turtle to inspect forward, up, and down, and stores the blocks keyed `x,y,z` (`src/turtle.ts:217` to `:223`, `src/world.ts:26` to `:37`).
-- **User interface.** A 3D view of every block seen, coloured by a hash of the block name, turtle models, a hover tooltip with the block name, a 16 slot inventory, a fuel gauge, and buttons for dig, place, suck, drop, craft, refuel, refresh, "Undergo Mitosis", "Run Command", and "Mine Tunnel" (`frontend/components/World.tsx:250`, `frontend/components/Turtle.tsx:122` to `:159`).
+- **User interface.** A 3D view of every block seen, colored by a hash of the block name, turtle models, a hover tooltip with the block name, a 16 slot inventory, a fuel gauge, and buttons for dig, place, suck, drop, craft, refuel, refresh, "Undergo Mitosis", "Run Command", and "Mine Tunnel" (`frontend/components/World.tsx:250`, `frontend/components/Turtle.tsx:122` to `:159`).
 - **Reconnects.** The turtle wraps its socket loop in `pcall`, sleeps 5 seconds, and connects again (`turtle/startup.lua:637` to `:648`).
   The hub deletes the turtle on close and builds a new object on the next connection, restoring position from `world.json` (`src/index.ts:54`, `src/turtle.ts:58`).
-- **What went wrong or was left.**
+- **Problems and open items.**
   - `exec` has no timeout and no reject path (`src/turtle.ts:84` to `:105`), and all turtles share one queue with `concurrency: 1` (`src/index.ts:15`, `:31`).
   - The eval branch calls `func()` with no `pcall` (`turtle/startup.lua:615`), so a Lua error leaves the socket loop without a reply for that nonce.
     The turtle then opens a new connection 5 seconds later, and the close call at `turtle/startup.lua:633` is skipped for the old one.
   - The hub address is hard coded: `http.websocket("ws://ottomated.net:43509")` (`turtle/startup.lua:598`).
     The README lists "Don't use ngrok" under "BEFORE RELEASE" (`README.md:41`).
-    Issue 55 reports the cause: "Everytime you open ngrok you will need to update it. As Ngrok will reset to a new URL everytime." (https://github.com/ottomated/turtle-gambit/issues/55)
+    Issue 55 reports the cause, which is that ngrok gave a new URL every time it was opened (https://github.com/ottomated/turtle-gambit/issues/55).
   - The child's program lives only on the floppy.
     `undergoMitosis` places a disk drive, drops the floppy in, places the new turtle above it, turns it on, then takes the floppy and drive back (`turtle/startup.lua:503` to `:533`), and nothing copies the file to the child.
-    Issue 17: "i can see that the turtle turns on breifly running the code, but then it seems to be completely erased when the original turtle breaks the drive block?" (https://github.com/ottomated/turtle-gambit/issues/17)
-  - Same issue, on position: "a lack of accurate coords from the turtles, resulting in them all appearing on top of one another when multiple run at once".
+    Issue 17 reports a child that runs the code briefly and loses it when the original turtle breaks the drive (https://github.com/ottomated/turtle-gambit/issues/17).
+  - The same issue reports turtles without accurate coordinates, which all appear on top of one another when several run at once.
   - The README marks "Pathfinding?" and "Interface with peripherals?" as not done (`README.md:11`, `:15`).
-  - `/usr/bin/grep` for `token`, `authoriz`, `password`, `secret`, and `api key` in `src/` and `turtle/startup.lua` returned no lines, so I found no authentication.
+  - No authentication was found: a search for `token`, `authoriz`, `password`, `secret`, and `api key` in `src/` and `turtle/startup.lua` returned no lines.
 
 ### PrintedScript/turtle-control
 
@@ -75,7 +74,7 @@ https://github.com/PrintedScript/turtle-control, commit `bc73fc50d6`, last 2023-
 ### runi95/turtle-control-panel
 
 https://github.com/runi95/turtle-control-panel, commit `d0f5952bf6`, 213 commits from 2024-01-22 to 2026-03-03, 22 stars.
-This is the most developed outside hub I found.
+This is the most developed outside hub in this survey.
 
 - **Hub.** TypeScript: a Next.js portal, Fastify, socket.io for the browser, and a second `ws` server for turtles on port 5757 (`portal/src/server/index.ts:163`).
   State is in SQLite through `better-sqlite3` (`portal/src/server/db/index.ts:57`).
@@ -91,19 +90,19 @@ This is the most developed outside hub I found.
   The README says: "The 3D map only shows you what the turtle can see (or have seen) and may not be a realistic interpretation of the world" and recommends the Advanced Peripherals `Geo Scanner`, Plethora `Block Scanner`, or UnlimitedPeripheralWorks `Universal Scanner` (`README.md:13`).
 - **User interface.** A dashboard with online state, activity, and fuel per turtle.
   A page per turtle with a 3D map drawn from the game's own textures, inventory, peripherals, and dialogs for mine, build, farm, move, refuel, and go home (`portal/src/app/servers/[serverId]/turtles/[id]/`).
-- **Tasks.** Each turtle has a state object (mining, building, farming, exploring, extraction, moving, refuelling, scanning, go home) that runs on the hub and issues one eval per step (`portal/src/server/entities/states/`).
+- **Tasks.** Each turtle has a state object (mining, building, farming, exploring, extraction, moving, refueling, scanning, go home) that runs on the hub and issues one eval per step (`portal/src/server/entities/states/`).
   Path finding is D* Lite (`portal/src/server/dlite/index.ts`, used at `portal/src/server/entities/states/base.ts:599`).
 - **Reconnects.** The turtle reconnects with a sleep of `math.min(reconnectionAttempts, 30)` seconds (`turtle/startup.lua:102` to `:125`).
   On reconnect the hub loads the saved state and resumes it through `getRecoveredState` (`portal/src/server/entities/turtle.ts:374`, `:595` to `:622`).
-- **What went wrong or was left.**
+- **Problems and open items.**
   - `#execRaw` has no timeout (`portal/src/server/entities/turtle.ts:2326` to `:2351`).
-    The same holds by search for rusty_turtles, turtle-overhaul, replicca, computercraft-go, and cc-Remote: `/usr/bin/grep -i` for `timeout`, `deadline`, `wait_for`, `tokio::time`, and `context.With` in their hub code found no limit on a sent command.
+    The same holds for rusty_turtles, turtle-overhaul, replicca, computercraft-go, and cc-Remote: a search for `timeout`, `deadline`, `wait_for`, `tokio::time`, and `context.With` in their hub code found no limit on a sent command.
   - Issue 19, open since 2025-03-05, on All the Mods 10 with CC: Tweaked 1.115.1: a Geo Scanner scan fails with `/rom/apis.textutils.lua:448 Too long without yielding`.
-    The author's guess: "Advanced Peripherals returns an object with infinite recursion that we then try to serialize" (https://github.com/runi95/turtle-control-panel/issues/19).
-  - The author declined to automate replication: "I don't really want to automate this task because it really doesn't seem that fun or useful to me" and documented a ten step manual path through the UI instead (https://github.com/runi95/turtle-control-panel/issues/7).
-  - On getting items automatically: "Turtles can't actually grab items directly from chests in any good way. If they chest is connected to an activated `Wired Modem` then the turtle can grab whatever it wants by utilizing the modem otherwise it can only grab the first item in the chest." (https://github.com/runi95/turtle-control-panel/issues/14)
+    The author suspects that "Advanced Peripherals returns an object with infinite recursion that we then try to serialize" (https://github.com/runi95/turtle-control-panel/issues/19).
+  - The author chose not to automate replication, and documented a ten step manual path through the UI instead (https://github.com/runi95/turtle-control-panel/issues/7).
+  - The author says that a turtle can take any item from a chest that is connected to an activated `Wired Modem`, and otherwise only the first item in the chest (https://github.com/runi95/turtle-control-panel/issues/14).
   - The hub decides which game server a turtle belongs to by the socket's remote address (`portal/src/server/entities/turtle.ts:192`), which a tunnel would replace with the tunnel's local address.
-  - The same `/usr/bin/grep` for authentication words in `portal/src/server/index.ts`, `portal/src/server/entities/turtle.ts`, and `turtle/startup.lua` returned no lines.
+  - The same search for authentication words in `portal/src/server/index.ts`, `portal/src/server/entities/turtle.ts`, and `turtle/startup.lua` returned no lines.
 
 ### exa-byte/CCTurtleRemoteController
 
@@ -121,15 +120,15 @@ It uses HTTP polling, not WebSocket.
 - **User interface.** Textured 3D world, inventory with drag and drop, a Lua terminal, fuel gauge, keyboard movement, double click to move, click a chest to see its contents.
 - **Replication.** `skynetExpander.lua` writes a boot file to the floppy that copies the real startup and the parent's saved location onto the child (`src/turtlePrograms/skynetExpander.lua:21` to `:27`, `turtle/diskboot:1` to `:3`).
   It needs a turtle, a disk, and a disk drive already in the inventory (`skynetExpander.lua:4` to `:9`).
-- **What went wrong or was left.**
+- **Problems and open items.**
   - README: "if you don't have a chunkloader you will have to stay in render distance of the turtle, else the currently running program will be stopped and cannot be easily continued (the turtle will restart and reconnect when you come into range again though)".
-  - Open issues: "add basic authentification to server/ui" (7) and "add ability to stop the currently running program" (6) (https://github.com/exa-byte/CCTurtleRemoteController/issues).
+  - Open issues ask for basic authentication on the server and UI (7) and for a way to stop the running program (6) (https://github.com/exa-byte/CCTurtleRemoteController/issues).
   - Hub state is one JSON file written with `writeFileSync` (`src/server/server.js:244`).
 
 ### AlicornLunaa/rusty_turtles
 
-https://github.com/AlicornLunaa/rusty_turtles, commit `6648e8333e`, 78 commits from 2026-04-04 to 2026-05-17, 0 stars.
-This is the one hub I read with a structured protocol.
+https://github.com/AlicornLunaa/rusty_turtles, commit `6648e8333e`, 78 commits from 2026-04-04 to 2026-05-17.
+This is the one hub in this survey with a structured protocol.
 
 - **Hub.** Rust server with managers for blocks, inventory, turtles, and paths, plus a scheduler.
 - **Wire protocol.** JSON with a request ID and three kinds: `Query`, `Procedure`, and `Oneshot` (`turtle/turtle.lua:378` to `:450`).
@@ -139,12 +138,12 @@ This is the one hub I read with a structured protocol.
   The hub dead reckons after that.
 - **Updates.** The hub sends a version and the script in `TurtleInit`, and an older turtle writes it to `startup.lua` and reboots (`turtle/turtle.lua:286` to `:303`).
 - **Reconnects.** A 5 second retry loop that resends the hello (`turtle/turtle.lua:480` to `:493`).
-- **What was left.** The README's goal 8, the state machine for building, mining, strip mining, and "Swarm: Combines strip mining with a reproduction state", is unchecked (`README.md:39`).
+- **Open items.** The README's goal 8, the state machine for building, mining, strip mining, and "Swarm: Combines strip mining with a reproduction state", is unchecked (`README.md:39`).
   It also says: "Fresh turtle setup is a little rough, needs help fuelling and such" (`README.md:29`).
 
 ### OGBlackDiamond/turtle-overhaul
 
-https://github.com/OGBlackDiamond/turtle-overhaul, commit `69a7be00cd`, 148 commits from 2022-07-01 to 2025-04-29, 0 stars.
+https://github.com/OGBlackDiamond/turtle-overhaul, commit `69a7be00cd`, 148 commits from 2022-07-01 to 2025-04-29.
 
 - **Hub.** Python with `websockets`, a console, world state in JSON files.
 - **Wire protocol.** A three character type prefix followed by text.
@@ -154,11 +153,11 @@ https://github.com/OGBlackDiamond/turtle-overhaul, commit `69a7be00cd`, 148 comm
   A child reads its parent's computer ID with `peripheral.call("back", "getID")` and sends it in the handshake (`minecraft/startup.lua:302`, `:205` to `:206`), and the hub places the child relative to the parent (`server_control/turtle.py:612` to `:623`).
 - **Replication.** `clone()` places a disk drive, inserts the disk, downloads the newest `startup.lua` from GitHub onto the disk with `wget`, places a `computercraft:turtle_normal` item, gives it half the coal, and turns it on (`minecraft/startup.lua:95` to `:149`).
   The child copies the file to its own disk on first boot (`minecraft/startup.lua:304`).
-- **What was left.** The README says the first turtle "will autonomously mine for resources, reproduce, harvest more resources".
-  `/usr/bin/grep` for `turtle.craft` across the repository's Lua and Python returned no lines, so the turtle item must be supplied.
-  The last two commit messages are "started debugging".
+- **Open items.** The README says the first turtle "will autonomously mine for resources, reproduce, harvest more resources".
+  A search for `turtle.craft` across the repository's Lua and Python returned no lines, so the turtle item must be supplied.
+  Its last two commits are debugging work.
 
-### Smaller or unfinished hubs
+### Smaller hubs
 
 - **Ai-Kiwi/cc-Remote** (https://github.com/Ai-Kiwi/cc-Remote, last 2024-07-10).
   Node hub, Lua eval through `load(tableMessage.code)` (`client/startup.lua:136`), and the client reboots the whole computer when the socket fails (`client/startup.lua:241`).
@@ -168,7 +167,7 @@ https://github.com/OGBlackDiamond/turtle-overhaul, commit `69a7be00cd`, 148 comm
 - **SoofOverkamp/replicca** (https://github.com/SoofOverkamp/replicca, 6 commits, last 2021-04-11).
   A Rust hub "attempting to program remote controlled turtles (robots) to replicate themselves".
   Three command kinds: eval, a named task that runs on the turtle and can ask the hub questions, and a move string (`lua-scripts/websocket.lua:110` to `:140`).
-  The task folder holds tree felling and refuelling only (`lua-scripts/tasks/`).
+  The task folder holds tree felling and refueling only (`lua-scripts/tasks/`).
 - **Lupus590-MC/Players-Need-Not-Apply** (https://github.com/Lupus590-MC/Players-Need-Not-Apply, last 2025-05-18), "Currently in the proof of concept stage".
   Its `datapackets.md` defines a status packet whose fields are all optional: "nil values should be assumed to have not changed".
 - **merlinlikethewizard/Mastermine** (https://github.com/merlinlikethewizard/Mastermine, 116 stars, last 2025-01-04).
@@ -176,14 +175,14 @@ https://github.com/OGBlackDiamond/turtle-overhaul, commit `69a7be00cd`, 148 comm
   Its README troubleshooting list is about GPS coordinates entered wrong, turtles that "get lost and end up in `halt` mode" away from the control area, and the floppy size limit (`README.md:55`).
   It recommends "chunky turtles" from a peripherals mod to keep chunks loaded (`README.md:15`).
 
-I did not read `SquidDev-CC/cloud-catcher`, CraftOS-PC Remote, `Syntax3rr/MC-Turtle-Controller`, or `samaelzim/TurtleEmpire` beyond a file listing.
+`SquidDev-CC/cloud-catcher`, CraftOS-PC Remote, `Syntax3rr/MC-Turtle-Controller`, and `samaelzim/TurtleEmpire` were not read beyond a file listing.
 
 ## 2. Self replicating turtle programs
 
 ### The 2012 forum competition
 
 Archive: https://ccf.squiddev.cc/topic/4462-competition.html, a read only snapshot of the ComputerCraft forums taken in April 2020.
-The original address, http://www.computercraft.info/forums2/index.php?/topic/4462-competition/, returned HTTP 522 today.
+The original address, http://www.computercraft.info/forums2/index.php?/topic/4462-competition/, returned HTTP 522 on 2026-12-12.
 
 - Started by pruby on 26 September 2012: "While theoretically, turtles can now produce more turtles and reproduce, we haven't yet seen this in practice."
 - Start: "A crafty mining turtle starts at base of a normal tree in a large oak forest", with no fuel, no internet, vanilla Minecraft plus ComputerCraft 1.42 or 1.43 and a chunk loader.
@@ -197,7 +196,7 @@ The original address, http://www.computercraft.info/forums2/index.php?/topic/446
 
 Archive: https://ccf.squiddev.cc/topic/18592-selfreplicating-turtle--revisited.html.
 Everything here comes from forum posts.
-Both pastebin links for the source (`2Zf5an8H` and `JVD1RPfg`) return HTTP 404 today, so I could not read the code.
+Both pastebin links for the source (`2Zf5an8H` and `JVD1RPfg`) returned HTTP 404 on 2026-12-12, so the code was not read.
 
 - **Pipeline.** "the first tree is harvested, a cobble base camp is constructed with a furnace in the centre, then the trees in a 33 X 33 area are harvested, with mineshafts dug down to level 40 at the end of each run to get coal and ironore only."
   A tree farm follows, then a deep shaft to level 14 and mined chambers at three levels for diamonds.
@@ -218,7 +217,7 @@ Both pastebin links for the source (`2Zf5an8H` and `JVD1RPfg`) return HTTP 404 t
 
 ### Jumbub/replicating-robots
 
-https://github.com/Jumbub/replicating-robots, commit `1f6f9def84`, 62 commits, last 2021-05-17 with the message "SUCCESSFULL TEST ON RANDOM FOREST YAY", for CC: Tweaked 1.93.1 on Minecraft 1.16.3.
+https://github.com/Jumbub/replicating-robots, commit `1f6f9def84`, 62 commits, last 2021-05-17 with a message that reports a successful test in a random forest, for CC: Tweaked 1.93.1 on Minecraft 1.16.3.
 
 - **Pipeline.** Chop the first tree, scan the surface for sand and logs, mine until goals are met, smelt, craft (`src/apps/replicate.lua:7` to `:47`).
 - **Resource goals for two turtles.** 6 sand, 12 logs, 6 coal, 6 diamonds, 2 redstone, 14 iron ore, and `14 + 8 * 3` cobblestone (`src/common/goal.lua:49` to `:59`).
@@ -233,10 +232,10 @@ https://github.com/Jumbub/replicating-robots, commit `1f6f9def84`, 62 commits, l
 
 ### turtlogenesis, credited to MerlinLikeTheWizard
 
-I read a third party copy at https://perlytiara.github.io/turtles.tips/raw/programs/MerlinLikeTheWizard/turtlogenesis.lua (1599 lines, 45395 bytes).
+This section comes from a third party copy at https://perlytiara.github.io/turtles.tips/raw/programs/MerlinLikeTheWizard/turtlogenesis.lua (1599 lines, 45395 bytes).
 That site says its files "are forked copies; our versions may have issues".
 The GitHub address the guide gives, `MerlinLikeTheWizard/turtlogenesis`, returns 404, and the author's public repository list does not include it.
-The guide points to a video for the explanation, which I did not watch.
+The guide points to a video for the explanation, which was not watched.
 
 - **Era.** It names `minecraft:raw_iron`, deepslate ores, and diamond depth `-57` (lines 107, 170 to 183), so it targets Minecraft 1.18 or later.
 - **Pipeline.** A full material tree: turtle, diamond pickaxe, crafting table, disk drive, disk (paper from sugar cane), chests, 3 furnaces, and 16 coal (lines 91 to 160).
@@ -268,12 +267,11 @@ A write up with a silent video and no source link on the page.
 - **140er/computercraft-scripts**, `factory.lua` (https://github.com/140er/computercraft-scripts, commit `5c0a434c2a`, last 2026-11-17).
   A crafty turtle orders parts from a storage system, crafts a mining turtle, and programs it through a small floppy boot file: "every new turtle boots from it once and asks the factory for its program" (`factory.lua:237`), and the factory sends the files over rednet (`factory.lua:672`).
 - **HideLord/Self-replicating-turtle** (https://github.com/HideLord/Self-replicating-turtle, one 309 line file, 2020).
-  Its commit messages reach tree chopping and vein digging, and a search of the file for crafting, furnace, and disk words found nothing.
+  Its commit messages cover tree chopping and vein digging, and a search of the file for crafting, furnace, and disk words found nothing.
 - **maraver/Prey** (https://github.com/maraver/Prey, one 1325 line file, 2013 to 2014), "An attempt to create a self-replicating turtle".
   It has functions named `farmTrees`, `buildFurnace`, `findBedrock`, `findIron`, `saveState`, and `copyStartup`.
-  I read only its function names.
-- **Michael Reeves' turtles.** I found no published source.
-  turtle-gambit's README shows it was written to approach him, not to share his code.
+  Only its function names were read.
+- **Michael Reeves' turtles.** No published source was found, and the code in ottomated/turtle-gambit is not his.
 
 ### Patterns across the implementations
 
@@ -316,7 +314,7 @@ The model loop runs on the turtle and calls any chat API that supports tool call
 ### g4solio/MindCraft
 
 https://github.com/g4solio/MindCraft, commit `9d13c9548b`, 55 commits from 2026-11-12 to 2026-11-15, a Forge mod for Minecraft 1.20.1, described as "an early version, not a release".
-Its decision log is the useful part (`docs/DECISIONS.md`).
+The points below come from its decision log (`docs/DECISIONS.md`).
 
 - **Actions.** "a provider gives one action from a closed list, with its parameters: start, change, pause, resume, cancel, report, none." (line 573)
 - **Confirmation.** The model's choice runs at once only if it stops or reads; "Each other action becomes a proposal. The server writes the text of each proposal, never the model." (line 574)
@@ -334,7 +332,7 @@ It is the same hosting idea as the Workers option in section 4: a Cloudflare Wor
 - **Keepalive.** `this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))` (`src/bridge_do.ts:793`).
 - **Reconnects.** Exponential backoff from 2 seconds up to 30 (`src/lua/gateway.lua:715` to `:737`).
 - **Authentication.** Cloudflare Access service token headers passed to `http.websocket(ws_url, cfg.headers)` (`src/lua/gateway.lua:720`).
-- **State of the work.** Its own test notes say in game testing is "Pending" and "Deferred" (`docs/in-game-testing.md:1` to `:3`), so nothing shows it has run against a game server.
+- **State of the work.** Its own test notes list in game testing as "Pending" and "Deferred" (`docs/in-game-testing.md:1` to `:3`).
 
 ### slashracer5/computercraft-live-mcp
 
@@ -355,9 +353,9 @@ It is aimed at computers in general, not at turtle tasks.
 - **supersnug/craftos-mcp** (https://github.com/supersnug/craftos-mcp, last 2026-10-04): an MCP server that reaches in game computers through the public CraftOS-PC Remote relay at `wss://remote.craftos-pc.cc/`; "Turtle and peripheral control use normal CraftOS programs or the Lua REPL."
 - **F0kriska/CC-AI-Synapse** (https://github.com/F0kriska/CC-AI-Synapse, one commit, 2026-09-23): a NeoForge 1.21.1 mod that needs CC: Tweaked 1.120.2 or later, with tool calling through `peripheral.call` and a server side block raycast image for vision.
 - **REALEncryptal/computercode** (https://github.com/REALEncryptal/computercode, last 2026-08-02): a coding agent that runs on an in game computer through OpenRouter, with a plan approval step.
-- I did not read `LDexter/DavinCC`, `omoresearch/omo-space`, `Katterton/cc-tweaked-mcp-bridge`, `Klannato/computercraft-llm`, or `Ecdcaeb/ComputerCraft-Codex`.
+- `LDexter/DavinCC`, `omoresearch/omo-space`, `Katterton/cc-tweaked-mcp-bridge`, `Klannato/computercraft-llm`, and `Ecdcaeb/ComputerCraft-Codex` were not read.
 
-I found no project that has a model drive several turtles through an outside hub, and no write up of lessons from one.
+The search found no project that has a model drive several turtles through an outside hub, and no write up of lessons from one.
 
 ## 4. Network path
 
@@ -370,7 +368,7 @@ I found no project that has a model drive several turtles through an outside hub
 - The same page shows the default allow rule with `max_websocket_message = 131072` ("The maximum size (in bytes) that a computer can send or receive in one websocket packet") and `timeout = 30000` milliseconds.
 - The `http` page lists `receive`, `send`, and `close` on a WebSocket, and says `send` throws "If the message is too large." (https://tweaked.cc/module/http.html)
   It lists no way to send a ping frame.
-- From the CC: Tweaked source at tag `v1.21.1-1.120.2`, which you are reading yourself: `$private` also covers `100.64.0.0/10`, the carrier NAT range (`projects/core/src/main/java/dan200/computercraft/core/apis/http/options/AddressPredicate.java:141`).
+- In the CC: Tweaked source at tag `v1.21.1-1.120.2`, `$private` also covers `100.64.0.0/10`, the carrier NAT range (`projects/core/src/main/java/dan200/computercraft/core/apis/http/options/AddressPredicate.java:141`).
   Tailscale assigns device addresses "from the 100.64.0.0/10 subnet" (https://tailscale.com/docs/concepts/tailscale-ip-addresses), so a direct tailnet address would be refused by default.
 
 ### Options compared
@@ -401,7 +399,7 @@ I found no project that has a model drive several turtles through an outside hub
 - Named tunnel: prerequisites are "A Cloudflare account" and "A domain on Cloudflare (required to publish applications)" (https://developers.cloudflare.com/tunnel/get-started/).
 - Cost: "any organization can use the secure, outbound-only connection feature of the product at no cost" (Cloudflare blog, 15 April 2021, https://blog.cloudflare.com/tunnel-for-everyone/).
 - Laptop asleep: error 1033 means "your tunnel is not connected to Cloudflare's network because Cloudflare's network cannot find a healthy `cloudflared` instance to receive the traffic", and the Down status lists "the machine being powered off" as a cause (https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/).
-- Message size: I found no WebSocket message size limit for proxied or tunnelled connections in these pages.
+- Message size: these pages give no WebSocket message size limit for proxied or tunneled connections.
 
 ### Tailscale Funnel
 
@@ -449,7 +447,7 @@ Sources: https://developers.cloudflare.com/durable-objects/best-practices/websoc
   "If you exceed any one of the free tier limits, further operations on your Durable Objects may fail with an error."
 - Paid plan: "1 million / month, + $0.15/million" requests, "400,000 GB-s / month, + $12.50/million GB-s", and a "minimum $5/mo usage".
 - Message billing: "a 20:1 ratio is applied to incoming WebSocket messages ... 100 WebSocket incoming messages would be charged as 5 requests", and "There is no charge for outgoing WebSocket messages".
-- My arithmetic from those numbers, not a quote: 100,000 requests a day is 2,000,000 incoming messages a day, which is about 23 turtles each sending one message a second all day.
+- Worked out from those numbers, 100,000 requests a day is 2,000,000 incoming messages a day, which is about 23 turtles each sending one message a second all day.
   One object that never hibernates uses 86,400 seconds times 0.128 GB, about 11,059 GB-s a day, under the 13,000 free allowance.
 - Forced drops: "When a Durable Object shuts down, WebSocket connections are terminated automatically."
   "A forced code update disconnects WebSockets attached to the running instance."
@@ -459,18 +457,18 @@ Sources: https://developers.cloudflare.com/durable-objects/best-practices/websoc
 
 ### What this means when the laptop sleeps
 
-This is my reading of the pages above, not a test.
+This follows from the pages above and was not tested.
 With any of the three tunnels the hub stops answering, every turtle socket closes, and each turtle's connect attempts fail until the laptop wakes.
 A turtle then needs to finish or pause its current job on its own, keep its position, and retry with backoff.
 With the Workers option the sockets stay up and only the agents that drive the hub pause.
 
-## What I could not verify
+## Not verified
 
-- Whether the user's game server uses the default CC: Tweaked HTTP rules.
+- Whether the Minecraft server uses the default CC: Tweaked HTTP rules.
   All the Mods 10 or the server owner may have changed `computercraft-server.toml`.
 - Whether Cloudflare, Tailscale, or ngrok accept the WebSocket handshake that CC: Tweaked 1.120.2 sends.
-  I ran no connection test.
-  Cloudflare's bot features can challenge clients that are not browsers, and I did not check that against a turtle.
+  No connection test was run.
+  Cloudflare's bot features can challenge clients that are not browsers, and that was not checked against a turtle.
 - The number of seconds behind Cloudflare's WebSocket idle timeout.
 - What a sleeping Mac does to `cloudflared`, `tailscaled`, or the ngrok agent, and how fast each recovers on wake.
   The vendor pages cover a stopped process or a powered off machine, not sleep.
@@ -480,9 +478,9 @@ With the Workers option the sockets stay up and only the agents that drive the h
   The Workers page says 10 ms per request on Free, and the Durable Objects page says 30 seconds by default.
 - Whether auto response keepalive messages count as billed incoming messages.
 - Inksaver's source code: both pastes return 404.
-- That the turtlogenesis file I read matches the author's original, and anything said only in its video.
+- Whether the turtlogenesis copy matches the author's original, and anything said only in its video.
 - Any video content, including za3k's and Inksaver's 14 episodes.
 - Replication time for Jumbub's program and for turtlogenesis.
 - Whether any replication program works on All the Mods 10, where ores, recipes, and world generation differ from vanilla.
-- That my GitHub search found every relevant project.
-- That cc-mcp, rusty_turtles, or turtle-overhaul work in a real game; their own notes say testing or debugging was unfinished.
+- Whether the search found every relevant project.
+- Whether cc-mcp, rusty_turtles, and turtle-overhaul work in a real game, since their own notes say testing or debugging was unfinished.

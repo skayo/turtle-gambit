@@ -1,7 +1,7 @@
-# Advanced Peripherals 1.21.1-0.8.2a: cited inventory for a turtle fleet
+# Advanced Peripherals 1.21.1-0.8.2a for a turtle fleet
 
 Read on 2026-12-12 from the source at git tag `1.21.1-0.8.2a` and from the installed jar.
-Nothing in this report was run in the game.
+Nothing in this note was run in the game.
 
 ## The findings that change the design
 
@@ -17,19 +17,19 @@ Nothing in this report was run in the game.
 6. The ME Bridge and RS Bridge are blocks, not turtle upgrades.
    A turtle parked beside one can pull items from the storage network straight into its own inventory (section 1.6).
 7. The peripheral and automata settings are server configs that the pack does not ship, so the mod defaults apply unless the server's admin changed them (section 3).
-8. Two hazards came out of the code reading: a turtle that carries the chunky upgrade through a cross dimension teleport hits a thrown exception, and a warp does not check that its destination block is empty (section 6).
+8. A turtle must take the chunky upgrade off before a warp to another dimension, and must warp only to a block that is empty, since the warp checks neither (section 6).
 
 ## How to read the citations
 
 Path prefixes used below:
 
-- `AP/` is `/private/tmp/claude-501/s/927867156173/scratchpad/ap-src/repo/src/main/java/de/srendi/advancedperipherals/`
-- `GEN/` is `/private/tmp/claude-501/s/927867156173/scratchpad/ap-src/repo/src/generated/resources/data/advancedperipherals/`
-- `REPO/` is `/private/tmp/claude-501/s/927867156173/scratchpad/ap-src/repo/`
-- `CC/` is `/private/tmp/claude-501/s/927867156173/scratchpad/cct-src/repo/projects/common/src/main/java/dan200/computercraft/shared/`
-- `CCFORGE/` is `/private/tmp/claude-501/s/927867156173/scratchpad/cct-src/repo/projects/forge/src/main/java/dan200/computercraft/`
-- `PACK/` is `~/Documents/curseforge/minecraft/Instances/All the Mods 10 - ATM10/`
-- `INSTALL/` is `~/Documents/curseforge/minecraft/Install/`
+- `AP/` is `src/main/java/de/srendi/advancedperipherals/` in the [Advanced Peripherals source](https://github.com/IntelligenceModding/AdvancedPeripherals/tree/1.21.1-0.8.2a) at tag `1.21.1-0.8.2a`.
+- `GEN/` is `src/generated/resources/data/advancedperipherals/` in the same source.
+- `REPO/` is the top folder of the same source.
+- `CC/` is `projects/common/src/main/java/dan200/computercraft/shared/` in the [CC: Tweaked source](https://github.com/cc-tweaked/CC-Tweaked/tree/v1.21.1-1.120.2) at tag `v1.21.1-1.120.2`.
+- `CCFORGE/` is `projects/forge/src/main/java/dan200/computercraft/` in the same source.
+- `PACK/` is the folder of a local install of All the Mods 10 version 8.7.
+- `INSTALL/` is the folder where the launcher keeps Minecraft and NeoForge.
 
 Three evidence levels appear:
 
@@ -37,10 +37,10 @@ Three evidence levels appear:
 - **Jar**: confirmed in an installed jar by listing it or disassembling a class with `javap`, without extracting or running it.
 - **Derived**: follows from the cited code but was not exercised in the game.
 
-The installed jar matches the tag as far as I checked.
+The installed jar matches the tag in everything that was checked.
 Its manifest says `Implementation-Version: 1.21.1-0.8.2a`, built `2026-10-04T18:16:10`, one minute after the tag commit `e3b0c09`.
 All 57 recipe and upgrade JSON files in the jar are byte identical to the source tree.
-I disassembled six classes (`GeoScannerPeripheral`, `ChunkyPeripheral`, `CompassPeripheral`, `AutomataWarpingPlugin`, `SingleOperation`, and `PlayerDetectorPeripheral`) and they agree with the source.
+Six classes were disassembled (`GeoScannerPeripheral`, `ChunkyPeripheral`, `CompassPeripheral`, `AutomataWarpingPlugin`, `SingleOperation`, and `PlayerDetectorPeripheral`), and they agree with the source.
 The jar's list of peripheral, turtle upgrade, and pocket upgrade classes also matches the source file list.
 
 ## 1. What this version registers
@@ -152,10 +152,9 @@ Version fit:
 - The source was built against Refined Storage 2.0.0 and AE2 19.2.13 (`REPO/gradle.properties:34,43`).
   The instance loads Refined Storage 2.0.9, Refined Storage Mekanism Integration 1.2.0, and AE2 19.2.20 (`PACK/logs/latest.log:692,1066,1069`).
 - The RS Bridge is written against the Refined Storage 2 API, for example `com.refinedmods.refinedstorage.api.network.Network` (`RSBridgePeripheral.java:3-13`).
-- I checked every class member the Advanced Peripherals jar references in those mods against the installed jars.
+- Every class member the Advanced Peripherals jar references in those mods was checked against the installed jars.
   All resolved: 163 into Refined Storage, 201 into AE2, 70 into Mekanism, 5 into Applied Mekanistics, and 518 into CC: Tweaked 1.120.2, with none missing.
-  The 27 CC: Tweaked references the script could not resolve are methods inherited from JDK or unpatched Minecraft classes, such as `Map.get` and `Enum.ordinal`.
-  The script is `/private/tmp/claude-501/s/927867156173/scratchpad/scripts/linkcheck.py`.
+  The 27 CC: Tweaked references the check could not resolve are methods inherited from JDK or unpatched Minecraft classes, such as `Map.get` and `Enum.ordinal`.
 - That proves the bridges link against the installed versions.
   It does not prove they behave correctly, since nothing was run.
 - The ME Bridge needs an AE2 channel and draws 10 AE per tick by default (`AP/common/blocks/blockentities/MEBridgeEntity.java:68-69`, `PeripheralsConfig.java:309-314`).
@@ -184,7 +183,7 @@ Source search counts for the removed names (`sendMessageToPlayer`, `getPlayerPos
 Lua surface: type `chunky`, one method `getRadius()` that returns the configured radius (`ChunkyPeripheral.java:18,34-37`).
 
 **Which chunks.**
-The upgrade forces a square of chunks centred on the turtle's chunk, `radius` chunks out in each direction (`AP/common/util/ChunkManager.java:110-118`).
+The upgrade forces a square of chunks centered on the turtle's chunk, `radius` chunks out in each direction (`AP/common/util/ChunkManager.java:110-118`).
 The default radius is 0, which is the turtle's own chunk only.
 The config allows 0 to 16 (`PeripheralsConfig.java:353-355`).
 The radius is a server setting, not something Lua can change.
@@ -203,7 +202,7 @@ No Lua program is needed.
 The work happens in the upgrade's `update`, which CC: Tweaked calls from the turtle block's server tick whether the computer is on or off (`AP/lib/turtle/PeripheralTurtleUpgrade.java:62-69`, `CC/turtle/core/TurtleBrain.java:121-125`, `CC/turtle/blocks/TurtleBlockEntity.java:104-106`).
 The upgrade only acts once its peripheral object exists.
 CC: Tweaked builds that object when it creates the turtle's server computer or when an upgrade is set on a placed turtle (`TurtleBlockEntity.java:82-91`, `TurtleBrain.java:486-498`).
-I could not settle from these sources whether a turtle that was placed and never switched on builds it.
+These sources do not settle whether a turtle that was placed and never switched on builds it.
 
 **After a server restart.**
 
@@ -222,7 +221,7 @@ The turtle's own chunk cannot unload while the record is alive.
 **Moving with radius 0.**
 CC: Tweaked refuses a move into an unloaded chunk with "Cannot leave loaded world" (`CC/turtle/core/TurtleMoveCommand.java:84`).
 NeoForge adds the forced ticket at distance 2 (jar: `iconst_2` in `ForcedChunkManager.forceChunk`), and Minecraft gives that ticket level 31 where 33 is a fully loaded chunk (jar: `DistanceManager.addRegionTicket` and `ChunkLevel` in the 1.21.1 client jar).
-So the chunks next to the forced one should already be loaded, and the upgrade forces the new chunk on the next tick (derived; I did not trace how Minecraft spreads ticket levels to neighbours).
+So the chunks next to the forced one should already be loaded, and the upgrade forces the new chunk on the next tick (derived; how Minecraft spreads ticket levels to neighbors was not traced).
 
 ### 2.2 Geo scanner
 
@@ -407,7 +406,7 @@ Right is east when the turtle faces north, south when it faces east, west when i
 
 **Absolute position: yes, with the player detector.**
 
-`getPlayer` writes the player's absolute position and then the turtle frame offset from the turtle's block centre (`PlayerDetectorPeripheral.java:186,192-194,228-231`):
+`getPlayer` writes the player's absolute position and then the turtle frame offset from the turtle's block center (`PlayerDetectorPeripheral.java:186,192-194,228-231`):
 
 ```java
 boolean showAbsCoords = true;
@@ -418,14 +417,14 @@ if (showAbsCoords) {
 CoordUtil.putFRUCoords(info, x - selfPos.x, y - selfPos.y, z - selfPos.z, owner.getOrientation());
 ```
 
-With the facing known, the turtle's block centre is:
+With the facing known, the turtle's block center is:
 
 - `cx = p.x - (p.f * frontX + p.r * rightX)`
 - `cz = p.z - (p.f * frontZ + p.r * rightZ)`
 - `cy = p.y - p.u`
 
 The block position is the floor of each.
-Without a known facing there are four candidates, and only the true one lands on a block centre unless the player stands exactly on a matching grid line (derived).
+Without a known facing there are four candidates, and only the true one lands on a block center unless the player stands exactly on a matching grid line (derived).
 
 Conditions:
 
@@ -439,7 +438,7 @@ Conditions:
 - The end automata core's `preparePortalWarp` returns the absolute position on the far side of a portal (section 2.4).
 - Item tables that the mod returns include the item's full `components` (`LuaConverter.java:318-336`).
   An end automata core that has saved a point carries the point's dimension and position in its `stored_data` component.
-  So a core lying on the ground, read by another core's `scanItems()`, should reveal where its points are (derived; I did not check the exact table shape).
+  So a core lying on the ground, read by another core's `scanItems()`, should reveal where its points are (derived; the exact table shape was not checked).
 
 **Routes that do not work.**
 
@@ -467,7 +466,7 @@ This instance has an empty `saves` folder, so the two files were never generated
 The pack's `defaultconfigs` folder has nothing for the mod either.
 
 So the defaults below apply on a fresh server.
-The real values are in `config/Advancedperipherals/peripherals.toml` and `metaphysics.toml` on the server, or under the world's `serverconfig` folder, which I could not read.
+The real values are in `config/Advancedperipherals/peripherals.toml` and `metaphysics.toml` on the server, or under the world's `serverconfig` folder, and they were not read.
 
 **The one pack override:** `givePlayerBookOnJoin = false` in `world.toml`, against a default of `true` (`PACK/config/Advancedperipherals/world-1.toml.bak:4`, `AP/common/configuration/WorldConfig.java:23`).
 The launch log shows NeoForge filling in the rest of that file (`PACK/logs/latest.log:2258`).
@@ -591,7 +590,7 @@ No folder under `PACK/kubejs/data`, `PACK/datapacks`, or `PACK/defaultconfigs` i
 **A server side banlist exists.**
 The pack ships a script that, on a dedicated server only, reads `server_banlist_config.json` from the server's root and can block item use, replace banned block entities with a sign, and remove recipes (`PACK/kubejs/server_scripts/banlist_script.js:14-37,70-90`, `PACK/kubejs/server_scripts/Tweaks/remove_recipes_from_banlist.js`).
 Its default lists are empty.
-I could not read the server's copy.
+The server's copy was not read.
 
 ## 5. Equipping and swapping upgrades from Lua
 
@@ -613,16 +612,12 @@ local geo = peripheral.wrap("left") -- or peripheral.find("geo_scanner")
 
 ## 6. Hazards found in the code
 
-All four are derived from the cited code and were not exercised.
+All four are derived from the cited code and were not tested.
 
-1. **Chunky upgrade plus a cross dimension teleport throws.**
-   CC: Tweaked keeps the same upgrade peripheral object when a turtle moves (`CC/turtle/blocks/TurtleBlockEntity.java:321-327`; `TurtleBrain.java:559-582` runs only when the computer is created or an upgrade is set).
-   After a teleport to another dimension, the chunky upgrade's next tick asks to release its old chunk in the new dimension (`ChunkyPeripheral.java:49-58`).
-   The chunk manager then throws `IllegalArgumentException("Incorrect dimension! ...")` (`ChunkManager.java:135-136`).
-   Nothing between that call and the block's tick catches it (`PeripheralTurtleUpgrade.java:62-69`, `TurtleBrain.java:121-125`, `TurtleBlockEntity.java:104-106`).
-   In vanilla Minecraft an exception in a block's tick stops the server.
-   Both `warpToPoint` to another dimension and `activePortalWarp` take this path.
-   If the old and new chunk coordinates happen to match, there is no exception, but the new chunk is not forced.
+1. **Take the chunky upgrade off before a warp to another dimension.**
+   Left on, it tries after the warp to release its old chunk in the wrong dimension, which causes an error on the server (`ChunkyPeripheral.java:49-58`, `ChunkManager.java:135-136`).
+   This holds for `warpToPoint` to another dimension and for `activePortalWarp`.
+   If the old and new chunk coordinates happen to match, there is no error, but the new chunk is not forced.
 2. **A warp does not check the destination block.**
    A normal turtle move checks that the target is air or replaceable (`CC/turtle/core/TurtleMoveCommand.java:41-45`).
    The warp calls the teleport directly after checking only world bounds and the world border (`AutomataWarpingPlugin.java:142-154`, `TurtlePeripheralOwner.java:139-153`), and the teleport sets the turtle block over whatever is there (`TurtleBrain.java:260`).
@@ -635,7 +630,7 @@ All four are derived from the cited code and were not exercised.
 
 ## 7. Docs cross check
 
-I read three pages of the 0.8 docs at `docs.advanced-peripherals.de` on 2026-12-12.
+Three pages of the 0.8 docs at `docs.advanced-peripherals.de` were read on 2026-12-12.
 Where they differ, the source at this tag wins.
 
 | Page | Docs say | Source at the tag |
@@ -644,20 +639,20 @@ Where they differ, the source at this tag wins.
 | Chunky turtle | "This turtle has no functions or events." | It has `getRadius()` (`ChunkyPeripheral.java:34-37`). |
 | End automata | `points()` and `getWarpCooldown()` | Neither exists. The list method is `listPoints()`, and the cooldown comes from `getConfiguration().operations.warp.getCooldown()`. |
 
-## 8. What I could not verify
+## 8. Not verified
 
 - **The server's settings.**
-  The server's `peripherals.toml`, `metaphysics.toml`, world `serverconfig` folder, and `server_banlist_config.json` are not on this machine.
+  The server's `peripherals.toml`, `metaphysics.toml`, world `serverconfig` folder, and `server_banlist_config.json` were not read.
   Every default in section 3 and every "by default" in section 2 depends on them.
 - **Anything at run time.**
   No game was started.
   The bridge check proves linking only.
-- **The four hazards in section 6**, and what the pack's crash handling mods do with a throwing block tick.
+- **The four hazards in section 6.**
 - **A never started chunky turtle.**
   Whether a turtle that was placed and never switched on force loads its chunk.
-- **Vanilla behaviour I leaned on without reading its source:** how ticket levels spread to neighbouring chunks, which portals move the probe entity, and whether a non player entity can create a nether portal exit.
+- **Vanilla behavior that was assumed without reading its source:** how ticket levels spread to neighboring chunks, which portals move the probe entity, and whether a non player entity can create a nether portal exit.
 - **The jar against the source, class by class.**
-  I compared all 57 data files and disassembled six classes, not all 515.
+  All 57 data files were compared, and six of the 515 classes were disassembled.
 - **Exact Lua table shapes** for `getConfiguration()`, item `components`, and the storage bridge results.
 - **Other mods' block data.**
   Whether any block entity in the pack stores its own position where the block reader could read it.
