@@ -107,6 +107,8 @@ The rest go away by themselves, and what they drop falls down.
 With `leaves=False`, it digs only the leaves in its way.
 A spruce with a trunk of 2 by 2 then takes 2 to 3 minutes and 80 to 140 fuel, but drops only about two saplings, and the next one takes four.
 
+`plant_tree(turtle, x, y, z, 2)` plants four spruce saplings for such a tree, and without the 2 a single one.
+
 - The leaves go first, and then the logs from the top down.
   So if the job is cut off, the tree still stands on its lowest log, and starting the job again finishes it.
   Leaves that it misses then go away by themselves.

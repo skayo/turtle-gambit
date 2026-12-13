@@ -127,6 +127,28 @@ async def test_no_log_is_left_after_a_job_that_was_cut_off_is_started_again(
     assert LOG not in turtle.blocks.values()
 
 
+async def test_a_wide_tree_is_planted_only_with_enough_saplings(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.slots[4] = {"name": "minecraft:spruce_sapling", "count": 3}
+    failed = await control_server.turtles("run", 7, "plant_tree", 2, 64, -5, 2, "--wait")
+    assert failed.text.endswith("a tree at 2 64 -5 takes 4 minecraft:spruce_sapling, and the turtle has fewer"), (
+        failed.text
+    )
+
+    planted_below: list[Place] = []
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        if command["action"] == "placeDown" and turtle.position is not None:
+            planted_below.append(turtle.position.beside("down"))
+        return turtle.obey(command)
+
+    turtle.answers = obey
+    turtle.slots[9] = {"name": "minecraft:spruce_sapling", "count": 1}
+    await control_server.turtles("send", 7, "detect")  # tells the control server what the turtle holds now
+    planted = await control_server.turtles("run", 7, "plant_tree", 2, 64, -5, 2, "--wait")
+    assert planted.exit_code == 0, planted.text
+    assert sorted(planted_below) == [(2, 64, -5), (2, 64, -4), (3, 64, -5), (3, 64, -4)]
+
+
 async def test_where_no_tree_stands_the_job_says_so(control_server: ControlServer, turtle: FakeTurtle):
     turtle.blocks = {(0, 64, -5): STONE}
     failed = await control_server.turtles("run", 7, "fell_tree", 0, 64, -5, "--wait")

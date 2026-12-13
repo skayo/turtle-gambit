@@ -4,6 +4,7 @@ from contextlib import suppress
 from scripts.dig_step import DIG, INSPECT, dig_step
 from scripts.go_beside import go_beside
 from scripts.go_to import go_to
+from scripts.plant_tree import plant, trunk_of
 from scripts.vein import IN_REACH
 from server.fleet import CannotDig, NothingToDig
 from server.messages import Block, Place, Position, Side, written
@@ -37,7 +38,7 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
     if not lowest.is_log:
         raise ScriptFailed(f"no tree stands at {written((x, y, z))}, where there is {lowest.name}")
 
-    trunk = [(x + a, y, z + b) for a in range(wide) for b in range(wide)]
+    trunk = trunk_of(x, y, z, wide)
     reach = REACH_OF.get(lowest.name, REACH) if wide == 1 else REACH_OF_WIDE_TREES
     logs = _take_leaves(turtle, trunk, reach, started) if leaves else _climb(turtle)
     if wide > 1:
@@ -45,7 +46,7 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
         top = max(height for _, height, _ in logs)
         logs = {(a, height, b) for a, _, b in trunk for height in range(y, top + 1)}
     _take_logs(turtle, logs)
-    _plant(turtle, trunk, lowest.name.replace("_log", "_sapling"))
+    plant(turtle, trunk, lowest.name.replace("_log", "_sapling"), digs=_is_grown_leaf)
     go_to(turtle, *beside, digs=_is_grown_leaf)
 
 
@@ -155,17 +156,6 @@ def _take_logs(turtle: Turtle, logs: set[Place]) -> None:
         go_to(turtle, *_above(log), look=False, digs=_is_grown_leaf)
         with suppress(NothingToDig):
             turtle.digDown()
-
-
-def _plant(turtle: Turtle, trunk: list[Place], sapling: str) -> None:
-    """Puts a sapling where each log stood on the ground. With too few for all of them, no such tree would grow."""
-    if sum(stack.count for stack in turtle.slots if stack and stack.name == sapling) < len(trunk):
-        return
-    for place in sorted(trunk, key=lambda place: distance(_above(place), turtle.position.place)):
-        go_to(turtle, *_above(place), digs=_is_grown_leaf)
-        turtle.select(next(slot for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name == sapling))
-        turtle.placeDown()
-        turtle.inspectDown()  # puts it on the map, so that no turtle tries to go through it
 
 
 def _above(place: Place) -> Place:
