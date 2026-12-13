@@ -180,6 +180,18 @@ async def test_a_changed_script_takes_no_restart(control_server: ControlServer, 
     assert turtle.position == Position(0, 65, 0, "west")
 
 
+async def test_a_script_tells_whoever_waits_for_it_what_it_returns(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script("tells", "def tells(turtle):\n    return 'two lines\\nof text'\n")
+    told = await control_server.turtles("run", 7, "tells", "--wait")
+    assert told.text.splitlines()[2:] == ["two lines", "of text"]
+
+    # A script that others call can return anything to them.
+    control_server.write_script("counts", "def counts(turtle):\n    return [1, 2]\n")
+    counted = await control_server.turtles("run", 7, "counts", "--wait")
+    assert counted.exit_code == 0
+    assert len(counted.text.splitlines()) == 2
+
+
 async def test_a_job_that_cannot_start_is_refused(control_server: ControlServer, turtle: FakeTurtle):
     async def refusal(*arguments: object) -> str:
         refused = await control_server.turtles("run", 7, *arguments)

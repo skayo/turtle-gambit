@@ -48,7 +48,9 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("id", type=int, metavar="ID")
     command.add_argument("script", metavar="SCRIPT")
     command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 63 -40 look=false")
-    command.add_argument("--wait", action="store_true", help="wait until the job ends, and exit with 1 if it fails")
+    command.add_argument(
+        "--wait", action="store_true", help="wait until the job ends, print what it tells, and exit with 1 if it fails"
+    )
     command.set_defaults(run=_run)
 
     command = commands.add_parser("cancel", help="end a turtle's job for good, and drop the jobs behind it")
@@ -162,6 +164,8 @@ def _run(asked: argparse.Namespace) -> int:
         time.sleep(0.2)
         job = _request("GET", f"/jobs/{job['id']}")
     print(_job(job))
+    if job["report"]:
+        print(job["report"])
     return 0 if job["state"] == "done" else 1
 
 

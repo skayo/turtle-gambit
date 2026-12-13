@@ -146,10 +146,10 @@ class _Run:
         # A script that is busy with something other than a command has to be interrupted.
         interrupt(self._thread)
 
-    def _end(self, state: JobState, problem: str | None = None) -> None:
+    def _end(self, state: JobState, problem: str | None = None, report: str | None = None) -> None:
         if self.job.state != "running":
             return
-        self.job.state, self.job.problem, self.job.ended = state, problem, time.time()
+        self.job.state, self.job.problem, self.job.report, self.job.ended = state, problem, report, time.time()
         log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
         self._store.save_job(self.job)
         gets_second_try = self.job.gets_second_try and self._store.is_active(self.job.goal)
@@ -159,8 +159,9 @@ class _Run:
 
     def _work(self) -> None:
         """Runs in the script's thread."""
+        report = None
         try:
-            self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
+            report = self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
         except Interrupted:
             return
         except ConnectionLost as loss:
@@ -172,7 +173,9 @@ class _Run:
             outcome = "failed", where_it_broke(bug)
         else:
             outcome = "done", None
-        self._loop.call_soon_threadsafe(self._end, *outcome)
+        # A script that others call can return something else to them.
+        told = report if isinstance(report, str) else None
+        self._loop.call_soon_threadsafe(self._end, *outcome, told)
 
     def _command(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         """Runs in the script's thread, and returns what the turtle's function returned."""

@@ -20,6 +20,7 @@ def climb(turtle: Turtle, height: int) -> None:
 `turtles run 5 climb 20` starts it as a job on turtle 5, and `--wait` waits until the job ends.
 The values on the command line go to the parameters after the turtle, in order or by name, as in `height=20`.
 Give every parameter a type, so that a wrong value is refused before the job starts.
+If a script returns text, `--wait` prints it.
 
 ## What a call does
 

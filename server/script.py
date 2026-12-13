@@ -26,7 +26,7 @@ FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for
 GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
 
-type Script = Callable[..., None]
+type Script = Callable[..., object]
 
 
 class JobRefused(Exception):

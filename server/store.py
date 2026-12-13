@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     started REAL,
     ended REAL,
     goal INTEGER,
-    second_try_of INTEGER
+    second_try_of INTEGER,
+    report TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
 CREATE TABLE IF NOT EXISTS goals (
@@ -67,7 +68,7 @@ NEWER_COLUMNS = {
         "totals TEXT",
         "parked INTEGER NOT NULL DEFAULT 0",
     ],
-    "jobs": ["goal INTEGER", "second_try_of INTEGER"],
+    "jobs": ["goal INTEGER", "second_try_of INTEGER", "report TEXT"],
 }
 
 
@@ -133,6 +134,8 @@ class Job(Struct):
     """The goal that gave the job, or None for one that a person started."""
     second_try_of: int | None = None
     """The job that failed before, when this one does the same again."""
+    report: str | None = None
+    """The text that its script returned, for whoever started it."""
 
     @property
     def gets_second_try(self) -> bool:
@@ -240,8 +243,8 @@ class Store:
 
     def save_job(self, job: Job) -> None:
         self._db.execute(
-            "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ? WHERE id = ?",
-            (job.state, job.problem, job.started, job.ended, job.id),
+            "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ?, report = ? WHERE id = ?",
+            (job.state, job.problem, job.started, job.ended, job.report, job.id),
         )
         self._feed.turtle_changed(job.turtle)
 
@@ -306,7 +309,7 @@ class Store:
 
     def _jobs(self, which: str, *values: int) -> Iterator[Job]:
         rows = self._db.execute(
-            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of "
+            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of, report "
             f"FROM jobs {which}",
             values,
         )
