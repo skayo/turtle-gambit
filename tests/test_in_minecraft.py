@@ -137,8 +137,7 @@ async def test_a_turtle_leaves_containers_and_computers_alone(control_server: Co
 
 async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 8)
-    minecraft.run("item replace block 8 -60 8 container.1 with minecraft:chest")
-    minecraft.run("item replace block 8 -60 8 container.5 with minecraft:coal 37")
+    minecraft.fill_turtle(8, -60, 8, slot1="minecraft:chest 1", slot5="minecraft:coal 37")
     await control_server.turtles("send", 7, "select", 2)
 
     async with control_server.open_page() as page:
@@ -155,7 +154,7 @@ async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: Cont
         [chest] = [block for block in news["blocks"] if block["name"] == "minecraft:chest"]
         assert (chest["state"]["facing"], chest["places"]) == ("south", [[8, -60, 7]])
 
-        minecraft.run("item replace block 8 -60 8 container.1 with minecraft:crafting_table")
+        minecraft.fill_turtle(8, -60, 8, slot1="minecraft:crafting_table 1")
         await control_server.turtles("send", 7, "equipLeft")
         [known] = (await page.wait_for(id=7))["turtles"]
         assert known["equipment"]["left"] == "minecraft:crafting_table"

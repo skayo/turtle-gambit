@@ -84,6 +84,17 @@ class Minecraft:
         kept = f'{{ComputerId:{id},Fuel:1000,On:1b,RightUpgrade:{{id:"minecraft:diamond_pickaxe"}}}}'
         self.run(f"setblock {x} {y} {z} computercraft:turtle_normal[facing=north]{kept}")
 
+    def fill_turtle(self, x: int, y: int, z: int, **slots: str) -> None:
+        """Puts these items into a turtle and takes out all others, as in `slot5="minecraft:coal 37"`, counted from 0.
+
+        After `item replace`, the turtle's program hears of the items only once something else happens to the turtle.
+        """
+        items = ",".join(
+            f'{{Slot:{slot.removeprefix("slot")}b,id:"{item.split()[0]}",count:{item.split()[1]}}}'
+            for slot, item in slots.items()
+        )
+        self.run(f"data merge block {x} {y} {z} {{Items:[{items}]}}")
+
     def turtle_is_at(self, id: int, x: int, y: int, z: int, facing: str) -> bool:
         return self.is_block(f"computercraft:turtle_normal[facing={facing}]{{ComputerId:{id}}}", x, y, z)
 
