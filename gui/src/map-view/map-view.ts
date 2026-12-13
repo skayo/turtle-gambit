@@ -89,6 +89,7 @@ export class MapView {
       this.renderer.domElement,
       () => this.requestFrame(),
       () => this.tellWayBack(),
+      (eye, place) => this.faces.canSee(eye, place),
     );
     this.keys = new FlightKeys(document, () => this.requestFrame());
     this.listenForClicks(onOpen);

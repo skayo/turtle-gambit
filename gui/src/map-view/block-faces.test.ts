@@ -2,20 +2,31 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Vector3 } from "three";
 import { BlockShapes } from "../block-shapes.ts";
-import { NO_PACK } from "../pack-index.ts";
+import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld } from "../seen-world.ts";
+import { CLEAR, plainBox, WHOLE_BLOCK } from "../shape.ts";
 import type { Position } from "../world.ts";
 import { BlockFaces } from "./block-faces.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 
+const PACK: PackIndex = {
+  ...NO_PACK,
+  blocks: { glass: [0, 0] },
+  rules: [{ variants: [{ state: "", choices: [{ model: 0 }] }] }],
+  models: [[0, 0]],
+  shapes: [[plainBox(...WHOLE_BLOCK)]],
+  tiles: [[1, 0, 1, CLEAR]],
+};
+
 const STONE = { name: "stone", state: {} };
+const GLASS = { name: "glass", state: {} };
 const FLOOR: Position = { x: 900, y: -54, z: 40 };
 const CEILING: Position = { x: 900, y: -52, z: 40 };
 const TUNNEL: Position = { x: 900, y: -53, z: 40 };
 
 function emptyMap(): { seen: SeenWorld; faces: BlockFaces } {
   const seen = new SeenWorld();
-  const shapes = new BlockShapes(NO_PACK);
+  const shapes = new BlockShapes(PACK);
   const pictures = new SheetPictures([], []);
   return { seen, faces: new BlockFaces(seen, shapes, pictures) };
 }
@@ -48,6 +59,41 @@ test("the pointer finds whatever shows first, a block or a dark wall", () => {
   seen.see(at(900), null);
   assert.deepEqual(pointedAt(), at(901));
   assert.equal(faces.wholeAt(at(901)).length, 6);
+});
+
+test("a floor above a tunnel hides what's in it, and plain rock doesn't", () => {
+  const { seen, faces } = emptyMap();
+  const turtle = new Vector3(900, -53, 40);
+  const eye = new Vector3(900.3, -48, 40.2);
+  seen.see(TUNNEL, null);
+  seen.see(CEILING, STONE);
+  assert.equal(faces.canSee(eye, turtle), true);
+
+  seen.see({ ...CEILING, y: -51 }, null);
+  assert.equal(faces.canSee(eye, turtle), false);
+  assert.equal(faces.canSee(eye, new Vector3(900, -52, 40)), true);
+});
+
+test("a dark wall hides what's behind it, and not what's in front", () => {
+  const { seen, faces } = emptyMap();
+  const turtle = new Vector3(900, -53, 40);
+  seen.see(TUNNEL, null);
+  seen.see({ ...TUNNEL, z: 43 }, null);
+
+  assert.equal(faces.canSee(new Vector3(900, -53, 41), turtle), true);
+  assert.equal(faces.canSee(new Vector3(900, -53, 43), turtle), false);
+});
+
+test("glass hides nothing, and the pointer still finds it", () => {
+  const { seen, faces } = emptyMap();
+  const turtle = new Vector3(900, -53, 40);
+  const eye = new Vector3(900, -53, 43);
+  const at = (z: number): Position => ({ ...TUNNEL, z });
+  for (const z of [40, 42, 43]) seen.see(at(z), null);
+  seen.see(at(41), GLASS);
+
+  assert.equal(faces.canSee(eye, turtle), true);
+  assert.deepEqual(faces.pointedAt(eye, new Vector3(0, 0, -1)), at(41));
 });
 
 test("a wall right at the eye doesn't show, and the pointer looks past it", () => {

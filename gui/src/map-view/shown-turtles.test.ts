@@ -38,6 +38,7 @@ function shownFrom(blocksAway: number, places: Record<number, Vector3>) {
     canvas,
     () => {},
     () => {},
+    () => true,
   );
   view.fit(WINDOW, undefined);
   view.camera.position.set(0, 0, blocksAway);

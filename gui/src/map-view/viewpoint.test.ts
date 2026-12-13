@@ -15,11 +15,13 @@ const STILL: Flight = {
 };
 
 let isMotionReduced = false;
+let canSee = (_eye: Vector3, _place: Vector3) => true;
 Object.assign(globalThis, {
   matchMedia: () => ({ matches: isMotionReduced }),
 });
 beforeEach(() => {
   isMotionReduced = false;
+  canSee = () => true;
 });
 
 /** A view of a turtle in the middle of a mine 40 blocks long and wide. */
@@ -30,6 +32,7 @@ function viewOfMine() {
     style: {},
     clientWidth: WINDOW.width,
     clientHeight: WINDOW.height,
+    getBoundingClientRect: () => ({ left: 0, top: 0, ...WINDOW }),
     setPointerCapture() {},
     releasePointerCapture() {},
   });
@@ -38,6 +41,7 @@ function viewOfMine() {
     canvas as unknown as HTMLElement,
     () => {},
     () => letGo.times++,
+    (eye, place) => canSee(eye, place),
   );
   view.fit(WINDOW, undefined);
   view.startAt(START);
@@ -55,17 +59,18 @@ function viewOfMine() {
     send(page, "pointermove", 700 + x, 450 + y);
     send(page, "pointerup", 700 + x, 450 + y);
   };
-  const zoomOut = () => {
-    for (let i = 0; i < 200; i++) {
-      const event = Object.assign(new Event("wheel"), { deltaY: 100 });
-      canvas.dispatchEvent(event);
+  const wheel = (deltaY: number, times: number, x = 720, y = 450) => {
+    for (let i = 0; i < times; i++) {
+      const at = { clientX: x, clientY: y, deltaY };
+      canvas.dispatchEvent(Object.assign(new Event("wheel"), at));
     }
   };
+  const zoomOut = () => wheel(100, 200);
   const fly = (flight: Partial<Flight>) => {
     view.fly({ ...STILL, ...flight });
     view.advance(START, 100);
   };
-  return { view, drag, zoomOut, fly, letGo };
+  return { view, drag, wheel, zoomOut, fly, letGo };
 }
 
 function shownAt(view: Viewpoint, point: Vector3): [x: number, y: number] {
@@ -171,6 +176,43 @@ test("going back brings the turtle to the middle, and up close", () => {
 
   assert.deepEqual(shownAt(view, START), [720, 450]);
   assert.ok(view.camera.position.distanceTo(START) < 8);
+});
+
+test("a hidden turtle is shown from the nearest side that nothing hides", () => {
+  const { view } = viewOfMine();
+  const before = view.camera.position.clone().sub(START);
+  canSee = (eye, turtle) => eye.x < turtle.x;
+
+  view.goTo(START, 1000);
+  view.advance(START, 1250);
+  view.advance(START, 1500);
+
+  const after = view.camera.position.clone().sub(START);
+  const turned = before.clone().applyAxisAngle(new Vector3(0, 1, 0), -1);
+  assert.deepEqual(shownAt(view, START), [720, 450]);
+  assert.ok(after.x < 0);
+  assert.ok(Math.abs(after.y - before.y) < 1e-6, "from as high as before");
+  assert.ok(after.angleTo(turned) < before.angleTo(turned));
+});
+
+test("a turtle that's hidden from all around is shown from where the view was", () => {
+  const { view } = viewOfMine();
+  const before = view.camera.position.clone();
+  canSee = () => false;
+
+  view.goTo(START, 1000);
+  view.advance(START, 1500);
+
+  assert.ok(view.camera.position.distanceTo(before) < 1e-6);
+});
+
+test("the map opens on the side of the turtle that nothing hides", () => {
+  canSee = (eye, turtle) => eye.z < turtle.z;
+
+  const { view } = viewOfMine();
+
+  assert.ok(view.camera.position.z < START.z);
+  assert.deepEqual(shownAt(view, START), [720, 450]);
 });
 
 test("following again keeps the distance", () => {

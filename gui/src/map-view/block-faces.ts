@@ -10,10 +10,10 @@ import {
 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
-import type { Quad } from "../shape.ts";
+import { CLEAR, type Quad } from "../shape.ts";
 import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
-import { cellsAlong, meets } from "./ray.ts";
+import { cellsAlong, distanceAlong } from "./ray.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 
 const SECTION = 16;
@@ -172,23 +172,43 @@ export class BlockFaces {
     return moving;
   }
 
-  /** The first block that a ray from the eye meets, or place behind a dark wall. */
+  /** The block that shows in some direction, or the place behind a dark wall. */
   pointedAt(eye: Vector3, toward: Vector3): Position | undefined {
-    const builder = new FaceBuilder(this.seen, this.shapes);
-    for (const cell of cellsAlong(eye, toward, REACH)) {
-      const faces = builder.facesAt(cell);
-      if (faces.some((quad) => meets(eye, toward, cell, quad))) return cell;
+    return this.firstAlong(eye, toward, REACH, () => true);
+  }
 
-      const walls = builder.unseenWallsOf(cell);
-      const wall = walls.find(([quad, next]) => meets(eye, toward, next, quad));
-      if (wall) return wall[1];
-    }
-    return undefined;
+  /** Whether nothing hides a place from an eye, apart from water and glass. */
+  canSee(eye: Vector3, place: Vector3): boolean {
+    const toward = place.clone().sub(eye);
+    const reach = toward.length();
+    const hides = ({ tile }: Quad) => tile[3] !== CLEAR;
+    const first = this.firstAlong(eye, toward.normalize(), reach, hides);
+    return !first || keyOf(first) === keyOf(place);
   }
 
   /** All the faces of what's at a position, hidden ones too. */
   wholeAt(position: Position): readonly Quad[] {
     return new FaceBuilder(this.seen, this.shapes).wholeAt(position);
+  }
+
+  private firstAlong(
+    eye: Vector3,
+    toward: Vector3,
+    reach: number,
+    counts: (quad: Quad) => boolean,
+  ): Position | undefined {
+    const builder = new FaceBuilder(this.seen, this.shapes);
+    const isMet = (quad: Quad, cell: Position) => {
+      const distance = distanceAlong(eye, toward, cell, quad) ?? Infinity;
+      return distance < reach && counts(quad);
+    };
+    for (const cell of cellsAlong(eye, toward, reach)) {
+      if (builder.facesAt(cell).some((quad) => isMet(quad, cell))) return cell;
+      const walls = builder.unseenWallsOf(cell);
+      const wall = walls.find(([quad, next]) => isMet(quad, next));
+      if (wall) return wall[1];
+    }
+    return undefined;
   }
 
   private sectionAround(position: Position): Section {

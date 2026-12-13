@@ -37,20 +37,21 @@ export function* cellsAlong(
   }
 }
 
-/** Whether the front of a face of the block in a cell shows along a ray. */
-export function meets(
+/** How far along a ray the front of a face of the block in a cell is, if it shows. */
+export function distanceAlong(
   from: Vector3,
   toward: Vector3,
   { x, y, z }: Position,
   { corners }: Quad,
-): boolean {
+): number | undefined {
   const lowCorner = new Vector3(x - 0.5, y - 0.5, z - 0.5);
   const ray = new Ray(from.clone().sub(lowCorner), toward);
   const [a, b, c, d] = corners.map((corner) => new Vector3(...corner));
-  if (!a || !b || !c || !d) return false;
+  if (!a || !b || !c || !d) return undefined;
   const met = new Vector3();
   const isMet =
     ray.intersectTriangle(a, b, c, true, met) ??
     ray.intersectTriangle(a, c, d, true, met);
-  return isMet !== null && met.distanceTo(ray.origin) > NEAREST;
+  const distance = met.distanceTo(ray.origin);
+  return isMet && distance > NEAREST ? distance : undefined;
 }

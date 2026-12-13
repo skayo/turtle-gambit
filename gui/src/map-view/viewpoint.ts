@@ -1,4 +1,11 @@
-import { Box3, Frustum, MathUtils, PerspectiveCamera, Vector3 } from "three";
+import {
+  Box3,
+  Frustum,
+  MathUtils,
+  Object3D,
+  PerspectiveCamera,
+  Vector3,
+} from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Position } from "../world.ts";
 import { progressOf } from "./motion.ts";
@@ -28,7 +35,22 @@ const GLIDE_MS = 500;
 // As fast as in the game from the usual distance, and faster from farther away.
 const DISTANCES_A_SECOND = 1.4;
 const TURN_A_SECOND = Math.PI / 2;
+// From none at all to halfway around, either way.
+const TURNS = [0, 1, -1, 2, -2, 3, -3, 4].map(
+  (eighth) => (eighth * Math.PI) / 4,
+);
 const HALVINGS_A_SECOND = 2.5;
+
+/** Where the view goes by itself, from where it was. */
+type Glide = {
+  since: number;
+  away: Vector3;
+  turn: number;
+  from: number;
+  to: number;
+  /** The share of it that's left. */
+  left: number;
+};
 
 /**
  * Where the map is seen from. It follows one turtle until someone drags or flies
@@ -39,26 +61,33 @@ export class Viewpoint {
 
   private readonly controls: OrbitControls;
   private readonly onLetGo: () => void;
+  private readonly canSee: (eye: Vector3, place: Vector3) => boolean;
   private readonly seen = new Box3();
   private readonly turtle = new Vector3();
   private size: Size = { width: 1, height: 1 };
   private cover: Box | undefined;
   private isLetGo = false;
-  private glide:
-    | { since: number; away: Vector3; from: number; to: number }
-    | undefined;
+  private glide: Glide | undefined;
 
-  constructor(canvas: HTMLElement, onMove: () => void, onLetGo: () => void) {
+  constructor(
+    canvas: HTMLElement,
+    onMove: () => void,
+    onLetGo: () => void,
+    canSee: (eye: Vector3, place: Vector3) => boolean,
+  ) {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.minDistance = CLOSEST;
     this.controls.addEventListener("change", onMove);
     this.onLetGo = onLetGo;
+    this.canSee = canSee;
   }
 
   startAt(turtle: Vector3): void {
     this.turtle.copy(turtle);
     this.controls.target.copy(turtle);
     this.camera.position.copy(turtle).add(CLOSE_UP);
+    const distance = CLOSE_UP.length();
+    this.moveTo(turtle, distance, this.turnToSee(turtle, distance));
   }
 
   /** Lets the view be dragged this far, and back away until this fits too. */
@@ -104,13 +133,15 @@ export class Viewpoint {
   /** Brings a turtle to the middle and follows it, from as far away as now. */
   follow(turtle: Vector3, now: number): void {
     const isThere = this.isFollowing && this.slipFrom(turtle) <= SLIP_PX;
-    if (!isThere) this.glideTo(turtle, now, this.controls.getDistance());
+    if (isThere) return;
+    this.glide = this.wayTo(turtle, now, this.controls.getDistance(), 0);
+    this.holdOnTo(turtle);
   }
 
   /** Brings a turtle to the middle and follows it, from up close. */
   goTo(turtle: Vector3, now: number): void {
-    const distance = this.controls.getDistance();
-    this.glideTo(turtle, now, Math.min(distance, CLOSE_UP.length()));
+    this.glide = this.wayUpTo(turtle, now);
+    this.holdOnTo(turtle);
   }
 
   /** Flies as in spectator mode, where ahead is level even while looking down. */
@@ -134,21 +165,23 @@ export class Viewpoint {
     let distance = controls.getDistance();
     // Only a drag or a flight moves the center off the turtle.
     if (this.isFollowing && !glide && this.slipFrom(this.turtle) > SLIP_PX) {
-      this.isLetGo = true;
-      this.onLetGo();
+      this.letGo();
     }
 
+    let turn = 0;
     if (glide) {
       const left = (1 - progressOf(glide.since, GLIDE_MS, now)) ** 3;
       center.copy(turtle).addScaledVector(glide.away, left);
       distance = MathUtils.lerp(glide.to, glide.from, left);
+      turn = glide.turn * (glide.left - left);
+      glide.left = left;
       if (left === 0) this.glide = undefined;
     } else if (this.isFollowing) {
       center.add(turtle).sub(this.turtle);
     }
     this.turtle.copy(turtle);
     this.seen.expandByPoint(turtle).clampPoint(center, center);
-    this.moveTo(center, distance);
+    this.moveTo(center, distance, turn);
     return this.glide !== undefined;
   }
 
@@ -191,12 +224,40 @@ export class Viewpoint {
     return this.window.height / (BLOCKS_TALL_AT_1 * distance);
   }
 
-  private glideTo(turtle: Vector3, since: number, to: number): void {
-    const away = this.controls.target.clone().sub(turtle);
-    const from = this.controls.getDistance();
-    this.glide = { since, away, from, to };
+  private holdOnTo(turtle: Vector3): void {
     this.turtle.copy(turtle);
     this.isLetGo = false;
+  }
+
+  private letGo(): void {
+    if (this.isLetGo) return;
+    this.isLetGo = true;
+    this.onLetGo();
+  }
+
+  private wayUpTo(place: Vector3, now: number): Glide {
+    const to = Math.min(this.controls.getDistance(), CLOSE_UP.length());
+    return this.wayTo(place, now, to, this.turnToSee(place, to));
+  }
+
+  private wayTo(
+    place: Vector3,
+    since: number,
+    to: number,
+    turn: number,
+  ): Glide {
+    const away = this.controls.target.clone().sub(place);
+    const from = this.controls.getDistance();
+    return { since, away, turn, from, to, left: 1 };
+  }
+
+  /** The least that the view has to turn to see a place, or 0 if it can't. */
+  private turnToSee(place: Vector3, distance: number): number {
+    const { camera, controls } = this;
+    const offset = camera.position.clone().sub(controls.target);
+    const eyeAt = (turn: number) =>
+      turned(offset, turn).setLength(distance).add(place);
+    return TURNS.find((turn) => this.canSee(eyeAt(turn), place)) ?? 0;
   }
 
   /** How many pixels the middle of the view is off a place. */
@@ -205,12 +266,12 @@ export class Viewpoint {
     return target.distanceTo(place) * this.pixelsPerBlockAt(target);
   }
 
-  private moveTo(center: Vector3, distance: number): void {
+  private moveTo(center: Vector3, distance: number, turn: number): void {
     const { target } = this.controls;
     const { position } = this.camera;
-    const offset = position.clone().sub(target).setLength(distance);
+    const offset = turned(position.clone().sub(target), turn);
     target.copy(center);
-    position.copy(center).add(offset);
+    position.copy(center).add(offset.setLength(distance));
     this.controls.maxDistance = this.farthest;
     this.controls.update();
     this.camera.updateMatrixWorld();
@@ -223,6 +284,10 @@ export class Viewpoint {
     const fits = (2 * across) / Math.min(BLOCKS_TALL_AT_1, blocksWideAt1);
     return Math.max(fits, FARTHEST_AT_FIRST);
   }
+}
+
+function turned(offset: Vector3, turn: number): Vector3 {
+  return offset.clone().applyAxisAngle(Object3D.DEFAULT_UP, turn);
 }
 
 function narrowest({ width, height }: Size): number {
