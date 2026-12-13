@@ -13,6 +13,8 @@ import { type Json, type Pack, withNamespace } from "./pack.ts";
 /** A block model, with each picture it uses listed once. */
 export type Model = { boxes: Box[]; textures: string[] };
 
+const NAMED_LIKE_A_LIQUID = /[:/_](still|fluid|liquid|source)([/_]|$)/;
+
 /** A block model as the game puts it together out of a file and its parents. */
 export function modelOf(pack: Pack, id: string): Model {
   return modelDrawnInCode(id) ?? read(pack, { parent: id });
@@ -28,6 +30,27 @@ export function layersOf(pack: Pack, item: string): string[] {
     if (!texture) return layers;
     layers.push(texture);
   }
+}
+
+/**
+ * The pictures of a liquid, if this is the model of one. No file says so. But a
+ * liquid's model has no shape, and names only the picture of it standing still.
+ */
+export function liquidOf(
+  pack: Pack,
+  model: string,
+): { still: string; flowing: string } | undefined {
+  const family = familyOf(pack, { parent: model });
+  if (family.some(({ elements, loader }) => elements || loader)) return;
+  const still = textureOf(pack, texturesOf(family), "#particle");
+  if (!still || !NAMED_LIKE_A_LIQUID.test(still)) return;
+  const flowing = ["flow", "flowing"]
+    .flatMap((word) => [
+      still.replace(/(still|source)$/, word),
+      `${still}_${word}`,
+    ])
+    .find((name) => name !== still && pack.hasTexture(name));
+  return { still, flowing: flowing ?? still };
 }
 
 /** How far an item's model is turned from the usual view in an inventory. */

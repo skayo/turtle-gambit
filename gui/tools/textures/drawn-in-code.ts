@@ -54,8 +54,6 @@ export const BLOCKS: Record<string, Json> = {
       shulkerBox(`shulker_${color}`),
     ]),
   ),
-  "minecraft:water": { variants: { "": { model: "code:water" } } },
-  "minecraft:lava": { variants: { "": { model: "code:lava" } } },
 };
 
 /** The models those blockstates name. */
@@ -70,10 +68,6 @@ export function modelDrawnInCode(id: string): Model | undefined {
       return unfolded(RIGHT_HALF, `chest/${sheet}`);
     case "shulker_box":
       return unfolded(SHULKER_BOX, `shulker/${sheet}`);
-    case "water":
-      return fluid("water", true);
-    case "lava":
-      return fluid("lava", false);
   }
 }
 
@@ -136,22 +130,5 @@ function folded({ from, size: [width, height, depth], at: [x, y] }: Part): Box {
       0,
       ...piece.map((pixels) => (pixels * 16) / SHEET_PIXELS),
     ]),
-  };
-}
-
-function fluid(name: string, isTinted: boolean): Model {
-  const sides = ["down", "north", "east", "south", "west"] as const;
-  return {
-    boxes: [
-      {
-        from: [0, 0, 0],
-        to: [16, 128 / 9, 16],
-        faces: [
-          ["up", 0, null, isTinted, 0],
-          ...sides.map((side) => [side, 0, side, isTinted, 0] as const),
-        ],
-      },
-    ],
-    textures: [`minecraft:block/${name}_still`],
   };
 }

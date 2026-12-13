@@ -258,12 +258,8 @@ export class MapView {
       ? this.faces.blockAt(this.camera.position, this.toward(pointer))
       : undefined;
     const block = position && this.seen.blockAt(position);
-    if (block) {
-      const { quads } = this.textures.shapes.at(block, position);
-      this.outline.around(position, quads);
-    } else {
-      this.outline.hide();
-    }
+    if (block) this.outline.around(position, this.faces.wholeAt(position));
+    else this.outline.hide();
 
     this.label.hidden = !block;
     if (!block || !pointer) return;

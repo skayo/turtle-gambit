@@ -16,7 +16,7 @@ import {
 } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
 import { BLOCKS } from "./drawn-in-code.ts";
-import { layersOf, modelOf } from "./models.ts";
+import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
   decode,
@@ -283,6 +283,45 @@ test("a frame is square unless its notes give a size", () => {
   assert.deepEqual(sizeOf({}), [16, 16, 3]);
   assert.deepEqual(sizeOf({ width: 16, height: 24 }), [16, 24, 2]);
   assert.deepEqual(sizeOf({ width: 64, height: 64 }), [16, 48, 1]);
+});
+
+test("a liquid is known by the name of its only picture", () => {
+  const block = (particle: string, more = {}) => ({
+    textures: { particle: `mod:${particle}` },
+    ...more,
+  });
+  const pack = packOf(
+    {
+      [model("oil")]: block("block/oil_still"),
+      [model("brine")]: block("liquid/brine"),
+      [model("honey")]: block("block/honey/still"),
+      [model("sludge")]: block("fluid/sludge"),
+      [model("sign")]: block("block/flowering_planks"),
+      [model("tank")]: block("block/fluid", { elements: [{}] }),
+    },
+    [
+      "block/oil_still",
+      "block/oil_flow",
+      "liquid/brine",
+      "liquid/brine_flowing",
+      "block/honey/still",
+      "block/honey/flow",
+      "fluid/sludge",
+      "block/flowering_planks",
+      "block/fluid",
+    ],
+  );
+  const picturesOf = (name: string) => liquidOf(pack, `mod:block/${name}`);
+
+  assert.deepEqual(picturesOf("oil"), {
+    still: "mod:block/oil_still",
+    flowing: "mod:block/oil_flow",
+  });
+  assert.equal(picturesOf("brine")?.flowing, "mod:liquid/brine_flowing");
+  assert.equal(picturesOf("honey")?.flowing, "mod:block/honey/flow");
+  assert.equal(picturesOf("sludge")?.flowing, "mod:fluid/sludge");
+  assert.equal(picturesOf("sign"), undefined);
+  assert.equal(picturesOf("tank"), undefined);
 });
 
 test("a picture tells how much shows through it", () => {

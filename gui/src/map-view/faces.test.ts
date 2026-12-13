@@ -11,6 +11,8 @@ const HERE: Position = { x: 0, y: 0, z: 0 };
 const block = (name: string) => ({ name, state: {} });
 const [STONE, GLASS, TORCH] = [block("stone"), block("glass"), block("torch")];
 const LAMP = block("lamp");
+const WATER = block("minecraft:water");
+const WET_SLAB = { name: "slab", state: { waterlogged: true } };
 
 const one = { variants: [{ state: "", choices: [{ model: 0 }] }] };
 const PACK: PackIndex = {
@@ -20,6 +22,7 @@ const PACK: PackIndex = {
     glass: [0, 1],
     torch: [0, 2],
     lamp: [0, 3],
+    slab: [0, 4],
   },
   rules: [one],
   models: [
@@ -27,13 +30,19 @@ const PACK: PackIndex = {
     [0, 1],
     [1, 0],
     [0, 2],
+    [2, 0],
   ],
-  shapes: [[plainBox(...WHOLE_BLOCK)], [plainBox([7, 0, 7], [9, 10, 9])]],
+  shapes: [
+    [plainBox(...WHOLE_BLOCK)],
+    [plainBox([7, 0, 7], [9, 10, 9])],
+    [plainBox([0, 0, 0], [16, 8, 16])],
+  ],
   tiles: [
     [0, 0, 1, OPAQUE],
     [1, 0, 1, CLEAR],
     [2, 0, 1, OPAQUE, 7],
   ],
+  liquids: { "minecraft:water": { still: 1, flowing: 1, isTinted: true } },
 };
 
 type Place = [Position, NonNullable<Sight> | null];
@@ -146,6 +155,48 @@ test("a wall nobody has looked at turns toward the open space it borders", () =>
     assert.equal(count(unseen), 1);
     assert.deepEqual(facingOf(unseen, position), plus(minus(HERE, side), HERE));
   }
+});
+
+test("a pool shows its surface and what's under it, and no sides", () => {
+  const beside = { x: 1, y: 0, z: 0 };
+  const seen = worldOf([
+    [HERE, WATER],
+    [beside, WATER],
+    [UP, null],
+    [DOWN, STONE],
+  ]);
+
+  // The surface shows from below too.
+  assert.equal(count(facesIn(seen, [HERE]).clear), 2);
+  assert.equal(count(facesIn(seen, [DOWN]).solid), 1);
+});
+
+test("water leans toward open space, and not toward where no turtle looked", () => {
+  const isLevel = (beside: Sight) => {
+    const cells: Place[] = [
+      [HERE, WATER],
+      [UP, null],
+    ];
+    if (beside !== undefined) cells.push([{ x: 1, y: 0, z: 0 }, beside]);
+    const { position, clear } = facesIn(worldOf(cells), [HERE]);
+    const top = clear.slice(0, 6).map((corner) => position[corner * 3 + 1]);
+    return new Set(top).size === 1;
+  };
+
+  assert.equal(isLevel(undefined), true);
+  assert.equal(isLevel(STONE), true);
+  assert.equal(isLevel(null), false);
+});
+
+test("a block that stands in water shows with the water around it", () => {
+  const sides = SIDES.map((side): Place => [side, null]);
+  const { solid, clear } = facesIn(worldOf([[HERE, WET_SLAB], ...sides]), [
+    HERE,
+  ]);
+
+  assert.equal(count(solid), 6);
+  // The slab covers the water's bottom, and the other 5 faces show both ways.
+  assert.equal(count(clear), 10);
 });
 
 test("a mesh knows which of its pictures move", () => {

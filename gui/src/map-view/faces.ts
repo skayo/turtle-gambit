@@ -1,4 +1,5 @@
 import { across, type BlockShapes, isFlush } from "../block-shapes.ts";
+import { liquidFaces } from "../liquids.ts";
 import type { SeenWorld } from "../seen-world.ts";
 import {
   CLEAR,
@@ -12,7 +13,7 @@ import {
   WHITE,
   WHOLE_BLOCK,
 } from "../shape.ts";
-import { type Position, plus } from "../world.ts";
+import { type Block, type Position, plus } from "../world.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 
 /** The kinds of face, in the order they're drawn. */
@@ -83,7 +84,11 @@ export class FaceBuilder {
     const isBuried = beside.every(({ isWall }) => isWall);
     if (isBuried && this.shapes.isSolid(block)) return [];
 
-    return this.shapes.at(block, cell).quads.filter((quad) => {
+    const shape = this.shapes.at(block, cell);
+    const liquid = this.liquidFacesOf(block, cell).filter(
+      (quad) => !shape.hidesLiquid(quad),
+    );
+    return [...shape.quads, ...liquid].filter((quad) => {
       const past =
         quad.hiddenFrom && beside[DIRECTIONS.indexOf(quad.hiddenFrom)];
       if (!past) return true;
@@ -94,6 +99,18 @@ export class FaceBuilder {
       const isOneBody = sight.name === block.name && !/leaves/.test(block.name);
       return !this.shapes.at(sight, next).hides(quad, isOneBody);
     });
+  }
+
+  /**
+   * All the faces of the block in a cell, hidden ones too. A liquid's go from its
+   * floor to as high as it stands there.
+   */
+  wholeAt(cell: Position): readonly Quad[] {
+    const block = this.seen.blockAt(cell);
+    if (!block) return [];
+    const { quads } = this.shapes.at(block, cell);
+    if (quads.length > 0) return quads;
+    return [...this.shapes.alone(block), ...this.liquidFacesOf(block, cell)];
   }
 
   /** A mesh of some cells, measured from an origin. */
@@ -116,6 +133,18 @@ export class FaceBuilder {
       }
     }
     return faces;
+  }
+
+  private liquidFacesOf(block: Block, cell: Position): readonly Quad[] {
+    const liquid = this.shapes.liquidIn(block);
+    if (!liquid) return [];
+    return liquidFaces(liquid, (x, y, z) => {
+      const sight = this.seen.blockAt(plus(cell, { x, y, z }));
+      if (sight === null) return 0;
+      const other = sight && this.shapes.liquidIn(sight);
+      if (!other) return undefined;
+      return other.name === liquid.name ? other.amount : 0;
+    });
   }
 
   /** A dark wall wherever you could look past a cell to where no turtle has. */

@@ -10,6 +10,7 @@ import {
 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
+import type { Quad } from "../shape.ts";
 import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
 import { cellsAlong, meets } from "./ray.ts";
@@ -189,6 +190,11 @@ export class BlockFaces {
       const faces = builder.facesAt(cell);
       if (faces.some((quad) => meets(eye, toward, cell, quad))) return cell;
     }
+  }
+
+  /** All the faces of the block at a position, hidden ones too. */
+  wholeAt(position: Position): readonly Quad[] {
+    return new FaceBuilder(this.seen, this.shapes).wholeAt(position);
   }
 
   private sectionAround(position: Position): Section {

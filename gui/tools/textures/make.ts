@@ -6,12 +6,16 @@ import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Rules } from "../../src/block-rules.ts";
 import { nameFromId } from "../../src/names.ts";
-import type { Animation, PackIndex } from "../../src/pack-index.ts";
+import type {
+  Animation,
+  LiquidPictures,
+  PackIndex,
+} from "../../src/pack-index.ts";
 import type { Box, BoxFace, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
 import { BLOCKS as DRAWN_IN_CODE } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
-import { guiTurnOf, layersOf, modelOf } from "./models.ts";
+import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
 import {
@@ -84,10 +88,17 @@ for (const [block, blockstate] of Object.entries(DRAWN_IN_CODE)) {
 const rules = new Numbered<Rules>();
 const models = new Numbered<string>();
 const blocks: PackIndex["blocks"] = {};
+const liquidBlocks = new Map<string, { still: string; flowing: string }>();
 for (const [block, blockstate] of pack.blocks) {
   const { rules: own, models: used } = rulesOf(blockstate);
-  if (used.length === 0) continue;
-  blocks[block] = [rules.numberOf(own), ...used.map((m) => models.numberOf(m))];
+  const [first, ...others] = used;
+  if (!first) continue;
+  const liquid = others.length === 0 && liquidOf(pack, first);
+  if (liquid) liquidBlocks.set(block, liquid);
+  else {
+    const numbers = used.map((model) => models.numberOf(model));
+    blocks[block] = [rules.numberOf(own), ...numbers];
+  }
 }
 
 const layersByItem = new Map<string, string[]>();
@@ -114,7 +125,10 @@ for (const [item, model] of Object.entries(UPGRADES)) {
 }
 
 const built = models.all.map((model) => modelOf(pack, model));
-const blockTextures = new Set(built.flatMap(({ textures }) => textures));
+const blockTextures = new Set([
+  ...built.flatMap(({ textures }) => textures),
+  ...[...liquidBlocks.values()].flatMap(Object.values<string>),
+]);
 const files = pack.textures(
   new Set([...blockTextures, ...[...layersByItem.values()].flat()]),
 );
@@ -163,6 +177,15 @@ const shapedModels = built.map(({ boxes, textures }) => {
   return [shape, ...used.map((picture) => picture?.tile ?? 0)] as const;
 });
 
+const liquids: Record<string, LiquidPictures> = {};
+for (const [block, { still, flowing }] of liquidBlocks) {
+  liquids[block] = {
+    still: tileNumbers.get(still)?.tile ?? 0,
+    flowing: tileNumbers.get(flowing)?.tile ?? 0,
+    isTinted: tileNumbers.get(still)?.isGray ?? false,
+  };
+}
+
 const itemSheet = new Sheet();
 const items: PackIndex["items"] = {};
 for (const [item, layers] of layersByItem) {
@@ -177,6 +200,7 @@ for (const [item, layers] of layersByItem) {
 const names: Record<string, string> = {};
 for (const id of new Set([
   ...Object.keys(blocks),
+  ...Object.keys(liquids),
   ...Object.keys(items),
   ...Object.keys(blockItems),
 ])) {
@@ -195,6 +219,7 @@ const index: PackIndex = {
   shapes: shapes.all,
   tiles: tiles.all,
   animations,
+  liquids,
 };
 mkdirSync(OUTPUT, { recursive: true });
 for (const level of LEVELS) {
@@ -206,12 +231,12 @@ for (const [file, font] of fontsOf(pack)) {
   writeFileSync(join(OUTPUT, file), font);
 }
 
-const drawn = Object.values(blocks).filter(([, first]) => {
+const shaped = Object.values(blocks).filter(([, first]) => {
   const [shape] = shapedModels[first ?? -1] ?? [];
   return shape !== undefined && (shapes.all[shape]?.length ?? 0) > 0;
 });
 console.log(
-  `Drew ${drawn.length} of ${pack.blocks.size} blocks and ${Object.keys(items).length} items into ${OUTPUT}`,
+  `Drew ${shaped.length + liquidBlocks.size} of ${pack.blocks.size} blocks and ${Object.keys(items).length} items into ${OUTPUT}`,
 );
 if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 

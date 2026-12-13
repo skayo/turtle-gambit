@@ -1,5 +1,6 @@
 import { type Choice, choicesFor, pickAt } from "./block-rules.ts";
 import { colorOf } from "./colors.ts";
+import { type Liquid, liquidFaces } from "./liquids.ts";
 import type { PackIndex } from "./pack-index.ts";
 import {
   DIRECTIONS,
@@ -19,9 +20,16 @@ import { tintOf } from "./tints.ts";
 import type { Block, Position } from "./world.ts";
 
 /** A block's parts, each a choice of models, and the shapes they've made. */
-type Look = { parts: Choice[][]; shapes: Map<string, Shape> };
+type Look = {
+  parts: Choice[][];
+  shapes: Map<string, Shape>;
+  liquid: Liquid | undefined;
+};
 
 const ANYWHERE: Position = { x: 0, y: 0, z: 0 };
+const WATER = "minecraft:water";
+const ALWAYS_IN_WATER =
+  /^minecraft:(bubble_column|(tall_)?seagrass|kelp(_plant)?)$/;
 
 /** The shape that each block has in the game, in its state and where it stands. */
 export class BlockShapes {
@@ -48,6 +56,21 @@ export class BlockShapes {
     return shape;
   }
 
+  /** The liquid in a block's space, such as what a waterlogged fence stands in. */
+  liquidIn(block: Block): Liquid | undefined {
+    return this.lookOf(block).liquid;
+  }
+
+  /** All the faces of a block that has nothing but walls around it. */
+  alone(block: Block): readonly Quad[] {
+    const { quads } = this.at(block, ANYWHERE);
+    const liquid = this.liquidIn(block);
+    if (quads.length > 0 || !liquid) return quads;
+    return liquidFaces(liquid, (x, y, z) =>
+      x || y || z ? undefined : liquid.amount,
+    );
+  }
+
   /** Whether a block fills its whole space and nothing shows through it. */
   isSolid(block: Block): boolean {
     const [shape] = this.lookOf(block).shapes.values();
@@ -59,7 +82,7 @@ export class BlockShapes {
     const block = { name: id, state: {} };
     const [model = -1, y = 0] = this.index.blockItems[id] ?? [];
     const own = this.model(model, { y }, tintOf(block));
-    return own.length > 0 ? own : this.at(block, ANYWHERE).quads;
+    return own.length > 0 ? own : this.alone(block);
   }
 
   /** What a turtle carries on one side, if that has a model of its own. */
@@ -75,6 +98,7 @@ export class BlockShapes {
     const look = this.looks.get(key) ?? {
       parts: this.partsOf(block),
       shapes: new Map(),
+      liquid: this.liquidOf(block),
     };
     this.looks.set(key, look);
     this.lookOfBlock.set(block, look);
@@ -87,13 +111,33 @@ export class BlockShapes {
     return own ? choicesFor(own, state).filter((part) => part.length > 0) : [];
   }
 
+  private liquidOf({ name, state }: Block): Liquid | undefined {
+    const isInWater = state.waterlogged === true || ALWAYS_IN_WATER.test(name);
+    const liquid = isInWater ? WATER : name;
+    const pictures = this.index.liquids[liquid];
+    if (!pictures) return undefined;
+    const { still, flowing, isTinted } = pictures;
+    // A source is level 0, what flows from it is 1 to 7, and more means it falls.
+    const level = isInWater ? 0 : Number(state.level ?? 0);
+    return {
+      name: liquid,
+      amount: level < 8 ? 8 - level : 8,
+      still: this.index.tiles[still] ?? WHITE,
+      flowing: this.index.tiles[flowing] ?? WHITE,
+      color: isTinted ? tintOf({ name: liquid, state: {} }) : [1, 1, 1],
+    };
+  }
+
   private draw(block: Block, picked: readonly Choice[]): Quad[] {
     const [, ...models] = this.index.blocks[block.name] ?? [];
     const tint = tintOf(block);
     const quads = picked.flatMap((choice) =>
       this.model(models[choice.model] ?? -1, choice, tint),
     );
-    return quads.length > 0 ? quads : plainCube(colorOf(block.name));
+    const isLiquid = block.name in this.index.liquids;
+    return quads.length > 0 || isLiquid
+      ? quads
+      : plainCube(colorOf(block.name));
   }
 
   private model(model: number, turn?: Turn, tint?: Point): Quad[] {
@@ -136,8 +180,12 @@ export class Shape {
   hides(quad: Quad, isSameBlock: boolean): boolean {
     if (!quad.hiddenFrom) return false;
     const side = opposite(quad.hiddenFrom);
-    const cover = (isSameBlock ? this.covers : this.opaqueCovers)[side];
-    return cover.isWhole || (isFlush(quad) && cover.holds(areaOf(quad)));
+    return (isSameBlock ? this.covers : this.opaqueCovers)[side].hides(quad);
+  }
+
+  /** Whether it hides a face of the liquid in its own space. */
+  hidesLiquid(quad: Quad): boolean {
+    return this.opaqueCovers[quad.direction].hides(quad);
   }
 }
 
@@ -174,7 +222,11 @@ class Cover {
     this.isWhole = this.rows.every((bits) => bits === 0xffff);
   }
 
-  holds({ left, right, low, high }: Area): boolean {
+  hides(quad: Quad): boolean {
+    return this.isWhole || (isFlush(quad) && this.holds(areaOf(quad)));
+  }
+
+  private holds({ left, right, low, high }: Area): boolean {
     const bits = bitsFrom(left, right);
     const isArea = bits > 0 && high > low;
     const rows = this.rows.subarray(low, high);

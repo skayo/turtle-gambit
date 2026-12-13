@@ -9,6 +9,13 @@ export type Animation = {
   fades?: true;
 };
 
+/** The tiles of a liquid, such as water. */
+export type LiquidPictures = {
+  still: number;
+  flowing: number;
+  isTinted: boolean;
+};
+
 /**
  * What `npm run textures` writes about the pack. Blocks share most of their
  * rules, models, and shapes, so each of those is kept once in a list, and the
@@ -31,6 +38,8 @@ export type PackIndex = {
   shapes: readonly (readonly Box[])[];
   tiles: readonly Tile[];
   animations: readonly Animation[];
+  /** The blocks that are a liquid, which have no rules or models. */
+  liquids: Readonly<Record<string, LiquidPictures>>;
 };
 
 export const NO_PACK: PackIndex = {
@@ -44,4 +53,5 @@ export const NO_PACK: PackIndex = {
   shapes: [],
   tiles: [],
   animations: [],
+  liquids: {},
 };
