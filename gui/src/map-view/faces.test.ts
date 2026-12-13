@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SeenWorld } from "../seen-world.ts";
 import { WHITE } from "../shape.ts";
-import { DOWN, type Position, plus, SIDES, UP } from "../world.ts";
+import { type Block, DOWN, type Position, plus, SIDES, UP } from "../world.ts";
 import { FaceBuilder } from "./faces.ts";
 
 const HERE: Position = { x: 0, y: 0, z: 0 };
+const STONE: Block = { name: "stone", state: {} };
 const PLAIN = {
   lookOf: () => ({
     tiles: [WHITE, WHITE, WHITE] as const,
@@ -13,7 +14,7 @@ const PLAIN = {
   }),
 };
 
-function worldOf(cells: [Position, string | null][]): SeenWorld {
+function worldOf(cells: [Position, Block | null][]): SeenWorld {
   const seen = new SeenWorld();
   for (const [position, block] of cells) seen.see(position, block);
   return seen;
@@ -34,10 +35,10 @@ function brightnessOf(seen: SeenWorld, cell: Position): number[] {
 
 /** A floor of rock with open space over it, as wide as given. */
 function floor(width: number): SeenWorld {
-  const cells: [Position, string | null][] = [];
+  const cells: [Position, Block | null][] = [];
   for (let x = -5; x <= 5; x++) {
     for (let z = -width; z <= width; z++) {
-      cells.push([{ x, y: 0, z }, null], [{ x, y: -1, z }, "stone"]);
+      cells.push([{ x, y: 0, z }, null], [{ x, y: -1, z }, STONE]);
     }
   }
   return worldOf(cells);
@@ -45,9 +46,9 @@ function floor(width: number): SeenWorld {
 
 test("a block shows only the sides that face open space", () => {
   const seen = worldOf([
-    [HERE, "stone"],
+    [HERE, STONE],
     [UP, null],
-    [DOWN, "stone"],
+    [DOWN, STONE],
   ]);
   const { blocks, unseen } = facesIn(seen, [HERE]);
 
@@ -59,7 +60,7 @@ test("open space has a wall wherever no turtle has looked", () => {
   const seen = worldOf([
     [HERE, null],
     [UP, null],
-    [DOWN, "stone"],
+    [DOWN, STONE],
   ]);
   const { blocks, unseen } = facesIn(seen, [HERE]);
 
@@ -70,7 +71,7 @@ test("open space has a wall wherever no turtle has looked", () => {
 test("a block's face turns toward the open space it borders", () => {
   for (const side of SIDES) {
     const seen = worldOf([
-      [HERE, "stone"],
+      [HERE, STONE],
       [side, null],
     ]);
     const { position, blocks } = facesIn(seen, [HERE]);
@@ -84,7 +85,7 @@ test("a wall nobody has looked at turns toward the open space it borders", () =>
     const others = SIDES.filter((other) => other !== side);
     const seen = worldOf([
       [HERE, null],
-      ...others.map((other): [Position, string] => [other, "stone"]),
+      ...others.map((other): [Position, Block] => [other, STONE]),
     ]);
     const { position, unseen } = facesIn(seen, [HERE]);
 

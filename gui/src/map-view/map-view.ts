@@ -218,7 +218,9 @@ export class MapView {
 
     const block = position && this.seen.blockAt(position);
     const { x, y, z } = position ?? {};
-    const name = block ? `${this.textures.nameOf(block)} ${x} ${y} ${z}` : "";
+    const name = block
+      ? `${this.textures.nameOf(block.name)} ${x} ${y} ${z}`
+      : "";
     if (this.label.textContent !== name) this.label.textContent = name;
     if (pointer) this.placeLabel(pointer.x, pointer.y);
   }

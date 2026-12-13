@@ -10,7 +10,7 @@ import {
   WHOLE_PICTURE,
 } from "../shape.ts";
 import type { Textures } from "../textures.ts";
-import { type Position, plus, SIDES } from "../world.ts";
+import { type Block, type Position, plus, SIDES } from "../world.ts";
 
 /** What a mesh of faces needs, with four entries in a row for each face. */
 export type Faces = {
@@ -47,8 +47,8 @@ const SIDES_OF_CUBE = DIRECTIONS.map((direction, i) => ({
 type SideOfCube = (typeof SIDES_OF_CUBE)[number];
 
 /** A block shows a face only toward open space. */
-export function showsFace(block: Sight, beyond: Sight): block is string {
-  return typeof block === "string" && beyond === null;
+export function showsFace(block: Sight, beyond: Sight): block is Block {
+  return Boolean(block) && beyond === null;
 }
 
 /**
@@ -91,8 +91,8 @@ export class FaceBuilder {
     return faces;
   }
 
-  private paintOf(block: string, direction: Direction): Paint {
-    const { tiles, color } = this.textures.lookOf(block);
+  private paintOf(block: Block, direction: Direction): Paint {
+    const { tiles, color } = this.textures.lookOf(block.name);
     const [top, side, bottom] = tiles;
     const tile =
       direction === "up" ? top : direction === "down" ? bottom : side;

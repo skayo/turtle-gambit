@@ -1,6 +1,12 @@
 // Minecraft and three.js share these axes: x grows east, y up, and z south.
 export type Position = { x: number; y: number; z: number };
 
+/** A block as a turtle sees it, such as a furnace that's lit and faces north. */
+export type Block = {
+  name: string;
+  state: Readonly<Record<string, string | number | boolean>>;
+};
+
 export type Facing = "north" | "east" | "south" | "west";
 
 export const UP: Position = { x: 0, y: 1, z: 0 };

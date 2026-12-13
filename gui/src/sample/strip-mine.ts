@@ -1,6 +1,7 @@
 import type { Stack, Turtle, Update } from "../turtle.ts";
 import {
   AHEAD,
+  type Block,
   DOWN,
   type Facing,
   keyOf,
@@ -22,6 +23,13 @@ const SCAN_RADIUS = 8;
 const STACK_SIZE = 64;
 
 const LEFT_IN_PLACE = /redstone|lapis|lead/;
+
+const STATES: Record<string, Block["state"]> = {
+  "minecraft:chest": { facing: "north", type: "single", waterlogged: false },
+  "minecraft:deepslate": { axis: "y" },
+  "minecraft:deepslate_redstone_ore": { lit: false },
+  "minecraft:lava": { level: 0 },
+};
 
 const DROPS: Record<string, Stack> = {
   "minecraft:deepslate": { name: "minecraft:cobbled_deepslate", count: 1 },
@@ -182,7 +190,9 @@ class PretendTurtle {
   }
 
   private sight(position: Position): Update {
-    return { kind: "block", position, block: this.blockAt(position) };
+    const name = this.blockAt(position);
+    const block = name ? { name, state: STATES[name] ?? {} } : null;
+    return { kind: "block", position, block };
   }
 
   private did(

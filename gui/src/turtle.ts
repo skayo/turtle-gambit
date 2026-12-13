@@ -1,4 +1,4 @@
-import type { Facing, Position } from "./world.ts";
+import type { Block, Facing, Position } from "./world.ts";
 
 export type Stack = { name: string; count: number };
 
@@ -32,4 +32,4 @@ export type Command = {
 export type Update =
   | { kind: "turtle"; turtle: Turtle }
   | { kind: "command"; command: Command }
-  | { kind: "block"; position: Position; block: string | null };
+  | { kind: "block"; position: Position; block: Block | null };

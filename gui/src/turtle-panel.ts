@@ -114,8 +114,8 @@ export class TurtlePanel {
       const why = sight === null ? "nothing" : "not seen";
       return make("div", `${side} empty`, label, make("dd", "", why));
     }
-    const name = make("dd", "", this.textures.nameOf(sight));
-    return this.pictured(make("div", side, label, name), sight);
+    const name = make("dd", "", this.textures.nameOf(sight.name));
+    return this.pictured(make("div", side, label, name), sight.name);
   }
 
   private slot(stack: Stack | null, isSelected: boolean): HTMLElement {
