@@ -9,6 +9,7 @@ import {
   needsFuel,
   noticeOf,
   statusOf,
+  stopOf,
 } from "./words.ts";
 
 function turtle(state: Partial<Turtle>): Turtle {
@@ -77,8 +78,13 @@ test("only what needs a person is trouble", () => {
 });
 
 test("a turtle at work says so only on its own screen", () => {
-  const { brief, full } = statusIn({ job: AT_WORK });
-  assert.deepEqual([brief, full], ["", "go_to"]);
+  const saidIn = (state: Partial<Turtle>) => {
+    const { brief, full } = statusIn({ job: AT_WORK, ...state });
+    return [brief, full];
+  };
+
+  assert.deepEqual(saidIn({}), ["", "go_to"]);
+  assert.deepEqual(saidIn({ stopped: true }), ["Stopped", "Stopped in go_to"]);
 });
 
 test("an offline turtle says since when, or since which day", () => {
@@ -91,6 +97,12 @@ test("an offline turtle says since when, or since which day", () => {
 
 test("the time before a line is short", () => {
   assert.equal(clockOf(new Date("2026-12-12T19:05:59")), "7:05");
+});
+
+test("a stop names the command that the page has no button for", () => {
+  const five = turtle({ id: 5 });
+  assert.equal(stopOf(five, false), "Until you run turtles resume 5");
+  assert.equal(stopOf(five, true), "Didn't work. Run turtles stop 5");
 });
 
 test("a job that ended badly says why", () => {

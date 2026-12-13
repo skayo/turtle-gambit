@@ -1,4 +1,4 @@
-"""What a browser on this computer reaches: the GUI, and everything it shows, as it changes."""
+"""What a browser on this computer reaches: the GUI, everything it shows as it changes, and its stop button."""
 
 import asyncio
 import contextlib
@@ -60,21 +60,31 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
                 await send("changes", turtles, blocks)
         return stream
 
+    async def stop(request: web.Request) -> web.Response:
+        turtle = fleet.get(int(request.match_info["id"]))
+        if turtle is None:
+            raise web.HTTPNotFound
+        turtle.stop()
+        return web.Response(status=204)
+
     async def close(app: web.Application) -> None:
         feed.close()
 
-    app = web.Application(middlewares=[_only_this_computer])
+    app = web.Application(middlewares=[_refuse_other_websites])
     app.on_shutdown.append(close)
-    app.add_routes([web.get("/", index), web.get("/live", live)])
+    app.add_routes([web.get("/", index), web.get("/live", live), web.post(r"/turtles/{id:-?\d+}/stop", stop)])
     if BUILT_PAGE.exists():
         app.router.add_static("/", BUILT_PAGE)
     return app
 
 
 @web.middleware
-async def _only_this_computer(request: web.Request, handler: Handler) -> web.StreamResponse:
+async def _refuse_other_websites(request: web.Request, handler: Handler) -> web.StreamResponse:
     # A website can make its own address lead here, and would then read where the turtles are.
     if request.host.partition(":")[0] not in ("localhost", "127.0.0.1"):
+        raise web.HTTPForbidden
+    # It can also post here from its own page. It can't read the answer, but by then the turtle has stopped.
+    if request.method == "POST" and request.headers.get("Origin") != f"http://{request.host}":
         raise web.HTTPForbidden
     response = await handler(request)
     # After a new build, a page from before it would ask for files that are gone.

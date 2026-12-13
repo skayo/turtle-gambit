@@ -1,8 +1,11 @@
 import { defineConfig } from "vite";
 
+// Where the control server serves the built page. If this were only the address,
+// Vite would change the Host header, and the control server would refuse a stop.
+const controlServer = { target: "http://localhost:8879" };
+
 export default defineConfig({
   server: {
-    // The control server's own port for the page, which serves the built one.
-    proxy: { "/live": "http://localhost:8879" },
+    proxy: { "/live": controlServer, "/turtles": controlServer },
   },
 });

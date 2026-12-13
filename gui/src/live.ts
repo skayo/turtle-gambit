@@ -2,6 +2,7 @@ import type { Command, Job, Stack, Totals, Turtle, Update } from "./turtle.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
 const RETRY_MS = 2000;
+const LONGEST_WAIT_MS = 5000;
 const AIR = "minecraft:air";
 
 /** What the control server sends, in its own words. */
@@ -58,6 +59,15 @@ export function follow(receive: (update: Update) => void): void {
     if (server.readyState !== EventSource.CLOSED) return;
     setTimeout(() => follow(receive), RETRY_MS);
   });
+}
+
+/** Returns once the control server has stopped the turtle, or throws. */
+export async function stop(id: number): Promise<void> {
+  const answer = await fetch(`/turtles/${id}/stop`, {
+    method: "POST",
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
 }
 
 /** Picks the turtle to show, which is the first one that has a position. */

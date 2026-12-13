@@ -1,28 +1,42 @@
-import type { Update } from "../turtle.ts";
+import type { Turtle, Update } from "../turtle.ts";
 import { type Step, stripMine } from "./strip-mine.ts";
 
 const TICK_MS = 50;
 const WORKED_ALREADY_MS = 220_000;
 
-/** Plays the made up mine as fast as a real turtle works, from part way in. */
-export function playStripMine(receive: (update: Update) => void): void {
+/**
+ * Plays the made up mine as fast as a real turtle works, from part way in.
+ * Returns what stops its turtle.
+ */
+export function playStripMine(
+  receive: (update: Update) => void,
+): () => Promise<void> {
   const hasScanner = new URLSearchParams(location.search).has("scanner");
   let now = Date.now() - WORKED_ALREADY_MS;
+  let turtle: Turtle;
+  let next: number;
   const steps = stripMine(hasScanner, () => new Date(now));
 
   const take = (): Step | undefined => {
     const step: Step | undefined = steps.next().value;
-    step?.updates.forEach(receive);
+    for (const update of step?.updates ?? []) {
+      if (update.kind === "turtle") turtle = update.turtle;
+      receive(update);
+    }
     now += (step?.ticks ?? 0) * TICK_MS;
     return step;
   };
   const keepTaking = () => {
     const step = take();
-    if (step) setTimeout(keepTaking, step.ticks * TICK_MS);
+    if (step) next = window.setTimeout(keepTaking, step.ticks * TICK_MS);
   };
   while (now < Date.now()) take();
   keepTaking();
   addLinks();
+  return async () => {
+    clearTimeout(next);
+    receive({ kind: "turtle", turtle: { ...turtle, stopped: true } });
+  };
 }
 
 function addLinks(): void {

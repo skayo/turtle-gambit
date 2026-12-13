@@ -1,6 +1,9 @@
 const FROM_POINTER_PX = 24;
 
-/** Names what's under the pointer, as the game does over a slot. */
+/**
+ * Names what's under the pointer, as the game does over a slot. It's to the
+ * right of the pointer, unless it doesn't fit there or the thing asks for left.
+ */
 export class Tooltip {
   private readonly element: HTMLElement;
   private pointer: { x: number; y: number } | undefined;
@@ -30,7 +33,9 @@ export class Tooltip {
     const { offsetWidth: width, offsetHeight: height } = element;
     const right = pointer.x + FROM_POINTER_PX;
     const left = pointer.x - FROM_POINTER_PX - width;
-    const x = right + width < window.innerWidth ? right : Math.max(left, 0);
+    const fitsRight = right + width < window.innerWidth;
+    const goesLeft = named.dataset.tooltipSide === "left" && left >= 0;
+    const x = fitsRight && !goesLeft ? right : Math.max(left, 0);
     const above = Math.max(pointer.y - FROM_POINTER_PX, 0);
     const y = Math.min(above, window.innerHeight - height);
     element.style.translate = `${x}px ${y}px`;

@@ -52,8 +52,18 @@ export function statusOf(turtle: Turtle, now: Date): Status {
   }
   if (job?.state === "failed") return trouble("Needs help");
   if (needsFuel(turtle)) return trouble("Needs fuel");
-  if (stopped) return calm("Stopped");
-  return job?.state === "running" ? calm("", job.script) : calm("Idle");
+  const isBusy = job?.state === "running";
+  if (stopped) {
+    return calm("Stopped", isBusy ? `Stopped in ${job.script}` : "Stopped");
+  }
+  return isBusy ? calm("", job.script) : calm("Idle");
+}
+
+/** How long a stop lasts, or what to do once the page couldn't stop a turtle. */
+export function stopOf({ id }: Turtle, hasFailed: boolean): string {
+  return hasFailed
+    ? `Didn't work. Run turtles stop ${id}`
+    : `Until you run turtles resume ${id}`;
 }
 
 /** How a job ended, if it ended badly. */

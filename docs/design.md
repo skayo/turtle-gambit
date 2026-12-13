@@ -3,7 +3,7 @@
 The reason for each choice is in `docs/decisions.md`.
 
 Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, and the GUI for one turtle.
-Not built yet: goals and stopping a turtle in the GUI, and taking chosen items out of a chest.
+Not built yet: goals in the GUI, and taking chosen items out of a chest.
 
 ## The modules
 
@@ -22,6 +22,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
   It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
+  Any website open on that computer could send a stop to this port, so the control server takes one only from the GUI itself.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
@@ -40,6 +41,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The blocks on its six sides lie in a crafting grid seen from above, with the turtle in the middle and what is ahead of it at the top.
   A side where no turtle has looked has a question mark, and any block that is not plain rock is named beside the grid.
   A turtle that is offline, needs help, or needs fuel says so in red, over the turtle, on its screen, and in the title of the browser's tab.
+  A button on its screen stops the turtle, and stays pushed in until someone resumes the turtle with the command line tool.
 
 ## The four layers of work
 

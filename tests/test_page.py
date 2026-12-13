@@ -116,6 +116,32 @@ async def test_another_website_cannot_read_where_the_turtles_are(control_server:
                 assert refused.status == 403
 
 
+async def test_the_page_stops_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
+    async with control_server.open_page() as page:
+        assert await page_posts(control_server, "/turtles/7/stop", {"Origin": control_server.page}) == 204
+        await page.wait_for(stopped=True)
+    assert (await control_server.turtles("send", 7, "detect")).text == "turtle 7 is stopped"
+
+    assert await page_posts(control_server, "/turtles/8/stop", {"Origin": control_server.page}) == 404
+
+
+async def test_another_website_cannot_stop_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
+    for headers in (
+        {"Origin": "https://evil.example"},
+        {"Origin": "http://127.0.0.1:3000"},
+        {"Origin": "null"},
+        {},
+        {"Origin": "http://evil.example:8879", "Host": "evil.example:8879"},
+    ):
+        assert await page_posts(control_server, "/turtles/7/stop", headers) == 403, headers
+    assert "stopped" not in (await control_server.turtles("list")).text
+
+
+async def page_posts(control_server: ControlServer, path: str, headers: dict[str, str]) -> int:
+    async with aiohttp.ClientSession() as client, client.post(control_server.page + path, headers=headers) as answer:
+        return answer.status
+
+
 async def test_turtles_from_an_earlier_version_are_still_known(control_server: ControlServer):
     await control_server.stop()
     database = sqlite3.connect(control_server.home / "turtles.db", autocommit=True)

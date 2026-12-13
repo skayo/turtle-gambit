@@ -238,7 +238,8 @@ body {
 }
 
 .window,
-.tools {
+.tools,
+.stop {
   border: calc(4 * var(--px)) solid;
   border-image: url("./frames/window.svg") 4 fill / calc(4 * var(--px));
 }
@@ -535,6 +536,39 @@ body {
   border-left-width: 0;
 }
 
+/* A tab on the window's left side, where the mod has it. */
+.stop {
+  position: absolute;
+  top: calc(8 * var(--px));
+  right: 100%;
+  width: calc(17 * var(--px));
+  height: calc(22 * var(--px));
+  padding: 0;
+  border-right-width: 0;
+  border-image-width: calc(4 * var(--px)) 0 calc(4 * var(--px))
+    calc(4 * var(--px));
+  background: none;
+  cursor: pointer;
+}
+
+.stop::after {
+  position: absolute;
+  inset: var(--px) var(--px) var(--px) 0;
+  background: #232323;
+  mask: url("./frames/stop.svg") 0 0 / 100%;
+  content: "";
+}
+
+/* It stays pushed in for as long as the turtle is stopped. */
+.stop:is(:active, [aria-pressed="true"])::before {
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--px));
+  border: var(--px) solid;
+  border-image: url("./frames/inset.svg") 1 / var(--px);
+  background: #8b8b8b padding-box;
+  content: "";
+}
+
 @media (max-width: 760px) {
   #panel {
     top: auto;
@@ -551,5 +585,10 @@ body {
 @media (max-width: 600px) {
   :root {
     --px: calc(4px / 3);
+  }
+
+  /* No more than the tab on the right needs, so that the left one fits too. */
+  #panel {
+    right: calc(22 * var(--px));
   }
 }

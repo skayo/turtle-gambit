@@ -14,6 +14,7 @@ import {
   nameOf,
   needsFuel,
   statusOf,
+  stopOf,
 } from "./words.ts";
 import { plus } from "./world.ts";
 
@@ -26,11 +27,13 @@ type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 export class TurtlePanel {
   private readonly panel: HTMLElement;
   private readonly textures: Textures;
+  private readonly onStop: (id: number) => Promise<void>;
   private readonly onToggle: (isOpen: boolean) => void;
   private readonly tooltip: Tooltip;
   private readonly sights = new HeldSights();
   private readonly did: DeedList;
   private known: Known | undefined;
+  private hasStopFailed = false;
   private frameRequested = false;
   private nextDraw: number | undefined;
 
@@ -38,13 +41,16 @@ export class TurtlePanel {
     panel: HTMLElement,
     tooltip: HTMLElement,
     textures: Textures,
+    onStop: (id: number) => Promise<void>,
     onToggle: (isOpen: boolean) => void,
   ) {
     this.panel = panel;
     this.tooltip = new Tooltip(tooltip);
     this.textures = textures;
+    this.onStop = onStop;
     this.onToggle = onToggle;
     this.did = new DeedList(this.part(".did"));
+    this.part(".stop").addEventListener("click", () => this.stop());
     this.part(".close").addEventListener("click", () => this.toggle());
     document.addEventListener("keydown", ({ key }) => {
       if (key === "Escape" && this.isOpen) this.toggle();
@@ -53,24 +59,41 @@ export class TurtlePanel {
 
   show(known: Known): void {
     this.known = known;
+    if (known.turtle.stopped) this.hasStopFailed = false;
     this.requestFrame();
   }
 
   toggle(): void {
     this.panel.inert = this.isOpen;
+    this.hasStopFailed = false;
     this.sights.forget();
     this.did.follow();
     this.onToggle(this.isOpen);
     this.requestFrame();
   }
 
-  /** The part of the page that the open panel covers. */
+  /** The part of the page that the open panel covers, with the tab beside it. */
   get cover(): DOMRect | undefined {
-    return this.isOpen ? this.panel.getBoundingClientRect() : undefined;
+    if (!this.isOpen) return undefined;
+    const { left } = this.part(".stop").getBoundingClientRect();
+    const { y, right, height } = this.panel.getBoundingClientRect();
+    return new DOMRect(left, y, right - left, height);
   }
 
   private get isOpen(): boolean {
     return !this.panel.inert;
+  }
+
+  private async stop(): Promise<void> {
+    if (!this.known) return;
+    this.hasStopFailed = false;
+    try {
+      await this.onStop(this.known.turtle.id);
+    } catch (problem) {
+      console.error(problem);
+      this.hasStopFailed = !this.known.turtle.stopped;
+    }
+    this.requestFrame();
   }
 
   private requestFrame(): void {
@@ -83,18 +106,25 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
-    const { position, facing, slots, selectedSlot, upgrades, totals, job } =
-      turtle;
+    const { position, facing, slots, selectedSlot, upgrades, totals } = turtle;
+    const { job, stopped } = turtle;
     const { x, y, z } = position;
     const { full, isTrouble } = statusOf(turtle, new Date());
     this.part("h2").textContent = nameOf(turtle);
     this.part(".status").textContent = full;
     this.part("header").classList.toggle("trouble", isTrouble);
+    const stop = stopOf(turtle, this.hasStopFailed);
+    const button = this.part(".stop");
+    button.ariaLabel = `Stop ${nameOf(turtle)}`;
+    button.ariaPressed = String(stopped);
+    button.dataset.tooltip = `${button.ariaLabel}\n${stop}`;
     const end = job && endOf(job);
     const isFailed = job?.state === "failed";
     const done = inWords(totals);
     const facts = [
       end && row("Why", make("dd", isFailed ? "why bad" : "why", end)),
+      stopped && row("Stop", make("dd", "", stop)),
+      this.hasStopFailed && row("Stop", make("dd", "bad", stop)),
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
       row("Fuel", make("dd", needsFuel(turtle) ? "bad" : "", fuelOf(turtle))),
       done && row("Did", make("dd", "", done)),
