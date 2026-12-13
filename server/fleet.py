@@ -3,6 +3,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Iterable, Iterator
+from itertools import batched
 from typing import Any, TypeIs
 
 import msgspec
@@ -11,7 +12,7 @@ from aiohttp.web import WebSocketResponse
 from server.connection import CommandFailed, Connection, ConnectionLost
 from server.feed import Feed
 from server.map import Map
-from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Side, chunk_of, written
+from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Scan, Side, chunk_of, written
 from server.store import LoggedCommand, State, Store
 from server.way import distance, fewest_moves
 
@@ -43,6 +44,9 @@ MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes
 
 # What a new turtle burns of the things that it was given.
 FUEL = {"minecraft:coal", "minecraft:lava_bucket"}
+
+# A block has up to 4 kilobytes of tags in the pack, and one message holds 128.
+NAMES_PER_MESSAGE = 20
 
 # All in seconds.
 DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
@@ -248,10 +252,14 @@ class Turtle:
         id = self._store.log_command(self.state.id, action, arguments)
         try:
             result = await self._ask(Command(id, action, arguments, look), limit)
+            if result.scan is not None and result.position is not None:
+                await self._add_scan_to_map(result.scan, result.position.place, limit)
         except CommandFailed as failure:
             self._store.log_failure(id, str(failure))
             raise
-        self._store.log_result(id, msgspec.structs.replace(result, seen={}, slots=[], selected=1, equipment=None))
+        self._store.log_result(
+            id, msgspec.structs.replace(result, seen={}, slots=[], selected=1, equipment=None, scan=None)
+        )
         if result.error is not None:
             raise CommandFailed(result.error)
         return result.returned or []
@@ -288,19 +296,31 @@ class Turtle:
     def _add_to_map(self, action: str, result: Result) -> None:
         if result.position is None:
             return
-        self._see(result.position.place, AIR)
+        blocks = {result.position.place: AIR}
         if action in DIGS and result.returned == [True]:
-            self._see(result.position.beside(DIGS[action]), AIR)
+            blocks[result.position.beside(DIGS[action])] = AIR
         for side, block in result.seen.items():
-            self._see(result.position.beside(side), block or AIR)
+            blocks[result.position.beside(side)] = block or AIR
         if action in INSPECTIONS and result.returned is not None:
             found, block = result.returned
-            self._see(result.position.beside(INSPECTIONS[action]), msgspec.convert(block, Block) if found else AIR)
-
-    def _see(self, place: Place, block: Block) -> None:
-        if self._map.is_open(place) and not block.is_open:
+            blocks[result.position.beside(INSPECTIONS[action])] = msgspec.convert(block, Block) if found else AIR
+        if any(self._map.is_open(place) and not block.is_open for place, block in blocks.items()):
             self._most_moves_home = None  # the way home may have led through there
-        self._map.see(place, block)
+        self._map.see_all(blocks)
+
+    async def _add_scan_to_map(self, scan: Scan, center: Place, limit: float) -> None:
+        # A scan comes without tags, since those of all its blocks together could be too long for one message.
+        new = sorted({kind.name for kind in scan.kinds if self._map.tags_of(kind.name) is None})
+        for names in batched(new, NAMES_PER_MESSAGE):
+            result = await self._ask(Command(0, "tagsOf", [*names]), limit)
+            [tags] = msgspec.convert(result.returned, list[dict[str, dict[str, bool]]])
+            self._map.learn_tags(tags)
+
+        kinds = [Block(kind.name, kind.state, self._map.tags_of(kind.name) or {}) for kind in scan.kinds]
+        # A turtle moves on, and a scan does not tell which one it is. Each of the fleet says by itself where it stands.
+        kinds = [AIR if kind.is_turtle else kind for kind in kinds]
+        self._map.see_all(dict(msgspec.structs.replace(scan, kinds=kinds).blocks(center)))
+        self._most_moves_home = None  # something that the scan found may be in the way
 
     async def _keep_asking_status(self) -> None:
         while await self.is_answering():

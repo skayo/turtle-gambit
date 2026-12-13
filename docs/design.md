@@ -87,6 +87,7 @@ The GUI and the command line tool read all three.
 After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.
+A turtle with a Geo Scanner can also put everything up to 8 blocks away on the map at once.
 
 ## The check
 

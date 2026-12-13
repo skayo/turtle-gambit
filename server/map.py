@@ -85,19 +85,33 @@ class Map:
             ).fetchone()
         return None if row is None else Position(*row)
 
-    def see(self, place: Place, block: Block) -> None:
+    def tags_of(self, name: str) -> dict[str, bool] | None:
+        """The tags of every block with this name, or None if no turtle has met one."""
+        return self._tags.get(name)
+
+    def learn_tags(self, tags: Mapping[str, dict[str, bool]]) -> None:
+        """Keeps the tags that every block with each of these names has."""
         with self._lock:
-            # Every block with the same name has the same tags, so they are kept once.
-            if self._tags.get(block.name) != block.tags:
-                self._tags[block.name] = block.tags
-                self._db.execute(
-                    "INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (block.name, _encode(block.tags))
-                )
-            self._db.execute(
+            for name, its_tags in tags.items():
+                self._learn_tags(name, its_tags)
+
+    def see(self, place: Place, block: Block) -> None:
+        self.see_all({place: block})
+
+    def see_all(self, blocks: Mapping[Place, Block]) -> None:
+        """Takes in many places at once, which is a lot faster than one after the other."""
+        now = time.time()
+        with self._lock:
+            self._db.execute("BEGIN")
+            for block in blocks.values():
+                self._learn_tags(block.name, block.tags)
+            self._db.executemany(
                 "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)",
-                (*place, block.name, _encode(block.state), time.time()),
+                ((*place, block.name, _encode(block.state), now) for place, block in blocks.items()),
             )
-        self._feed.block_seen(place, block)
+            self._db.execute("COMMIT")
+        for place, block in blocks.items():
+            self._feed.block_seen(place, block)
 
     def everything(self) -> list[dict[str, Any]]:
         """Every block on the map in JSON, with all the places that hold the same one. A large map takes seconds."""
@@ -110,6 +124,12 @@ class Map:
                 {"name": name, "state": msgspec.Raw(state), "places": msgspec.Raw(places)}
                 for name, state, places in rows
             ]
+
+    def _learn_tags(self, name: str, tags: dict[str, bool]) -> None:
+        known = self._tags.get(name)
+        if known is not tags and known != tags:
+            self._tags[name] = tags
+            self._db.execute("INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (name, _encode(tags)))
 
     def _find(self, place: Place) -> tuple[Block, float] | None:
         with self._lock:

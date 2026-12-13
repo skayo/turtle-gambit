@@ -10,6 +10,7 @@ import sys
 import tempfile
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -149,6 +150,11 @@ def free_port() -> int:
 
 type Command = dict[str, Any]
 
+SCANNER = "advancedperipherals:geo_scanner"
+SCAN_RADIUS = 8
+ITSELF: dict[str, Any] = {"name": "computercraft:turtle_normal", "state": {}, "tags": {"computercraft:turtle": True}}
+NOTHING: dict[str, Any] = {"name": "minecraft:air", "state": {}, "tags": {}}
+
 
 class FakeTurtle:
     """Speaks for a turtle program, in a world that is empty apart from `blocks`."""
@@ -162,6 +168,7 @@ class FakeTurtle:
         self.slots: list[dict[str, Any] | None] = [None] * 16
         self._selected = 0
         self.tool = "minecraft:diamond_pickaxe"
+        self.other_tool: str | None = None
         self.seconds_per_command = 0.0
         self.seen: list[Command] = []
         self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
@@ -200,9 +207,34 @@ class FakeTurtle:
             self.blocks[place] = {"name": stack["name"]}
             self.slots[self._selected] = stack | {"count": stack["count"] - 1} if stack["count"] > 1 else None
             return {"returned": [True]}
+        elif action == "scan":
+            if self.other_tool != SCANNER:
+                return {"returned": [False, "No Geo Scanner to scan with"]}
+            return {"returned": [True], "scan": self._scan()}
+        elif action == "tagsOf":
+            named = command["arguments"]
+            tags = {block["name"]: block["tags"] for block in self._around() if block["name"] in named}
+            return {"returned": [tags]}
         elif action == "status":
-            return {"returned": [], "equipment": {"left": self.tool}}
+            return {"returned": [], "equipment": {"left": self.tool, "right": self.other_tool}}
         return {"returned": []}
+
+    def _around(self) -> list[dict[str, Any]]:
+        """Every block in the cube of a scan, with air and the turtle itself, in the order of `Scan.runs`."""
+        assert self.position
+        x, y, z = self.position.place
+        offsets = range(-SCAN_RADIUS, SCAN_RADIUS + 1)
+        places = [(x + east, y + up, z + south) for up in offsets for south in offsets for east in offsets]
+        return [ITSELF if place == (x, y, z) else self.blocks.get(place, NOTHING) for place in places]
+
+    def _scan(self) -> dict[str, Any]:
+        kinds: list[dict[str, Any]] = []
+        runs: list[tuple[int, int]] = []
+        for block, alike in groupby({"name": block["name"], "state": block["state"]} for block in self._around()):
+            if block["name"] != NOTHING["name"] and block not in kinds:
+                kinds.append(block)
+            runs.append((kinds.index(block) + 1 if block in kinds else 0, len(list(alike))))
+        return {"radius": SCAN_RADIUS, "kinds": kinds, "runs": runs}
 
     def _store(self, name: str) -> None:
         for slot, stack in enumerate(self.slots):

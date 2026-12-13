@@ -45,16 +45,23 @@ A turtle only ever answers.
 ```
 
 - `action` is a function of the [turtle API](https://tweaked.cc/module/turtle.html), and `returned` holds what that function returned.
-  The turtle program adds four actions:
+  The turtle program adds six actions:
   - `setPosition` takes the coordinates and the facing.
   - `status` does nothing.
   - `callPeripheral` calls a method of the block on one side, as in `["front", "turnOn"]`.
   - `writeInstaller` writes the line that `turtles install` prints to the floppy disk in a drive on one side.
     The turtle puts in the token by itself, since the control server logs every argument.
+  - `scan` finds every block up to 8 away in each direction, with a Geo Scanner that the turtle has equipped.
+  - `tagsOf` returns the tags of the blocks that its arguments name, out of the last scan.
 - An action that raises a Lua error is answered with `error` instead of `returned`.
 - `look` names the sides to look at once the action is done: `front`, `up`, and `down`.
   `seen` holds the block on each of them as `turtle.inspect()` returns it, or `null` for air.
   A block that is a peripheral also gets the tag `turtle-gambit:peripheral`, and a turtle its `id`, in `state`.
+- `scan` holds what a scan found, packed so that thousands of blocks fit in one message.
+  `kinds` lists each kind of block once, without its tags.
+  `runs` says how many of which kind follow each other, as in `[[3, 12], [0, 5]]` for 12 blocks of the third kind and then 5 of air: along x, then z, then y, from the corner where all three are lowest.
+  In the pack, that came to 4 kilobytes in rock and 10 in a village, and the tags to 50 to 77.
+  So the control server asks with `tagsOf` for the tags of only those blocks that the map does not have yet, 20 blocks at a time.
 - `slots` holds what is in each of the 16 slots, or `null` for an empty one, and `selected` is the number of the slot it uses.
 - `equipment` holds the item on each side, and whether the turtle is an advanced one, as in `{"left": "minecraft:diamond_pickaxe", "advanced": false}`.
   It comes only with the answer to an equip or to a `status` without `look`, since reading it takes a tick for each side.
@@ -93,8 +100,8 @@ So every turtle runs the program the control server has now, and restarting the 
 
 ## Rules for later work
 
-- Split anything larger than one message.
-  A block scan can be.
+- Split anything that can be larger than one message, as `tagsOf` does.
+  A turtle answers with an error in place of a longer message.
 - Mark text that came from the game, such as sign text, item names, and chat, as data before an AI agent reads it, since other players can write it.
   The command line tool prints what a turtle returns as JSON, so such text stays in quotes.
 

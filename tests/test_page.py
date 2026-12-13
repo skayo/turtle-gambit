@@ -60,7 +60,7 @@ async def test_a_page_hears_of_a_move_in_one_piece(control_server: ControlServer
         [known] = news["turtles"]
         assert (known["position"]["y"], known["fuel"], known["totals"]["moves"]) == (65, 999, 1)
         assert [(command["action"], command["result"]["returned"]) for command in known["commands"]] == [("up", [True])]
-        assert {(block["name"], *block["places"][0]) for block in news["blocks"]} == {
+        assert {(block["name"], *place) for block in news["blocks"] for place in block["places"]} == {
             ("minecraft:air", 0, 65, 0),
             ("minecraft:stone", 0, 65, -1),
             ("minecraft:air", 0, 66, 0),

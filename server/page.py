@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from aiohttp.typedefs import Handler
 from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
+from server.messages import Block, Place
 from server.store import LoggedCommand, Store
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
@@ -61,11 +63,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
                     for id, commands in news.turtles.items()
                     if (turtle := fleet.get(id))
                 ]
-                blocks = [
-                    {"name": block.name, "state": block.state, "places": [place]}
-                    for place, block in news.blocks.items()
-                ]
-                await send(turtles, blocks)
+                await send(turtles, _told_once(news.blocks))
             await socket.close()
 
     def named(request: web.Request) -> Turtle:
@@ -98,6 +96,15 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
     if BUILT_PAGE.exists():
         app.router.add_static("/", BUILT_PAGE)
     return app
+
+
+def _told_once(blocks: dict[Place, Block]) -> list[dict[str, Any]]:
+    """Each block with all its places, since a scan finds the same few kinds in thousands of places."""
+    places: defaultdict[int, list[Place]] = defaultdict(list)
+    for place, block in blocks.items():
+        places[id(block)].append(place)
+    kinds = {id(block): block for block in blocks.values()}
+    return [{"name": kinds[id].name, "state": kinds[id].state, "places": held} for id, held in places.items()]
 
 
 @web.middleware

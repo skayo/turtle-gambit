@@ -136,6 +136,73 @@ local function inspect(side)
   return found, block
 end
 
+local function equipment()
+  local left, right = turtle.getEquippedLeft(), turtle.getEquippedRight()
+  return { left = left and left.name, right = right and right.name, advanced = term.isColor() }
+end
+
+local SCANNER = "advancedperipherals:geo_scanner"
+local SCAN_RADIUS = 8 -- a wider scan costs fuel
+
+local scan -- what the command under way has scanned
+local tags_in_scan = {} -- by the name of each block in the last scan
+
+-- Names each kind of block once, and then says how many of which kind follow each other: along x, then z, then y, from
+-- the corner where all three are lowest. Kind 0 is air, which the scanner leaves out.
+local function packed(blocks)
+  local width = 2 * SCAN_RADIUS + 1
+  local kinds, number_of, kind_at = {}, {}, {}
+  for _, block in ipairs(blocks) do
+    local key = block.name .. textutils.serialiseJSON(block.state)
+    if not number_of[key] then
+      kinds[#kinds + 1] = { name = block.name, state = block.state }
+      number_of[key] = #kinds
+    end
+    local x, y, z = block.x + SCAN_RADIUS, block.y + SCAN_RADIUS, block.z + SCAN_RADIUS
+    kind_at[(y * width + z) * width + x] = number_of[key]
+  end
+
+  local runs, run = {}, {}
+  for i = 0, width ^ 3 - 1 do
+    local kind = kind_at[i] or 0
+    if kind ~= run[1] then
+      run = { kind, 0 }
+      runs[#runs + 1] = run
+    end
+    run[2] = run[2] + 1
+  end
+  return { radius = SCAN_RADIUS, kinds = kinds, runs = runs }
+end
+
+-- A scan spells `c:ores` as `minecraft:block/c:ores`.
+local function tags_by_name(blocks)
+  local tags = {}
+  for _, block in ipairs(blocks) do
+    if not tags[block.name] then
+      tags[block.name] = {}
+      for tag in pairs(block.tags) do tags[block.name][tag:gsub("^minecraft:block/", "")] = true end
+    end
+  end
+  return tags
+end
+
+local function scan_around()
+  -- A scanner that stands beside the turtle as a block would measure from its own place.
+  local worn = equipment()
+  local side = worn.left == SCANNER and "left" or worn.right == SCANNER and "right"
+  if not side then return false, "No Geo Scanner to scan with" end
+
+  while true do
+    local blocks, problem = peripheral.call(side, "scanBlocks", SCAN_RADIUS)
+    if blocks then
+      scan, tags_in_scan = packed(blocks), tags_by_name(blocks)
+      return true
+    end
+    if problem ~= "scanBlocks is on cooldown" then return false, problem end
+    sleep(0.1)
+  end
+end
+
 local actions = setmetatable({
   forward = move("forward"),
   back = move("back"),
@@ -151,6 +218,12 @@ local actions = setmetatable({
     save()
   end,
   status = function() end,
+  scan = scan_around,
+  tagsOf = function(...)
+    local tags = {}
+    for _, name in ipairs({ ... }) do tags[name] = tags_in_scan[name] end
+    return tags
+  end,
   callPeripheral = function(side, method, ...)
     if not peripheral.isPresent(side) then return false, "No peripheral to call" end
     return peripheral.call(side, method, ...)
@@ -204,12 +277,8 @@ end
 -- A player can change the equipment by hand, so a status tells it too.
 local TELLS_EQUIPMENT = { status = true, equipLeft = true, equipRight = true }
 
-local function equipment()
-  local left, right = turtle.getEquippedLeft(), turtle.getEquippedRight()
-  return { left = left and left.name, right = right and right.name, advanced = term.isColor() }
-end
-
 local function answer(command)
+  scan = nil
   local outcome = table.pack(pcall(perform, command))
   if outcome[2] == "Terminated" then error("Terminated", 0) end
 
@@ -219,6 +288,7 @@ local function answer(command)
     fuel = turtle.getFuelLevel(),
     slots = slots(),
     selected = turtle.getSelectedSlot(),
+    scan = scan,
   }
   if command.look then
     result.seen = look(command.look)
@@ -236,6 +306,16 @@ end
 
 recall()
 
+local LARGEST_MESSAGE = 131072 -- bytes
+
+local function message_with(result)
+  local text = textutils.serialiseJSON(result)
+  if #text <= LARGEST_MESSAGE then return text end
+  result.returned, result.seen, result.scan = nil, nil, nil
+  result.error = ("The answer is %d bytes long, and a message holds %d"):format(#text, LARGEST_MESSAGE)
+  return textutils.serialiseJSON(result)
+end
+
 local socket, problem = http.websocket({
   url = address:gsub("^http", "ws") .. "/turtles/" .. os.getComputerID(),
   headers = { Authorization = "Bearer " .. token },
@@ -249,5 +329,5 @@ while true do
     socket.close()
     error("Disconnected: " .. reason, 0)
   end
-  socket.send(textutils.serialiseJSON(answer(textutils.unserialiseJSON(message))))
+  socket.send(message_with(answer(textutils.unserialiseJSON(message))))
 end

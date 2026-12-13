@@ -46,11 +46,23 @@ async def minecraft() -> AsyncIterator[Minecraft]:
     shutil.rmtree(folder)
 
 
+has_scanners = pytest.mark.skipif(
+    not any(INSTALL.glob("mods/AdvancedPeripherals*.jar")), reason=f"no Advanced Peripherals in {INSTALL}/mods"
+)
+
+
 async def install(
-    control_server: ControlServer, minecraft: Minecraft, id: int, x: int, y: int, z: int, tool: str = "diamond_pickaxe"
+    control_server: ControlServer,
+    minecraft: Minecraft,
+    id: int,
+    x: int,
+    y: int,
+    z: int,
+    tool: str = "diamond_pickaxe",
+    scans: bool = False,
 ) -> None:
     line = (await control_server.turtles("install")).text
-    minecraft.place_turtle(id, x, y, z, types=line, tool=tool)
+    minecraft.place_turtle(id, x, y, z, types=line, tool=tool, scans=scans)
     await control_server.wait_for(f"turtle {id}, online", seconds=30)
     await control_server.turtles("position", id, x, y, z, "north")
 
@@ -113,6 +125,40 @@ async def test_the_map_matches_what_stands_around_a_turtle(control_server: Contr
     await control_server.turtles("send", 7, "turnRight")
     assert await block(9, -60, 7) == "minecraft:air"
     assert await block(7, -60, 7) == "no turtle has looked there"
+
+
+@has_scanners
+async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 20, -55, 20, scans=True)
+    minecraft.run("fill 8 -63 8 32 -58 32 minecraft:deepslate")
+    minecraft.run("fill 14 -62 14 18 -59 18 minecraft:air")
+    minecraft.run("setblock 12 -55 20 minecraft:deepslate_diamond_ore")
+    minecraft.run("setblock 28 -47 28 minecraft:spruce_stairs[facing=east,half=top]")
+    minecraft.run("setblock 20 -54 20 minecraft:chest[facing=south]")
+    minecraft.run("setblock 24 -58 24 minecraft:water")
+    minecraft.run("setblock 21 -55 20 computercraft:turtle_normal")
+
+    scanned = await control_server.turtles("send", 7, "scan")
+    assert scanned.exit_code == 0, scanned.text
+    assert_map_matches(control_server, minecraft)
+    log = sqlite3.connect(control_server.home / "turtles.db")
+    assert log.execute("SELECT count(*), min(x), max(y), max(z) FROM map").fetchone() == (17**3, 12, -47, 28)
+
+    async def block(x: int, y: int, z: int) -> str:
+        return (await control_server.turtles("block", x, y, z)).text
+
+    stairs = '{"facing": "east", "half": "top", "shape": "straight", "waterlogged": false}'
+    assert await block(28, -47, 28) == f"minecraft:spruce_stairs {stairs}"
+    assert await block(16, -60, 16) == await block(21, -55, 20) == "minecraft:air"
+    # It knows by the tags what it can go through, and the ore.
+    tags = dict(log.execute("SELECT name, tags FROM blocks").fetchall())
+    assert '"minecraft:replaceable":true' in tags["minecraft:water"]
+    assert '"c:ores":true' in tags["minecraft:deepslate_diamond_ore"]
+
+    # The scanner rests for 2 seconds after each scan.
+    again = await control_server.turtles("send", 7, "scan")
+    assert again.exit_code == 0, again.text
+    assert (await control_server.turtles("send", 7, "forward")).exit_code == 0
 
 
 async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(

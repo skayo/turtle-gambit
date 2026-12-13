@@ -149,6 +149,13 @@ class Turtle:
     def inspectDown(self) -> Block:
         return self._inspect("inspectDown")
 
+    def scan(self) -> None:
+        """Puts every block up to 8 away in each direction on the map. It takes a Geo Scanner on one side.
+
+        The scanner rests for 2 seconds after each scan, and this waits until it is ready.
+        """
+        self._use("scan")
+
     def getFuelLimit(self) -> int:
         return self._command("getFuelLimit", [], False)[0]
 

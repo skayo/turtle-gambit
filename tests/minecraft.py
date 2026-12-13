@@ -76,12 +76,15 @@ class Minecraft:
     def run(self, command: str) -> str:
         return self._console.run(command).strip()
 
-    def place_turtle(self, id: int, x: int, y: int, z: int, types: str, tool: str = "diamond_pickaxe") -> None:
+    def place_turtle(
+        self, id: int, x: int, y: int, z: int, types: str, tool: str = "diamond_pickaxe", scans: bool = False
+    ) -> None:
         """Puts down a turtle that is on and has a tool, with a line already typed into it."""
         files = self._folder / f"world/computercraft/computer/{id}"
         files.mkdir(parents=True)
         (files / "startup.lua").write_text(f'shell.run("{types}")')
-        kept = f'{{ComputerId:{id},Fuel:1000,On:1b,RightUpgrade:{{id:"minecraft:{tool}"}}}}'
+        scanner = 'LeftUpgrade:{id:"advancedperipherals:geoscanner_turtle"},' if scans else ""
+        kept = f'{{ComputerId:{id},Fuel:1000,On:1b,{scanner}RightUpgrade:{{id:"minecraft:{tool}"}}}}'
         self.run(f"setblock {x} {y} {z} computercraft:turtle_normal[facing=north]{kept}")
 
     def fill_turtle(self, x: int, y: int, z: int, **slots: str) -> None:

@@ -154,6 +154,14 @@ The goal `tree_farm` has a turtle with an axe do that again and again, 10 minute
 - `with turtle.not_looking():` skips that look.
   On the pack's server, a trip of 12 moves then took 4.9 seconds instead of 7.8, and the map learned only where the turtle went.
 
+## Scanning
+
+`turtle.scan()` puts every block up to 8 away in each direction on the map, 4,913 places at once, also inside rock.
+It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every 2 seconds.
+
+- A scan shows other turtles as open space, since they move on.
+- A dig still looks at its block first, so the dig rules hold for what a scan found.
+
 ## Changing and testing one
 
 - The control server reads a script anew for every job, together with the scripts it calls.

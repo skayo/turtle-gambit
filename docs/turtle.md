@@ -109,7 +109,10 @@ Turtles did all of this on the private Minecraft server on 2026-12-13, once or t
 ## Sensing and position
 
 - `turtle.inspect()`, `turtle.inspectUp()`, and `turtle.inspectDown()` each see one block: the one in front, above, or below.
-  A turtle sees nothing else without turning or moving.
+  A turtle sees nothing else without turning or moving, unless it has a Geo Scanner from Advanced Peripherals.
+- A Geo Scanner shows it every block up to 8 away in each direction at once, for no fuel and every 2 seconds.
+  It sees through rock, leaves air out, and gives the same names and states as `turtle.inspect()`.
+  It spells the tags differently, such as `minecraft:block/c:ores` for `c:ores`, and does not tell which blocks are peripherals or what ID a turtle has.
 - No turtle function returns the turtle's coordinates or facing.
 - `gps.locate()` works out the coordinates and not the facing.
   It needs four host computers in loaded chunks, and a modem in one of the turtle's upgrade slots.

@@ -1,4 +1,5 @@
-from collections.abc import Container
+from collections.abc import Container, Iterator
+from itertools import product
 from typing import Any, Literal
 
 from msgspec import Struct
@@ -111,6 +112,29 @@ class Equipment(Struct, frozen=True):
     advanced: bool = False
 
 
+class Scan(Struct, frozen=True):
+    """Every block in a cube around a turtle, which reaches `radius` blocks in each direction."""
+
+    radius: int
+    kinds: list[Block]
+    """Each kind of block in it, without its tags."""
+    runs: list[tuple[int, int]]
+    """How many of which kind follow each other: along x, then z, then y, from the corner where all three are lowest.
+
+    Kinds are counted from 1, and 0 is air.
+    """
+
+    def blocks(self, center: Place) -> Iterator[tuple[Place, Block]]:
+        """Every place in the cube around `center`, with what is there."""
+        x, y, z = center
+        offsets = range(-self.radius, self.radius + 1)
+        places = ((x + east, y + up, z + south) for up, south, east in product(offsets, repeat=3))
+        for kind, count in self.runs:
+            block = self.kinds[kind - 1] if kind else AIR
+            for _ in range(count):
+                yield next(places), block
+
+
 def failure_in(returned: list[Any]) -> str | None:
     """A turtle function fails with false and a reason. A false alone answers a question, such as detect."""
     match returned:
@@ -136,3 +160,5 @@ class Result(Struct, omit_defaults=True):
     """The slot it uses, counted from 1."""
     equipment: Equipment | None = None
     """Left out unless the command can have changed it."""
+    scan: Scan | None = None
+    """What a Geo Scanner found around the turtle, if the command was to scan."""

@@ -11,7 +11,7 @@ Nothing else runs the Lua.
 
 ## Installing the private Minecraft server
 
-It has CC: Tweaked as its only mod, at the pack's version, and it needs Java 21.
+It has CC: Tweaked at the pack's version, and it needs Java 21.
 
 ```sh
 server=~/.cache/turtle-gambit/minecraft-server
@@ -20,6 +20,9 @@ curl -o $server/installer.jar https://maven.neoforged.net/releases/net/neoforged
 java -jar $server/installer.jar --install-server $server
 curl -o $server/mods/cc-tweaked.jar https://maven.squiddev.cc/cc/tweaked/cc-tweaked-1.21.1-forge/1.120.2/cc-tweaked-1.21.1-forge-1.120.2.jar
 ```
+
+The tests of a turtle that scans also need Advanced Peripherals, and are skipped without it.
+Copy its jar, `AdvancedPeripherals-1.21.1-0.8.2a.jar`, from an install of the pack to `$server/mods/`.
 
 Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms/MinecraftEULA), by putting `eula=true` in `$server/eula.txt`.
 The tests run in a temporary copy and leave the install as it is.
