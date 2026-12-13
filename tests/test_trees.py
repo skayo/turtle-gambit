@@ -78,6 +78,16 @@ async def test_of_wide_trees_side_by_side_only_one_is_cut_and_replanted(
     assert [command["action"] for command in turtle.seen].count("placeDown") == 4
 
 
+async def test_without_leaves_only_those_in_the_way_are_dug(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = birch(0, 64, -5)
+    leaves = {place for place, kept in turtle.blocks.items() if kept == LEAF}
+    felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -5, "leaves=false", "--wait")
+    assert felled.exit_code == 0, felled.text
+    # The turtle climbs up beside the trunk, and comes down where it was.
+    beside = {(0, 67, -4), (0, 68, -4), (0, 69, -4), (0, 70, -4), (0, 70, -5)}
+    assert set(turtle.blocks) == leaves - beside
+
+
 async def test_leaves_around_a_trunk_are_gone_through_and_a_fence_is_not(
     control_server: ControlServer, turtle: FakeTurtle
 ):

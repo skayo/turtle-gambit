@@ -1,7 +1,7 @@
 import time
 from contextlib import suppress
 
-from scripts.dig_step import DIG, INSPECT
+from scripts.dig_step import DIG, INSPECT, dig_step
 from scripts.go_beside import go_beside
 from scripts.go_to import go_to
 from scripts.vein import IN_REACH
@@ -19,11 +19,12 @@ REACH_OF_WIDE_TREES = 1
 MOST_BUMPS = 20
 
 
-def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1) -> None:
+def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: bool = True) -> None:
     """Cuts down the tree whose lowest log is at a place, leaves included, and plants the next one if it has the saplings.
 
     With `wide=2`, the trunk is 2 by 2, and the place is its corner with the lowest x and z. Such a tree loses only the
-    leaves around its trunk.
+    leaves around its trunk. Without `leaves`, it digs only those in its way, which is a lot faster and drops too few
+    saplings to go on like that.
 
     The logs go last, from the top down. So if the job is cut off, the tree still stands on its lowest logs, and the next
     try finds the rest of it from there.
@@ -38,7 +39,7 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1) -> None:
 
     trunk = [(x + a, y, z + b) for a in range(wide) for b in range(wide)]
     reach = REACH_OF.get(lowest.name, REACH) if wide == 1 else REACH_OF_WIDE_TREES
-    logs = _take_leaves(turtle, trunk, reach, started)
+    logs = _take_leaves(turtle, trunk, reach, started) if leaves else _climb(turtle)
     if wide > 1:
         # No way leads beside some of them, so that nobody has seen those. The corner is the highest.
         top = max(height for _, height, _ in logs)
@@ -46,6 +47,15 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1) -> None:
     _take_logs(turtle, logs)
     _plant(turtle, trunk, lowest.name.replace("_log", "_sapling"))
     go_to(turtle, *beside, digs=_is_grown_leaf)
+
+
+def _climb(turtle: Turtle) -> set[Place]:
+    """Goes up along the trunk ahead until it ends, and returns where its logs are."""
+    logs: set[Place] = set()
+    while (block := turtle.map.at(turtle.position.beside("front"))) is not None and block.is_log:
+        logs.add(turtle.position.beside("front"))
+        dig_step(turtle, "up", digs=_is_grown_leaf)
+    return logs
 
 
 def _take_leaves(turtle: Turtle, trunk: list[Place], reach: int, started: float) -> set[Place]:
