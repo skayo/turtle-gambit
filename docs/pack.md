@@ -143,8 +143,36 @@ Turtles did all of the following on 2026-12-13, on a private Minecraft server th
 - A new Dimensional Chest is on channel 1, which all players share.
   A player sets its owner and channel on its screen, and Advanced Peripherals' `setChannel` returns true and changes nothing.
 
-Without the Nether, a Sophisticated Storage chest keeps its items and upgrades when the turtle uses packing tape on it with `turtle.place()` before digging it up.
+Until there are blaze rods, a Sophisticated Storage chest can do: it keeps its items and upgrades when the turtle uses packing tape on it with `turtle.place()` before digging it up.
 The tape is a slimeball and a sheet of paper, and lasts for 8 times.
+
+## Blaze rods without the Nether
+
+An Ender Linker takes 2 blaze rods, and the overworld is enough to get them.
+
+**The first 3** come from the quest "Tomes", in the chapter Apothic Enchanting, which asks for a book.
+The three quests before it ask for an enchanting table, for 15 bookshelves of any mod, and for one enchanted item.
+The first of them gives 18 books.
+
+**As many as you need** come from a Simulation Chamber, a machine from Hostile Neural Networks:
+
+1. Craft the chamber, a Deep Learner, a Blank Data Model, and Prediction Matrices.
+   The chamber takes a comparator, which takes 1 nether quartz.
+   The quest "Chipped Gem Blocks", in the chapter Building Tips, asks for a block of redstone or lapis and gives 4 blocks of quartz, and each block can be crafted into 4 quartz.
+2. Right click a cow with the blank model, and put the model into the Deep Learner.
+   Then kill 6 cows with the Deep Learner in your inventory.
+3. Put the model and the matrices into the chamber, with a generator beside it.
+   Each matrix becomes one Overworld Prediction.
+4. Craft 4 Overworld Predictions around 1 netherrack into a Nether Prediction, and 2 of those with a bone into a blaze rod.
+   The ruined portals of the overworld have netherrack.
+
+On the whole pack on 2026-12-13, a turtle crafted all of this, fed the chamber, and crafted an Ender Linker.
+The 16 matrices for 2 blaze rods took 6.5 minutes and 6 coal, with one Gold Generator from Generator Galore.
+A turtle that right clicked a cow with the blank model got nothing, so step 2 takes a person.
+**Untested:** step 2 and the quests, which were read from the pack's files.
+
+Create has no recipe for blaze rods.
+Its Crushing Wheels get quartz out of diorite, but the Mechanical Crafters that make them take some first.
 
 ## Throwing things away
 
