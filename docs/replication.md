@@ -24,7 +24,7 @@ The first turtle also needs these once:
 The pack leaves all of these recipes unchanged.
 
 A turtle beside a wired modem fills a furnace on its network and takes the output without moving, as `docs/turtle.md` says.
-**Untested:** without a modem, a turtle puts fuel into a furnace from the side and input from above, and takes the output from below.
+Without a modem, it puts fuel in from the side and input from above, and takes the output from below.
 
 ## How a child joins the fleet
 

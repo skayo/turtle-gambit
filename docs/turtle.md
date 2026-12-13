@@ -174,12 +174,19 @@ A turtle placed by another turtle has the same owner.
 ## Crafting
 
 With a crafting table equipped, `turtle.craft()` uses a 3 by 3 block of the inventory, and every other slot must be empty.
+A turtle on the private Minecraft server showed the rest on 2026-12-13.
+
+- The recipe can lie anywhere in the 4 by 4 slots that it fits.
+- `turtle.craft(5)` crafts five times at most, and `turtle.craft(0)` only tells whether there is a recipe for what lies there.
+- The results go into the selected slot and the ones after it, and an empty bucket stays in the slot of the full one.
+- A pickaxe on the other side does not get in the way.
 
 ## Containers and neighbors
 
 - `turtle.drop()` and `turtle.suck()` act on the face of the container that the turtle touches, and `turtle.suck()` takes only the first stack.
 - A container next to a turtle is a peripheral with `list`, `pushItems`, and `pullItems`, and each call takes a tick.
   To take a chosen item out, a turtle puts a plain chest on another side, calls `pushItems` with that side as the target, and sucks the item out of the plain chest.
+- A furnace takes fuel from a turtle at its side and what to smelt from one above it, and gives the result to one below it.
 - A block that a turtle has just placed is a peripheral from the next tick on.
 - A turtle beside a wired modem reaches every container on the modem's network, and moves any count between a slot there and a slot of its own.
   The turtle's name for this is what `getNameLocal()` on the modem returns.
