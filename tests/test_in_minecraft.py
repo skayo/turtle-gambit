@@ -242,6 +242,40 @@ async def test_a_strip_mine_leaves_no_ore_it_saw_and_the_map_right(control_serve
     assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
 
 
+async def test_a_turtle_refuels_with_lava_from_a_cauldron_and_waits_for_more(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.fill_turtle(8, -60, 8, slot4="minecraft:bucket 1")
+    # Only the side away from the turtle is open.
+    minecraft.run("fill 11 -60 3 13 -58 5 minecraft:stone")
+    minecraft.run("setblock 12 -60 3 minecraft:air")
+    cauldron = 12, -60, 4
+    minecraft.run("setblock 12 -60 4 minecraft:lava_cauldron")
+
+    async def refueled(*arguments: object) -> int:
+        await run(control_server, "refuel_with_lava", *cauldron, *arguments)
+        assert minecraft.is_block("minecraft:cauldron", *cauldron)
+        assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+        shown = (await control_server.turtles("show", 7)).text
+        assert "holds 1 minecraft:bucket, 15 slots empty" in shown
+        [fuel] = re.findall(r", fuel (\d+)", shown)
+        return int(fuel)
+
+    # It tries the closed sides first, and knows from then on which one is open.
+    fuel = await refueled()
+    assert 1900 < fuel < 2000
+
+    waiting = asyncio.create_task(refueled("at_least=3500"))
+    for _ in range(2):
+        async with asyncio.timeout(30):
+            while not minecraft.is_block("minecraft:cauldron", *cauldron):
+                await asyncio.sleep(0.2)
+        minecraft.run("setblock 12 -60 4 minecraft:lava_cauldron")
+    assert fuel + 1970 < await waiting < fuel + 2000
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     control_server: ControlServer, minecraft: Minecraft
 ):
@@ -258,6 +292,7 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     minecraft.run("item replace block 4 -40 4 container.5 with minecraft:chest 3")
     for slot in range(6, 14):
         minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:wooden_pickaxe")
+    minecraft.run("item replace block 4 -40 4 container.14 with minecraft:bucket")
     # An earlier run left this chest, and filled it.
     minecraft.run("setblock 15 -47 14 minecraft:chest")
     for slot in range(27):
@@ -289,6 +324,7 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
         assert f'"minecraft:{item}"' in stored
         assert f"minecraft:{item}" not in shown
     assert '"minecraft:coal"' not in stored
+    assert "1 minecraft:bucket" in shown
     assert_map_matches(control_server, minecraft)
     seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
     assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]

@@ -7,6 +7,7 @@ from server.script import ContainerFull, ScriptFailed, Turtle
 CHEST = "minecraft:chest"
 TRASH_CAN = "trashcans:item_trash_can"
 COAL = "minecraft:coal"
+KEPT = {CHEST, TRASH_CAN, "minecraft:bucket"}  # the turtle refuels with the bucket
 
 # The turtle throws these away. Stone drops cobblestone.
 JUNK = {
@@ -97,7 +98,7 @@ def _drop(turtle: Turtle, slots: list[int]) -> None:
 
 
 def _slots_to_empty(turtle: Turtle) -> list[int]:
-    return [slot for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name not in (CHEST, TRASH_CAN)]
+    return [slot for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name not in KEPT]
 
 
 def _slots_with(turtle: Turtle, names: set[str]) -> list[int]:

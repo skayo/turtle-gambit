@@ -132,11 +132,17 @@ class Turtle:
     def inspectDown(self) -> Block:
         return self._inspect("inspectDown")
 
+    def getFuelLimit(self) -> int:
+        return self._command("getFuelLimit", [], False)[0]
+
     def select(self, slot: int) -> None:
         self._use("select", slot)
 
     def refuel(self, count: int = 64) -> None:
         self._use("refuel", count)
+
+    def place(self) -> None:
+        self._use("place")
 
     def placeDown(self) -> None:
         self._use("placeDown")

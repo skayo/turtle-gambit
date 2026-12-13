@@ -54,6 +54,34 @@ Out of every 1,000 blocks at a height, these are:
 - In one simulated run, `mine_levels` kept a turtle that started with 2,200 fuel going for 8 hours, from height 48 down to -18.
   It burned 370 coal and stored 6,100 items in 5 chests, over 72 trips.
 
+## Lava as fuel
+
+An Extractor, from the mod XyCraft, fills a cauldron with lava every 100 seconds.
+It needs no power and uses nothing up.
+That is 36,000 fuel an hour, as much as 450 coal gives.
+A turtle that strip mined for a night on the pack's server burned 4,000 an hour.
+
+These blocks go on top of each other, from the floor up:
+
+1. A cauldron, with at least one side free for a turtle.
+2. The Extractor, placed against the underside of the dripstone.
+   Placed from the side, it faces the wrong way and does nothing.
+3. A block of dripstone.
+4. Lava from one bucket, with a block on each of its four sides and on top.
+   A turtle that moves into lava destroys it.
+
+- The Extractor costs 2 kivi, 4 aluminum ingots, a piston, a pointed dripstone, and a port, which takes a bucket and 2 aluminum nuggets.
+  None of them comes from the Nether.
+- Once the cauldron is full, the Extractor keeps one more bucket, so a turtle that comes by every few minutes gets two.
+- It needs no player near it, only a chunk that runs.
+  On a private Minecraft server with nobody online, it filled cauldrons up to 2 chunks away from a World Spike.
+  After a restart of the pack's server, it does nothing until the first player joins.
+- A redstone signal turns it off.
+- No turtle digs the cauldron or the Extractor.
+  With `minecraft:dripstone_block` in `never_dig` in the config file, no turtle digs the dripstone either, or any other.
+- On 2026-12-13, turtles refueled this way on a private Minecraft server that ran the whole pack.
+  **Untested:** whether it works the same on the pack's server.
+
 ## Chunk loading
 
 A turtle runs only in a loaded chunk.

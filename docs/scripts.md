@@ -47,6 +47,18 @@ If the map knows only a long way, they first look for a shorter one through plac
 `go_to(turtle, x, None, z)` takes any height there, so it gets over ground that no turtle has seen.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 
+## Refueling
+
+`refuel_with_lava(turtle, x, y, z)` goes to a cauldron at that place, burns the lava in it, and comes home.
+
+- The turtle has to carry an empty bucket.
+  It keeps the bucket, also when `unload` empties it.
+- It waits until it has got at least one bucket of lava, which is 1,000 fuel.
+  With `at_least=20000`, it waits for more until it has that much or its tank is full.
+- If no lava comes for 10 minutes, the job fails.
+- With the cauldron right beside its home, a turtle can refuel there even when its tank is empty.
+- "Lava as fuel" in `docs/pack.md` says how to build a cauldron that keeps filling up.
+
 ## Digging
 
 - `dig_step(turtle, "up")` takes one step up, down, or forward, and digs what is in the way, even when gravel keeps falling into the gap.

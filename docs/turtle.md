@@ -50,6 +50,9 @@ The turtle program needs none, since the control server sends nothing while the 
   Coal and charcoal give 80, a block of coal gives 800, and a lava bucket gives 1,000 and hands back the empty bucket.
 - A turtle holds at most 20,000 fuel, and an advanced turtle 100,000.
 - A turtle with no fuel can still dig, place, craft, and talk to the control server.
+- `turtle.place()` with an empty bucket takes the lava out of a full cauldron in front of the turtle.
+  With several buckets in the slot and no empty slot, the full one falls on the ground.
+- `turtle.refuel()` burns a whole bucket of lava even if the tank has room for less, and none if the tank is full.
 
 ## Moving
 

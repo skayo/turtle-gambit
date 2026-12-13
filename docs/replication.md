@@ -47,6 +47,7 @@ The installer is saved on the child itself, since one project's children lost a 
 
 - Coal ore gives coal, and smelted logs give charcoal.
 - Lava is carried in a bucket, which is 3 iron ingots and comes back empty.
+  "Lava as fuel" in `docs/pack.md` says how to have enough of it for several turtles.
 
 ## What limits growth
 
