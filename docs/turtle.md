@@ -113,6 +113,7 @@ Some blocks need more than that:
   Over a redstone block it stays open.
   An open trapdoor stands on the side opposite its `facing`, so one placed from above by a turtle that faces out over the edge of a deck stands on the outer side.
 - A campfire comes out lit, and a turtle above it puts it out by placing down with a shovel selected.
+- A log is stripped by placing with an axe selected, ahead or below, and lies the same way afterwards.
 
 ## Telling blocks apart
 

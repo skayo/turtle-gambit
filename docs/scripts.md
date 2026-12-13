@@ -121,6 +121,7 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
 - `without='["minecraft:water"]'` leaves blocks out, such as those that a turtle has no item for.
 - It digs nothing, and says what is in the way.
   With `dig=true`, it digs away what stands where a block goes, and leaves the rest, such as dirt that would fill a room.
+- For stripped logs it places plain ones and strips them, with an axe that it takes out of the storage.
 - What a chest holds and entities, such as item frames, are not built.
 - At the end, the job tells which blocks came out different from the plan, for a person to change.
   A turtle can't open a trapdoor, for example.

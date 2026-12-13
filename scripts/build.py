@@ -7,7 +7,7 @@ from math import ceil
 from scripts.dig_step import DIG, INSPECT
 from scripts.go_home import go_home
 from scripts.go_to import go_to
-from scripts.place_block import leads_home, place_block
+from scripts.place_block import AXES, leads_home, place_block, strip
 from scripts.put_away import put_away
 from scripts.storage import Storage
 from scripts.turn_to import turn_to
@@ -15,7 +15,7 @@ from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.messages import AHEAD, Block, Place, written
 from server.placing import building_order, is_door
-from server.plan import Plan, items_for, read_plan
+from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
 from server.script import NoWay, ScriptFailed, Turtle
 
 # One slot stays empty, since a dig takes one.
@@ -61,7 +61,7 @@ def _place_all(turtle: Turtle, plan: Plan, dig: bool) -> None:
         _refuse_if_in_the_way(turtle, plan)
     else:
         _clear(turtle, plan)
-    if _needed(plan, _left(turtle, plan, order)) - _held(turtle):
+    if _lacks(turtle, plan, _left(turtle, plan, order)):
         _stock_up(turtle, plan, order)
 
     doors = [place for place in order if is_door(plan[place])]
@@ -79,13 +79,18 @@ def _place_all(turtle: Turtle, plan: Plan, dig: bool) -> None:
 
 def _place_each(turtle: Turtle, plan: Plan, part: list[Place], order: list[Place], dig: bool) -> None:
     for place in _left(turtle, plan, part):
-        if _needed(plan, [place]) - _held(turtle):
+        if _lacks(turtle, plan, [place]):
             _stock_up(turtle, plan, order)
         _with_a_trip_home(lambda place=place: _place(turtle, plan, place, dig), lambda: _stock_up(turtle, plan, order))
 
 
 def _place(turtle: Turtle, plan: Plan, place: Place, dig: bool) -> None:
     if not items_for(plan[place]) or _is_done(turtle, plan, place):
+        return
+    if _only_needs_stripping(turtle, plan, place):
+        step = _go_next_to(turtle, place)
+        if step is not None:
+            strip(turtle, "placeDown" if step == "down" else "place")
         return
     if _is_in_the_way(turtle, plan, place):
         if not dig:
@@ -118,11 +123,17 @@ def _stock_up(turtle: Turtle, plan: Plan, order: list[Place]) -> None:
         if stack is not None:
             storage.put(slot)
     storage = Storage(turtle)
-    missing = needed - storage.counts()
+    stored = storage.counts(*needed, *AXES)
+    missing = needed - stored
     if missing:
         raise ScriptFailed(f"the storage at home lacks {_counted(missing)}")
 
     load: Counter[str] = Counter()
+    if _has_logs_to_strip(plan, left):
+        axe = next((name for name in AXES if stored[name]), None)
+        if axe is None:
+            raise ScriptFailed("the storage at home lacks an axe, which strips the logs")
+        load[axe] = 1
     for place in left:
         more = load + _needed(plan, [place])
         if sum(ceil(count / A_STACK) for count in more.values()) > SLOTS_TO_FILL:
@@ -134,6 +145,15 @@ def _stock_up(turtle: Turtle, plan: Plan, order: list[Place]) -> None:
 
 def _left(turtle: Turtle, plan: Plan, places: Iterable[Place]) -> list[Place]:
     return [place for place in places if not _is_done(turtle, plan, place)]
+
+
+def _lacks(turtle: Turtle, plan: Plan, places: list[Place]) -> bool:
+    has_axe = any(turtle.count(axe) for axe in AXES)
+    return bool(_needed(plan, places) - _held(turtle)) or (_has_logs_to_strip(plan, places) and not has_axe)
+
+
+def _has_logs_to_strip(plan: Plan, places: list[Place]) -> bool:
+    return any(is_stripped(plan[place]) for place in places)
 
 
 def _needed(plan: Plan, places: Iterable[Place]) -> Counter[str]:
@@ -155,9 +175,16 @@ def _is_done(turtle: Turtle, plan: Plan, place: Place) -> bool:
     return block.state.get("type") != "double" or there.state.get("type") == "double"
 
 
+def _only_needs_stripping(turtle: Turtle, plan: Plan, place: Place) -> bool:
+    there, block = turtle.map.at(place), plan[place]
+    return there is not None and is_stripped(block) and there.name == unstripped(block.name)
+
+
 def _is_in_the_way(turtle: Turtle, plan: Plan, place: Place) -> bool:
     there = turtle.map.at(place)
-    return there is not None and not there.is_open and there.name != plan[place].name
+    if there is None or there.is_open or _only_needs_stripping(turtle, plan, place):
+        return False
+    return there.name != plan[place].name
 
 
 def _in_the_way(turtle: Turtle, plan: Plan) -> list[Place]:

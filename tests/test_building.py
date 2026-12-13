@@ -28,6 +28,9 @@ class Site(Network):
         held = self._turtle.slots[self._selected]
         assert held
         there = self._turtle.blocks.get(place)
+        if there and held["name"].endswith("_axe") and there["name"].endswith("_log"):
+            there["name"] = there["name"].replace("minecraft:", "minecraft:stripped_")
+            return {"returned": [True]}
         is_slab = held["name"].endswith("_slab")
         if there and (there["name"] != held["name"] or there["state"] != {"type": "bottom"}):
             return {"returned": [False, "Cannot place block here"]}
@@ -134,6 +137,24 @@ async def test_a_turtle_finishes_a_double_slab_that_is_half_there(control_server
     site.containers["minecraft:chest_0"] = chest(stack("oak_slab", 2))
     await run(control_server, "build", "slabs", 3, 64, -4)
     assert {block["state"]["type"] for block in turtle.blocks.values()} == {"double"}
+
+
+async def test_a_turtle_strips_logs_with_an_axe_from_the_storage(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = site = Site(turtle, {"minecraft:chest_0": chest(stack("spruce_log", 5))})
+    turtle.fuel = 5000
+    write_plan(
+        control_server.home / "plans/logs.nbt",
+        {(0, 0, 0): block("stripped_spruce_log", axis="x"), (1, 0, 0): block("spruce_log", axis="x")},
+    )
+    lacks_axe = await failure_of(control_server, "build", "logs", 3, 64, -4)
+    assert lacks_axe == "the storage at home lacks an axe, which strips the logs"
+
+    # One log is there already, from a job that was cut off before it was stripped.
+    turtle.blocks[3, 64, -4] = seen("minecraft:spruce_log")
+    await run(control_server, "go_to", 3, 65, -4)
+    site.containers["minecraft:chest_0"] = chest(stack("spruce_log", 2), stack("iron_axe", 1))
+    assert (await run(control_server, "build", "logs", 3, 64, -4)).startswith("2 blocks are in place")
+    assert built(turtle) == {(3, 64, -4): "stripped_spruce_log", (4, 64, -4): "spruce_log"}
 
 
 async def test_a_plan_that_cannot_be_read_says_why(control_server: ControlServer):

@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from itertools import islice
 
@@ -6,15 +6,20 @@ from scripts.go_to import go_to
 from scripts.turn_to import turn_to
 from server.fleet import TooLittleFuel
 from server.messages import AHEAD, Block, Place, Position
-from server.placing import Way, ways_to_place
-from server.plan import items_for
+from server.placing import Action, Way, ways_to_place
+from server.plan import is_stripped, items_for
 from server.script import Blocked, CannotPlace, NoWay, ScriptFailed, Turtle
 from server.way import distance, fewest_moves, find_way_to_face
 
 # After as many ways to place a block have failed, another one rarely works.
 MOST_TRIES = 4
 
-PLACE = {"place": Turtle.place, "placeUp": Turtle.placeUp, "placeDown": Turtle.placeDown}
+PLACE: dict[Action, Callable[[Turtle], None]] = {
+    "place": Turtle.place,
+    "placeUp": Turtle.placeUp,
+    "placeDown": Turtle.placeDown,
+}
+AXES = [f"minecraft:{kind}_axe" for kind in ("iron", "diamond", "netherite", "stone", "golden", "wooden")]
 
 # No turtle digs these, so one that stood in as a prop would stay.
 HOLDS_ITEMS = ("barrel", "dispenser", "dropper", "shulker_box")
@@ -92,10 +97,21 @@ def _take_one_of(turtle: Turtle, ways: Iterator[Way], block: Block) -> bool | No
 def _take(turtle: Turtle, way: Way, block: Block) -> bool:
     with suppress(NoWay, CannotPlace):
         _stand(turtle, way)
-        _select(turtle, block)
+        _select(turtle, items_for(block)[0])
         PLACE[way.action](turtle)
+        if is_stripped(block):
+            strip(turtle, way.action)
         return True
     return False
+
+
+def strip(turtle: Turtle, action: Action) -> None:
+    """Strips the log that is there, by using an axe on it that the turtle carries."""
+    axe = next((name for name in AXES if turtle.count(name)), None)
+    if axe is None:
+        raise ScriptFailed("the turtle has to carry an axe, which strips the logs")
+    _select(turtle, axe)
+    PLACE[action](turtle)
 
 
 def _stand(turtle: Turtle, way: Way) -> None:
@@ -133,7 +149,7 @@ def _place_with_a_prop(turtle: Turtle, place: Place, block: Block) -> bool | Non
             turtle.forward()
             needs_prop = turtle.map.is_open(prop) is not False
             if needs_prop:
-                _select(turtle, block)
+                _select(turtle, item)
                 turtle.place()
         except NoWay, Blocked, CannotPlace:
             continue
@@ -146,8 +162,7 @@ def _place_with_a_prop(turtle: Turtle, place: Place, block: Block) -> bool | Non
     return None
 
 
-def _select(turtle: Turtle, block: Block) -> None:
-    [item, *_] = items_for(block)
+def _select(turtle: Turtle, item: str) -> None:
     for slot, stack in enumerate(turtle.slots, 1):
         if stack and stack.name == item:
             return turtle.select(slot)

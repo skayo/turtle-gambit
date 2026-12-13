@@ -665,8 +665,8 @@ async def test_a_turtle_builds_a_house_from_a_plan_as_the_game_itself_does(
     write_plan(minecraft.folder / "world/generated/minecraft/structures/house.nbt", house())
     assert minecraft.run("place template minecraft:house 30 -60 30").startswith("Loaded template")
 
-    items = Counter(block.name for block in house().values())
-    items.update({"minecraft:oak_slab": 5, "minecraft:torch": 1, "minecraft:coal": 64})
+    items = Counter(block.name.replace("stripped_", "") for block in house().values())
+    items.update({"minecraft:oak_slab": 5, "minecraft:torch": 1, "minecraft:coal": 64, "minecraft:iron_axe": 1})
     items.update({"minecraft:oak_door": -1, "minecraft:white_bed": -1, "minecraft:wall_torch": -1})
     stacks = [(item, min(64, count - given)) for item, count in items.items() for given in range(0, count, 64)]
     for slot, (item, count) in enumerate(stacks):

@@ -95,7 +95,16 @@ def items_for(block: Block) -> list[str]:
     name = ITEMS.get(block.name, block.name)
     if name.endswith(ON_A_WALL):
         name = name.replace("wall_", "")
-    return [name] * (2 if block.state.get("type") == "double" else 1)
+    return [unstripped(name)] * (2 if block.state.get("type") == "double" else 1)
+
+
+def is_stripped(block: Block) -> bool:
+    return unstripped(block.name) != block.name
+
+
+def unstripped(name: str) -> str:
+    """The log that a turtle places for a stripped one, which it then strips with an axe."""
+    return name.replace("stripped_", "")
 
 
 def _value(text: str) -> bool | int | str:
