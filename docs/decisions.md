@@ -55,6 +55,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The GUI follows the control server through a WebSocket, so that the stop button works however many tabs are open, since a browser allows one address six requests at a time and an event stream would hold one for each tab.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
 - Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.
+- The dark walls where no turtle has looked are solid, so that a tunnel looks like one from inside, as rock does in spectator mode.
+- A turtle's height stands beside its name on the map, so that one look tells which of a mine's levels it is on.
 - Clicking a turtle opens a copy of the screen it has in the game, so that the page matches the map and a player already knows how to read it.
 - A list on the map shows every turtle with what it is doing, so that one look tells which one needs help, whichever one the map follows.
 - The six blocks around a turtle lie in a crafting grid seen from above, so that each one's place says which side it is on.
@@ -65,6 +67,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 ## Rejected
 
 - Views of the map that shrink or cut away the blocks in the way, since the map is meant to look like spectator mode.
+- Dimming the levels of a mine that the turtle is not on, for the same reason.
 - Uploading whole programs that run on a turtle alone for hours, since each would have to save and resume its own state, and would plan without knowing what the other turtles are doing.
 - A simulated turtle for testing scripts, since the private Minecraft server runs them on real ones.
 
