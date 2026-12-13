@@ -159,6 +159,12 @@ The goal `tree_farm` has a turtle with an axe do that again and again, 10 minute
 `turtle.scan()` puts every block up to 8 away in each direction on the map, 4,913 places at once, also inside rock.
 It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every 2 seconds.
 
+`survey(turtle, x1, z1, x2, z2)` flies over an area and puts its land on the map, with trees and buildings.
+It goes as far up and down as it takes to see the top of the ground everywhere, digs nothing, and comes home.
+Started again, it skips what the map knows by then.
+
+- On the whole pack, 48 by 48 blocks took 2 minutes of plains, 4 of forest, and 9 of steep land with trees, and 250 to 1,000 fuel.
+- Keep the area inside chunks that something keeps running, since a turtle stands still in any other.
 - A scan shows other turtles as open space, since they move on.
 - A dig still looks at its block first, so the dig rules hold for what a scan found.
 

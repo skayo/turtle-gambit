@@ -1,0 +1,61 @@
+"""A pretend turtle with a Geo Scanner that flies over an area."""
+
+import sqlite3
+from typing import Any
+
+import pytest
+
+from server.messages import Place, Position
+from tests.conftest import SCANNER, ControlServer, FakeTurtle
+
+STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
+LEAVES = {"name": "minecraft:oak_leaves", "state": {}, "tags": {"minecraft:leaves": True}}
+
+
+def height_of_ground(x: int, z: int) -> int:
+    """Flat ground beside a cliff, with a pit that is deeper than a scan."""
+    if 4 <= x <= 6 and 4 <= z <= 6:
+        return 30
+    return 85 if x > 24 else 60
+
+
+@pytest.fixture
+def land(turtle: FakeTurtle) -> dict[Place, dict[str, Any]]:
+    land = {
+        (x, y, z): STONE for x in range(-12, 52) for z in range(-12, 32) for y in range(25, height_of_ground(x, z) + 1)
+    }
+    # A tree that is taller than a scan.
+    land |= {(12, y, 12): LEAVES for y in range(61, 84)}
+    land |= {(x, 84, z): LEAVES for x in range(9, 16) for z in range(9, 16)}
+    turtle.blocks = land
+    turtle.other_tool = SCANNER
+    return land
+
+
+async def test_a_survey_shows_the_top_of_the_ground_everywhere(
+    control_server: ControlServer, turtle: FakeTurtle, land: dict[Place, dict[str, Any]]
+):
+    before = dict(land)
+    await control_server.turtles("position", 7, -2, 61, -2, "north")
+    done = await control_server.turtles("run", 7, "survey", 0, 0, 33, 16, "--wait")
+    assert done.exit_code == 0, done.text
+    assert turtle.position == Position(-2, 61, -2, "north")
+    assert turtle.blocks == before
+
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT x, y, z, block FROM map").fetchall()
+    tops: dict[tuple[int, int], int] = {}
+    for x, y, z, block in seen:
+        if block != "minecraft:air":
+            tops[x, z] = max(y, tops.get((x, z), y))
+    for x in range(34):
+        for z in range(17):
+            under_the_tree = 9 <= x <= 15 and 9 <= z <= 15
+            assert tops[x, z] == (84 if under_the_tree else height_of_ground(x, z)), (x, z)
+
+    scans = [command["action"] for command in turtle.seen].count("scan")
+    assert scans <= 12
+
+    # The map knows it all now.
+    turtle.seen.clear()
+    await control_server.turtles("run", 7, "survey", 0, 0, 33, 16, "--wait")
+    assert "scan" not in [command["action"] for command in turtle.seen]

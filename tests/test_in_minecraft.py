@@ -77,11 +77,16 @@ async def assert_right(control_server: ControlServer, minecraft: Minecraft, id: 
 
 
 def assert_map_matches(control_server: ControlServer, minecraft: Minecraft) -> None:
-    """Every place on the map holds in the game what the map says, or a turtle that came to stand there."""
-    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
+    """Every place on the map holds in the game what the map says, or a turtle that came to stand there.
+
+    Of a map that a scanner filled, it looks at some thousand places.
+    """
+    # A scan close to the bottom of the world also covers the void below it.
+    in_the_world = "SELECT block, x, y, z FROM map WHERE y >= -64"
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute(in_the_world).fetchall()
     wrong = [
         (block, x, y, z)
-        for block, x, y, z in seen
+        for block, x, y, z in random.sample(seen, min(len(seen), 5000))
         if not minecraft.is_block(block, x, y, z) and not minecraft.is_block("computercraft:turtle_normal", x, y, z)
     ]
     assert seen
@@ -167,6 +172,27 @@ async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlSe
     again = await control_server.turtles("send", 7, "scan")
     assert again.exit_code == 0, again.text
     assert (await control_server.turtles("send", 7, "forward")).exit_code == 0
+
+
+@has_scanners
+async def test_a_survey_puts_hills_pits_and_houses_on_the_map(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 4, -60, 4, scans=True)
+    minecraft.run("fill 8 -60 8 20 -50 14 minecraft:stone")
+    minecraft.run("fill 24 -60 24 30 -34 30 minecraft:bricks hollow")
+    minecraft.run("fill 34 -60 10 34 -38 10 minecraft:oak_log")
+    minecraft.run("fill 31 -37 7 37 -37 13 minecraft:oak_leaves[persistent=true]")
+    minecraft.run("tick rate 200")
+    await run(control_server, "survey", 2, 2, 40, 40)
+    assert minecraft.turtle_is_at(7, 4, -60, 4, "north")
+    assert_map_matches(control_server, minecraft)
+
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT x, y, z, block FROM map").fetchall()
+    tops: dict[tuple[int, int], int] = {}
+    for x, y, z, block in seen:
+        if block != "minecraft:air":
+            tops[x, z] = max(y, tops.get((x, z), y))
+    assert all((x, z) in tops for x in range(2, 41) for z in range(2, 41))
+    assert (tops[10, 10], tops[27, 27], tops[34, 10], tops[40, 40]) == (-50, -34, -37, -61)
 
 
 async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(

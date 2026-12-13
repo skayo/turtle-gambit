@@ -9,7 +9,7 @@ from typing import Any
 import msgspec
 
 from server.feed import Feed
-from server.messages import Block, Place, Position
+from server.messages import AIR, Block, Place, Position
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS map (
@@ -72,6 +72,21 @@ class Map:
                 f"AND block IN ({', '.join('?' * len(names))})",
                 (x1, x2, z1, z2, y1, y2, *names),
             ).fetchall()
+
+    def highest(self, x: int, z: int) -> int | None:
+        """The height of the highest place with this x and z where a turtle has looked, or None if none has."""
+        with self._lock:
+            [(y,)] = self._db.execute("SELECT max(y) FROM map WHERE x = ? AND z = ?", (x, z))
+        return y
+
+    def highest_block(self, low: tuple[int, int], high: tuple[int, int]) -> int | None:
+        """The height of the highest block that a turtle saw between two corners, given as x and z, or None."""
+        with self._lock:
+            [(y,)] = self._db.execute(
+                "SELECT max(y) FROM map WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ? AND block != ?",
+                (low[0], high[0], low[1], high[1], AIR.name),
+            )
+        return y
 
     def turtle(self, id: int) -> Position | None:
         """Where the turtle with this ID stood and which way it faced when another one last saw it."""
