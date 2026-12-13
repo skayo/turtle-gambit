@@ -1,25 +1,35 @@
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
+from functools import partial
 
-from scripts.dig_step import INSPECT, dig_step
+from scripts.dig_step import INSPECT, Digs, dig_step
 from server.fleet import CannotDig, TooLittleFuel
-from server.messages import Place, written
+from server.messages import Block, Place, written
 from server.script import Blocked, NoWay, Turtle
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
 
-def go_to(turtle: Turtle, x: int, y: int | None, z: int, look: bool = True, dig: bool = False) -> None:
+def go_to(
+    turtle: Turtle, x: int, y: int | None, z: int, look: bool = True, dig: bool = False, digs: Digs | None = None
+) -> None:
     """Goes to a place around whatever is in the way. With None for y, any height there will do.
 
     Without looking it is faster, and it learns of a block only by bumping into it.
-    With digging, it goes straight through the blocks it may dig, unless an open way is at most twice as long.
+    With digging, it goes straight through the blocks it may dig, unless an open way is at most twice as long. With
+    `digs`, a script picks those blocks, such as leaves.
     """
+    if dig and digs is None:
+        digs = _any_block
     with nullcontext() if look else turtle.not_looking():
-        _travel(turtle, (x, y, z), dig)
+        _travel(turtle, (x, y, z), digs)
 
 
-def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
+def _any_block(block: Block) -> bool:
+    return True
+
+
+def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
     if _is_at(turtle.position.place, goal):
         return
     started = time.time()
@@ -29,8 +39,11 @@ def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
         if place in obstructed:
             return False
         seen_open = turtle.map.is_open(place, blocks_since)
-        # A block that can be dug is no more in the way than a place no turtle has looked at.
-        return None if dig and seen_open is False else seen_open
+        if seen_open is False and digs is not None:
+            block = turtle.map.at(place)
+            # A block that can be dug is no more in the way than a place no turtle has looked at.
+            return None if block is not None and digs(block) else False
+        return seen_open
 
     def may_be_open(place: Place) -> bool | None:
         return is_open(place, blocks_since=started)
@@ -39,6 +52,7 @@ def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
         # With no other way left, the turtle goes to see whether the blocks on the map are still there.
         return find_way(turtle.position, goal, is_open) or find_way(turtle.position, goal, may_be_open)
 
+    take = Turtle.move if digs is None else partial(dig_step, digs=digs)
     first_way = find() or []
     _refuse_if_too_far(turtle, goal, first_way, is_open)
     # Without a limit, a place that no way leads to would keep the turtle searching until its fuel ran low.
@@ -49,7 +63,7 @@ def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
         if steps_left > 0 and too_little_fuel is None:
             way = find()
             if way is None:
-                raise NoWay(_why_there_is_no_way(turtle, goal, dig))
+                raise NoWay(_why_there_is_no_way(turtle, goal, digs))
         else:
             # Only a way that the map knows will do now. The fuel rule always lets a turtle go home on the one that takes
             # the least fuel, since that is the way the rule counts.
@@ -57,7 +71,7 @@ def _travel(turtle: Turtle, goal: Goal, dig: bool) -> None:
             if way is None:
                 raise too_little_fuel or NoWay(f"gave up on finding a way to {_named(goal)}")
         try:
-            steps_left -= _follow(turtle, way, dig_step if dig else Turtle.move, may_be_open, obstructed)
+            steps_left -= _follow(turtle, way, take, may_be_open, obstructed)
         except TooLittleFuel as refusal:
             if too_little_fuel is not None:
                 raise
@@ -108,12 +122,12 @@ def _moves(way: list[Step]) -> int:
     return sum(step in ("forward", "up", "down") for step in way)
 
 
-def _why_there_is_no_way(turtle: Turtle, goal: Goal, dig: bool) -> str:
+def _why_there_is_no_way(turtle: Turtle, goal: Goal, digs: Digs | None) -> str:
     x, y, z = goal
     block = None if y is None else turtle.map.at((x, y, z))
     if block is not None and not block.is_open:
         return f"the turtle cannot go to {_named(goal)}, where there is {block.name}"
-    return f"no way leads to {_named(goal)}" + ("" if dig else " without digging")
+    return f"no way leads to {_named(goal)}" + (" without digging" if digs is None else "")
 
 
 def _is_at(place: Place, goal: Goal) -> bool:

@@ -145,6 +145,23 @@ async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(
     assert minecraft.is_block("minecraft:diamond_ore", 8, -60, 8)
 
 
+async def test_a_felling_turtle_cuts_a_wide_spruce_and_plants_four_saplings(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 20, -60, 30, tool="diamond_axe")
+    minecraft.fill_turtle(20, -60, 30, slot0="minecraft:spruce_sapling 4")
+    minecraft.run("gamerule randomTickSpeed 0")
+    minecraft.run("fill 20 -61 20 21 -61 21 minecraft:dirt")
+    while "Placed" not in minecraft.run("place feature minecraft:mega_spruce 20 -60 20"):
+        pass
+    minecraft.run("tick rate 1000")
+    await run(control_server, "fell_tree", 20, -60, 20, 2)
+    column = [(x, y, z) for x in (20, 21) for y in range(-60, -25) for z in (20, 21)]
+    assert not [place for place in column if minecraft.is_block("#minecraft:logs", *place)]
+    assert all(minecraft.is_block("minecraft:spruce_sapling", x, -60, z) for x in (20, 21) for z in (20, 21))
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+
 async def test_a_turtle_digs_stone_and_ore_and_keeps_what_they_drop(
     control_server: ControlServer, minecraft: Minecraft
 ):

@@ -48,6 +48,7 @@ If the map knows only a long way, they first look for a shorter one through plac
 `go_to(turtle, x, None, z)` takes any height there, so it gets over ground that no turtle has seen.
 `turn_to(turtle, "north")` then turns the turtle the short way.
 `go_beside(turtle, x, y, z)` goes next to a place and faces it, such as a block to dig or to call.
+With `digs`, both `go_to` and `go_beside` dig only the blocks that a script picks, as `fell_tree` does with leaves.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 
 ## Refueling
@@ -98,11 +99,17 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 `fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one.
 It takes what is within 2 blocks of the trunk, or within 3 for a spruce, and leaves that a player put down stay.
 
+`fell_tree(turtle, x, y, z, 2)` does that to a tree with a trunk of 2 by 2, whose corner with the lowest x and z is at that place, and plants four saplings.
+Such trees can stand side by side.
+Of their hundreds of leaves, it takes only those right around the trunk, which drop enough saplings for the next tree on average.
+The rest go away by themselves, and what they drop falls down.
+
 - The leaves go first, and then the logs from the top down.
   So if the job is cut off, the tree still stands on its lowest log, and starting the job again finishes it.
   Leaves that it misses then go away by themselves.
 - A birch or an oak takes about 90 seconds and 85 fuel, and gives 4 to 7 logs.
   A spruce takes up to 3 minutes and 135 fuel, and gives 5 to 8.
+  A spruce with a trunk of 2 by 2 takes 2 to 8 minutes and 75 to 500 fuel, and gives 50 to 120.
 - The leaves of one tree almost always drop a sapling for the next one, and usually several.
 - Trees can stand 4 blocks apart.
   On the private Minecraft server, a turtle planted ten spruces in two rows that way, and cut and replanted all of them three times.

@@ -57,6 +57,38 @@ async def test_the_trees_close_by_keep_their_trunks_until_it_is_their_turn(
     assert turtle.blocks == {}
 
 
+async def test_of_wide_trees_side_by_side_only_one_is_cut_and_replanted(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    def trunk(x: int, z: int) -> dict[Place, dict[str, Any]]:
+        return {(x + a, 64 + height, z + b): LOG for a in (0, 1) for b in (0, 1) for height in range(9)}
+
+    next_one = trunk(0, -6)
+    crown = {(x, y, z): LEAF for x in range(-3, 5) for y in range(69, 75) for z in range(-11, -2)}
+    turtle.blocks = crown | trunk(0, -8) | next_one
+    turtle.slots[0] = {"name": "minecraft:birch_sapling", "count": 4}
+    felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -8, 2, "--wait")
+    assert felled.exit_code == 0, felled.text
+    assert {place for place, kept in turtle.blocks.items() if kept == LOG} == set(next_one)
+    # The leaves that its trunk does not touch stay.
+    assert not [
+        place for place in turtle.blocks if place not in next_one and -1 <= place[0] <= 2 and -9 <= place[2] <= -6
+    ]
+    assert LEAF in turtle.blocks.values()
+    assert [command["action"] for command in turtle.seen].count("placeDown") == 4
+
+
+async def test_leaves_around_a_trunk_are_gone_through_and_a_fence_is_not(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    around_it = {(x, y, z) for x in range(-2, 3) for y in range(64, 68) for z in range(-7, -2)}
+    fence = {(x, 64, -1): PLANKS for x in range(-4, 5)}
+    turtle.blocks = birch(0, 64, -5) | {place: LEAF for place in around_it if place[0] or place[2] != -5} | fence
+    felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -5, "--wait")
+    assert felled.exit_code == 0, felled.text
+    assert turtle.blocks == fence
+
+
 async def test_a_tree_that_grew_back_is_cut_again(control_server: ControlServer, turtle: FakeTurtle):
     for _ in range(2):
         turtle.blocks = birch(0, 64, -5)
