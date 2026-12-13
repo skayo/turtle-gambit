@@ -35,6 +35,9 @@ def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
   It has to find out what is left from what it can see, such as `turtle.map`, `turtle.position`, `turtle.fuel`, and `turtle.slots`.
   So name a job only while its work is not visible there yet.
   A goal that names the job its turtle has just done would go on forever, so the control server waits 5 minutes before it gives that job again, and `turtles goals` says so.
+- A goal that has no job right now and is not done either raises `Waiting`, as in `raise Waiting("for the trees to grow")`.
+  The control server then asks it again every second, and `turtles goals` says what it waits for.
+  One that always ends that way goes on until `turtles drop`.
 - It only names jobs, so a call that commands the turtle, such as `turtle.forward()`, fails.
 - It has 20 seconds to name a job, and after a longer one it rests for a minute.
 - Of several goals, the one that was set first gives out its jobs first.

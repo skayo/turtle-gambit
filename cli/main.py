@@ -60,7 +60,7 @@ def _parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser(
         "goal",
-        help="set a goal, which gives idle turtles jobs until it is reached",
+        help="set a goal, which gives idle turtles jobs until it is reached or dropped",
         description="GOAL is a file in goals/. A turtle whose job fails waits until `turtles resume`, and one that loses "
         "its connection carries on once it is back.",
     )
@@ -277,7 +277,7 @@ def _goal(goal: dict[str, Any]) -> str:
     elif goal["turtles"]:
         parts.append(f"under way on turtle {', '.join(map(str, goal['turtles']))}")
     else:
-        parts.append("waiting for an idle turtle")
+        parts.append(f"waiting {goal['waiting'] or 'for an idle turtle'}")
     return ", ".join(parts)
 
 

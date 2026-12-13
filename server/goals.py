@@ -25,6 +25,10 @@ REST_AFTER_THAT = 60.0  # so that one slow goal leaves time for the others
 BETWEEN_REPEATS = 300.0
 
 
+class Waiting(Exception):
+    """What a goal raises that has no job right now and is not done either. Its text goes on from "waiting"."""
+
+
 class NextJob(Struct, frozen=True):
     """A job that a goal names: a script, and what to run it with."""
 
@@ -47,6 +51,8 @@ class Goals:
         self._active = store.active_goals()
         self._problems: dict[int, str] = {}
         """Why a goal can name no job right now."""
+        self._waiting: dict[int, str | None] = {}
+        """What a goal waits for, unless that is any idle turtle."""
         self._resting_until: dict[int, float] = {}
 
     async def set(self, name: str, values: list[Any], options: dict[str, Any]) -> Goal:
@@ -68,6 +74,7 @@ class Goals:
             msgspec.structs.asdict(goal)
             | {
                 "problem": self._problems.get(goal.id),
+                "waiting": self._waiting.get(goal.id),
                 "jobs_done": self._store.count_done(goal.id),
                 "failures": self._store.failures(goal.id),
                 "turtles": [job.turtle for job in self._unfinished(goal)],
@@ -93,18 +100,22 @@ class Goals:
     async def _hand_out(self, goal: Goal) -> None:
         idle = [turtle for turtle in self._fleet if self._is_idle(turtle)]
         if not idle:
+            self._waiting[goal.id] = None
             return
         # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
-        has_more, problem = bool(self._unfinished(goal)), None
+        has_more, problem, waiting = bool(self._unfinished(goal)), None, None
         for turtle in idle:
             try:
                 has_more |= await self._give_a_job(goal, turtle)
+            except Waiting as reason:
+                has_more, waiting = True, str(reason)
             except TimeoutError:
                 problem = f"it took longer than {LONGEST_THOUGHT:g} seconds to name a job"
                 self._resting_until[goal.id] = time.time() + REST_AFTER_THAT
                 break
             except (CommandFailed, ScriptFailed, JobRefused) as failure:
                 problem = str(failure)
+        self._waiting[goal.id] = waiting
         self._note(goal, problem)
         has_more = has_more or any(self._left_off(goal, turtle) for turtle in self._fleet if turtle not in idle)
         if not has_more and problem is None and goal in self._active:
@@ -142,7 +153,7 @@ class Goals:
                 if job not in taken:
                     return job, True
                 has_more = True
-        except CommandFailed, ScriptFailed, JobRefused, Interrupted:
+        except CommandFailed, ScriptFailed, JobRefused, Waiting, Interrupted:
             raise
         except BaseException as bug:
             raise ScriptFailed(where_it_broke(bug)) from bug
@@ -197,6 +208,7 @@ class Goals:
         self._store.save_goal(goal)
         self._active.remove(goal)
         self._problems.pop(goal.id, None)
+        self._waiting.pop(goal.id, None)
         self._resting_until.pop(goal.id, None)
 
 

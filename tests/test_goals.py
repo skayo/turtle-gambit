@@ -359,6 +359,29 @@ async def test_a_job_with_places_still_counts_as_the_same_one_after_it_was_store
     await goal_says(control_server, "1 job done, cannot go on: it names tour again, which turtle 7 has just done")
 
 
+async def test_a_goal_that_waits_goes_on_as_soon_as_there_is_more_to_do(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_goal(
+        "deliver",
+        "from scripts.go_to import go_to\nfrom server.goals import Waiting, job\n\n"
+        "def deliver(turtle):\n"
+        "    if turtle.slots[0] is None:\n        raise Waiting('for the wheat to grow')\n"
+        "    if turtle.position.x != 4:\n        yield job(go_to, 4, 64, 0)\n",
+    )
+    await control_server.turtles("goal", "deliver")
+    await goal_says(control_server, "0 jobs done, waiting for the wheat to grow")
+    await asyncio.sleep(2)
+    await goal_says(control_server, "0 jobs done, waiting for the wheat to grow")
+    await control_server.turtles("stop", 7)
+    await goal_says(control_server, "0 jobs done, waiting for an idle turtle")
+    await control_server.turtles("resume", 7)
+
+    turtle.slots[0] = {"name": "minecraft:wheat", "count": 1}
+    await control_server.turtles("send", 7, "detect")  # tells the control server what the turtle holds now
+    await goal_says(control_server, "1 job done, done at")
+
+
 async def test_a_goal_cannot_command_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
     control_server.write_goal("walk", "def walk(turtle):\n    turtle.forward()\n    yield\n")
     await control_server.turtles("goal", "walk")
