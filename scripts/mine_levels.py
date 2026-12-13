@@ -3,7 +3,7 @@ from contextlib import suppress
 from scripts.dig_strip import Area, dig_strip
 from scripts.go_home import go_home
 from scripts.go_to import go_to
-from scripts.unload import burn_coal, unload
+from scripts.unload import burn_coal, is_set_up, unload
 from server.connection import CommandFailed
 from server.fleet import InventoryFull, TooLittleFuel
 from server.messages import Place
@@ -27,6 +27,9 @@ def mine_levels(
     """
     depot = shaft_x, depot_y, shaft_z
     try:
+        if not is_set_up(turtle, shaft_x + 1, depot_y, shaft_z):
+            _go_to_depot(turtle, depot)
+            _store(turtle, depot)
         for y in heights:
             area = Area.between(x1, z1, x2, z2, y)
             for strip in area.strips_left(turtle.map):
@@ -64,14 +67,22 @@ def _enter(turtle: Turtle, area: Area, depot: Place) -> None:
     As long as that corner is closed, `dig_strip` would go home and dig a shaft of its own above it.
     """
     x, _, z = depot
-    is_underground = turtle.position.y < turtle.home.y
-    if not (is_underground and area.holds(turtle.position.place)):
-        if not is_underground:
-            go_to(turtle, x, None, z)
-        go_to(turtle, *depot, look=False, dig=True)
+    if not (_is_underground(turtle) and area.holds(turtle.position.place)):
+        _go_to_depot(turtle, depot)
         go_to(turtle, x, area.y, z, dig=True)
     if not turtle.map.is_open(area.shaft):
         go_to(turtle, *area.shaft, dig=True)
+
+
+def _go_to_depot(turtle: Turtle, depot: Place) -> None:
+    x, _, z = depot
+    if not _is_underground(turtle):
+        go_to(turtle, x, None, z)
+    go_to(turtle, *depot, look=False, dig=True)
+
+
+def _is_underground(turtle: Turtle) -> bool:
+    return turtle.position.y < turtle.home.y
 
 
 def _store(turtle: Turtle, depot: Place) -> None:

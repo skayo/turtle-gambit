@@ -1,5 +1,4 @@
 from contextlib import suppress
-from itertools import count
 
 from scripts.go_to import go_to
 from server.fleet import InventoryFull
@@ -25,8 +24,8 @@ JUNK = {
 def unload(turtle: Turtle, x: int, y: int, z: int) -> None:
     """Empties the turtle into a row of chests in the floor, which runs east from here.
 
-    The trash can is in the floor right here, and takes the junk. Both are put there the first time they are needed, from
-    the ones that the turtle carries. Without a trash can, the chests take the junk too.
+    The trash can is in the floor right here, and takes the junk. Without one, the chests take the junk too. The turtle
+    puts them down itself, from the ones it carries, and always leaves one more chest than it needed.
     """
     burn_coal(turtle)
     try:
@@ -35,14 +34,21 @@ def unload(turtle: Turtle, x: int, y: int, z: int) -> None:
         go_to(turtle, x, y, z)
     if _is_below(turtle, TRASH_CAN):
         _drop(turtle, _slots_with(turtle, JUNK))
-    for chest_x in count(x + 1):
-        if not _slots_to_empty(turtle):
-            return
-        go_to(turtle, chest_x, y, z, dig=True)
-        if not _is_below(turtle, CHEST):
+    chest_x = x + 1
+    while _slots_to_empty(turtle):
+        if not _go_to_chest(turtle, chest_x, y, z):
             raise ScriptFailed("every chest is full, and the turtle has no more of them to put down")
         # Getting here can have dug up more.
         _drop(turtle, _slots_to_empty(turtle))
+        chest_x += 1
+    # Digging the hole for a chest takes an empty slot. The turtle has one now, and may come back without one.
+    if not _has_chest(turtle, chest_x, y, z):
+        _go_to_chest(turtle, chest_x, y, z)
+
+
+def is_set_up(turtle: Turtle, x: int, y: int, z: int) -> bool:
+    """Whether a turtle has unloaded here before."""
+    return _has_chest(turtle, x + 1, y, z)
 
 
 def burn_coal(turtle: Turtle) -> bool:
@@ -52,6 +58,19 @@ def burn_coal(turtle: Turtle) -> bool:
         turtle.select(slot)
         turtle.refuel()
     return turtle.fuel > fuel
+
+
+def _go_to_chest(turtle: Turtle, x: int, y: int, z: int) -> bool:
+    """Returns whether there is a chest below that place, where the turtle puts one if it can."""
+    if not _has_chest(turtle, x, y, z) and not _slots_with(turtle, {CHEST}):
+        return False
+    go_to(turtle, x, y, z, dig=True)
+    return _is_below(turtle, CHEST)
+
+
+def _has_chest(turtle: Turtle, x: int, y: int, z: int) -> bool:
+    block = turtle.map.at((x, y - 1, z))
+    return block is not None and block.name == CHEST
 
 
 def _is_below(turtle: Turtle, name: str) -> bool:

@@ -235,20 +235,31 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     for slot in range(27):
         minecraft.run(f"item replace block 15 -47 14 container.{slot} with minecraft:wooden_pickaxe")
 
+    # Each of these takes a slot of its own, so a turtle that came here nearly full could not dig the hole for a chest.
+    for x, y, block in (
+        (14, -46, "bricks"),
+        (15, -46, "emerald_block"),
+        (16, -46, "lapis_block"),
+        (16, -47, "cut_copper"),
+    ):
+        minecraft.run(f"setblock {x} {y} 14 minecraft:{block}")
+
     minecraft.run("tick rate 1000")
     await run(control_server, "mine_levels", 8, 8, 18, 20, [-50, -55], 13, -46, 14)
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     shown = (await control_server.turtles("show", 7)).text
-    assert "holds 2 minecraft:chest, 15 slots empty" in shown
+    # The turtle used the chest at 16, so it has put down the next one.
+    assert minecraft.is_block("minecraft:chest", 17, -47, 14)
     # The only way in is the shaft, with none above the corner where each height starts.
     assert minecraft.is_block("minecraft:air", 13, -41, 14)
     assert minecraft.is_block("minecraft:deepslate", 8, -41, 8)
     [fuel] = re.findall(r"fuel (\d+)", shown)
     assert int(fuel) > 1000
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
-    stored = minecraft.run("data get block 16 -47 14 Items")
+    stored = minecraft.run("data get block 16 -47 14 Items") + minecraft.run("data get block 17 -47 14 Items")
     for item in ("raw_iron", "raw_copper", "raw_gold", "redstone", "emerald", "lapis_lazuli", "diamond"):
         assert f'"minecraft:{item}"' in stored
+        assert f"minecraft:{item}" not in shown
     assert '"minecraft:coal"' not in stored
     assert_map_matches(control_server, minecraft)
     seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()

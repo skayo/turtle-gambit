@@ -70,7 +70,8 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 
 - `unload(turtle, x, y, z)` empties the turtle into a row of chests in the floor, which runs east from that place.
   Below the place itself is the trash can, which takes everything in `JUNK` in `scripts/unload.py`.
-  The turtle puts each of them down when it first needs it, from the ones it carries.
+  The turtle puts them down itself, from the ones it carries, and always one chest ahead.
+  The hole for a chest takes an empty slot, which a turtle that comes to unload may not have.
 - `burn_coal(turtle)` burns the coal that the turtle holds, as far as its tank has room.
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
