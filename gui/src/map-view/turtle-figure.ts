@@ -6,6 +6,7 @@ import {
   MathUtils,
   Mesh,
   ShaderMaterial,
+  Sphere,
   Vector3,
 } from "three";
 import { type Quad, sideOf } from "../shape.ts";
@@ -17,6 +18,7 @@ import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
 import { MARKS_TURTLE } from "./turtle-mark.ts";
 
 const MOVE_MS = 400;
+const REACH = 2; // of a turtle and its next move, in blocks
 
 const YAW: Record<Facing, number> = {
   north: 0,
@@ -118,6 +120,11 @@ export class TurtleFigure {
     this.object.position.lerpVectors(this.start, this.end, progress);
     this.object.rotation.y = this.startYaw + this.turnBy * progress;
     return progress < 1;
+  }
+
+  /** Whether it's in view, or may come into view with the move it's making. */
+  isNear(view: Frustum): boolean {
+    return view.intersectsSphere(new Sphere(this.object.position, REACH));
   }
 
   /** The animations on what it carries, if it's in view. */

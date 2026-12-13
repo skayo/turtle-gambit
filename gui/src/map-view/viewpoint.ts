@@ -1,4 +1,4 @@
-import { Box3, MathUtils, PerspectiveCamera, Vector3 } from "three";
+import { Box3, Frustum, MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Position } from "../world.ts";
 import { progressOf } from "./motion.ts";
@@ -167,6 +167,14 @@ export class Viewpoint {
       .unproject(this.camera)
       .sub(this.camera.position)
       .normalize();
+  }
+
+  /** All that the window shows, near and far. */
+  get inView(): Frustum {
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    return new Frustum().setFromProjectionMatrix(
+      projectionMatrix.clone().multiply(matrixWorldInverse),
+    );
   }
 
   /** Whether a place from `toScreen` is in the window, with nothing over it. */

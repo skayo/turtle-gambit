@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Frustum, PerspectiveCamera } from "three";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import type { SheetPictures } from "./sheet-picture.ts";
@@ -59,4 +60,22 @@ test("a turtle that only turns is shown turning", () => {
   turtle.moveTo(at(5, "south"), 1000);
 
   assert.equal(turtle.advance(1200), true);
+});
+
+test("a turtle whose next move may bring it into view counts as near", () => {
+  const camera = new PerspectiveCamera(90, 1, 0.1, 100);
+  camera.position.z = 10;
+  camera.updateMatrixWorld();
+  const { projectionMatrix, matrixWorldInverse } = camera;
+  const view = new Frustum().setFromProjectionMatrix(
+    projectionMatrix.clone().multiply(matrixWorldInverse),
+  );
+  const isNearFrom = (x: number) => {
+    const turtle = figure();
+    turtle.moveTo(at(x), 0);
+    return turtle.isNear(view);
+  };
+
+  // From 10 blocks away, the view ends 10 blocks to each side.
+  assert.deepEqual([0, 10, 12, 14].map(isNearFrom), [true, true, true, false]);
 });

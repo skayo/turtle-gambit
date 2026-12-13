@@ -45,10 +45,9 @@ export class ShownTurtles {
     return shown;
   }
 
-  /** Returns whether any of them is still on its way. */
-  advance(now: number): boolean {
-    const moving = this.all.filter(({ figure }) => figure.advance(now));
-    return moving.length > 0;
+  /** Returns those that are still on their way. */
+  advance(now: number): readonly ShownTurtle[] {
+    return this.all.filter(({ figure }) => figure.advance(now));
   }
 
   /**

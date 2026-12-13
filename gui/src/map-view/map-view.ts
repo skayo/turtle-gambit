@@ -1,4 +1,4 @@
-import { Frustum, Scene, WebGLRenderer } from "three";
+import { type Frustum, Scene, WebGLRenderer } from "three";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
@@ -244,7 +244,7 @@ export class MapView {
     const now = performance.now();
     const { view, turtles, followed } = this;
     const { camera } = view;
-    const areTurtlesMoving = turtles.advance(now);
+    const moving = turtles.advance(now);
     const flight = this.keys.take(now);
     let isViewMoving = this.keys.areHeld;
     if (followed) {
@@ -259,18 +259,18 @@ export class MapView {
     this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, camera);
-    if (areTurtlesMoving || isViewMoving) this.requestFrame();
-    else this.keepPicturesMoving(now);
+    const { inView } = view;
+    const isTurtleMoving = moving.some(
+      (turtle) => turtle === followed || turtle.figure.isNear(inView),
+    );
+    if (isTurtleMoving || isViewMoving) this.requestFrame();
+    else this.keepPicturesMoving(inView, now);
   }
 
   /** Draws again once a picture in view changes, and never if none does. */
-  private keepPicturesMoving(now: number): void {
+  private keepPicturesMoving(view: Frustum, now: number): void {
     clearTimeout(this.nextFrame);
     if (isMotionReduced()) return;
-    const { projectionMatrix, matrixWorldInverse } = this.view.camera;
-    const view = new Frustum().setFromProjectionMatrix(
-      projectionMatrix.clone().multiply(matrixWorldInverse),
-    );
     const moving = [
       ...this.faces.movingIn(view),
       ...this.turtles.movingIn(view),
