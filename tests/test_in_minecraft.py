@@ -231,12 +231,12 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     for slot in range(6, 14):
         minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:wooden_pickaxe")
     # An earlier run left this chest, and filled it.
-    minecraft.run("setblock 15 -49 14 minecraft:chest")
+    minecraft.run("setblock 15 -47 14 minecraft:chest")
     for slot in range(27):
-        minecraft.run(f"item replace block 15 -49 14 container.{slot} with minecraft:wooden_pickaxe")
+        minecraft.run(f"item replace block 15 -47 14 container.{slot} with minecraft:wooden_pickaxe")
 
     minecraft.run("tick rate 1000")
-    await run(control_server, "mine_levels", 8, 8, 18, 20, -48, -54, 13, 14)
+    await run(control_server, "mine_levels", 8, 8, 18, 20, [-50, -55], 13, -46, 14)
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
     shown = (await control_server.turtles("show", 7)).text
     assert "holds 2 minecraft:chest, 15 slots empty" in shown
@@ -246,7 +246,7 @@ async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
     [fuel] = re.findall(r"fuel (\d+)", shown)
     assert int(fuel) > 1000
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
-    stored = minecraft.run("data get block 16 -49 14 Items")
+    stored = minecraft.run("data get block 16 -47 14 Items")
     for item in ("raw_iron", "raw_copper", "raw_gold", "redstone", "emerald", "lapis_lazuli", "diamond"):
         assert f'"minecraft:{item}"' in stored
     assert '"minecraft:coal"' not in stored
@@ -260,7 +260,7 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
     minecraft.run("fill 5 -60 5 40 -41 40 minecraft:deepslate")
     minecraft.run("tick rate 1000")
 
-    full = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, -42, -60, 6, 6, "--wait")
+    full = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, -42, 6, "--wait")
     assert full.text.endswith("every chest is full, and the turtle has no more of them to put down")
     assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
 
@@ -268,7 +268,7 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
         minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:air")
     minecraft.run("item replace block 4 -40 4 container.0 with minecraft:chest 2")
     await control_server.turtles("send", 7, "detect")
-    tired = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, -42, -60, 6, 6, "--wait")
+    tired = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, [-42, -48, -54], 6, -42, 6, "--wait")
     assert re.search(r"takes \d+ fuel, and the turtle has \d+$|needs \d+ to get home from there$", tired.text), (
         tired.text
     )

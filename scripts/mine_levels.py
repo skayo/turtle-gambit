@@ -16,19 +16,18 @@ def mine_levels(
     z1: int,
     x2: int,
     z2: int,
-    top: int,
-    bottom: int,
+    heights: list[int],
     shaft_x: int,
+    depot_y: int,
     shaft_z: int,
-    apart: int = 6,
 ) -> None:
-    """Strip mines an area at one height after another, from the top down, and stores what it finds by the shaft.
+    """Strip mines an area at one height after another, and stores what it finds at the depot, beside the only shaft.
 
     It lives on the coal that it digs. Started again, it carries on where it stopped.
     """
-    depot = shaft_x, top, shaft_z
+    depot = shaft_x, depot_y, shaft_z
     try:
-        for y in range(top, bottom - 1, -apart):
+        for y in heights:
             area = Area.between(x1, z1, x2, z2, y)
             for strip in area.strips_left(turtle.map):
                 while not _dig_until_full(turtle, area, strip, depot):
