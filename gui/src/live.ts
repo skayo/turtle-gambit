@@ -1,3 +1,4 @@
+import type { Region } from "./region.ts";
 import type {
   Command,
   Control,
@@ -7,20 +8,32 @@ import type {
   Turtle,
   Update,
 } from "./turtle.ts";
+import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
 const RETRY_MS = 2000;
 const LONGEST_WAIT_MS = 5000;
 const AIR = "minecraft:air";
 
+type ToldPlace = readonly [x: number, y: number, z: number];
+type ToldBox = readonly [low: ToldPlace, high: ToldPlace];
+type ToldBlocks = readonly {
+  name: string;
+  state: Block["state"];
+  places: readonly ToldPlace[];
+}[];
+
 /** What the control server sends, in its own words. */
 export type Told = {
   turtles: readonly ToldTurtle[];
-  blocks: readonly {
-    name: string;
-    state: Block["state"];
-    places: readonly (readonly [x: number, y: number, z: number])[];
-  }[];
+  blocks: ToldBlocks;
+  /** Left out unless they changed. */
+  previews?: readonly (Pick<Preview, "id" | "name" | "turtle" | "stage"> & {
+    areas: readonly ToldBox[];
+    sites: readonly ToldBox[];
+    digs: readonly ToldBox[];
+    blocks: ToldBlocks;
+  })[];
 };
 
 type ToldTurtle = {
@@ -71,11 +84,15 @@ export async function send(control: Control, id: number): Promise<void> {
   if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
 }
 
-export function* updatesFrom({ turtles, blocks }: Told): Generator<Update> {
+export function* updatesFrom({
+  turtles,
+  blocks,
+  previews,
+}: Told): Generator<Update> {
   for (const { name, state, places } of blocks) {
     const block = name === AIR ? null : { name, state };
-    for (const [x, y, z] of places) {
-      yield { kind: "block", position: { x, y, z }, block };
+    for (const place of places) {
+      yield { kind: "block", position: placeFrom(place), block };
     }
   }
   for (const turtle of turtles) {
@@ -87,6 +104,29 @@ export function* updatesFrom({ turtles, blocks }: Told): Generator<Update> {
       ? { kind: "turtle", turtle: turtleFrom(turtle, position) }
       : { kind: "unplaced", id };
   }
+  if (previews) {
+    yield {
+      kind: "previews",
+      previews: previews.map(({ areas, sites, digs, blocks, ...preview }) => ({
+        ...preview,
+        areas: areas.map(regionFrom),
+        sites: sites.map(regionFrom),
+        digs: digs.map(regionFrom),
+        blocks: blocks.flatMap(({ name, state, places }) => {
+          const block = { name, state };
+          return places.map((place) => ({ position: placeFrom(place), block }));
+        }),
+      })),
+    };
+  }
+}
+
+function regionFrom([low, high]: ToldBox): Region {
+  return { low: placeFrom(low), high: placeFrom(high) };
+}
+
+function placeFrom([x, y, z]: ToldPlace): Position {
+  return { x, y, z };
 }
 
 function turtleFrom(

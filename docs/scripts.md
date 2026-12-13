@@ -202,6 +202,27 @@ Started again, it skips what the map knows by then.
 `put_on(turtle, "advancedperipherals:geo_scanner")` puts a scanner on that the turtle carries, or any other upgrade, and keeps its tool on.
 A swap takes one tick, so a turtle can carry several upgrades and change them as it works.
 
+## Showing the work before it is done
+
+A script can tell what it is going to dig and place, and the GUI then shows that on its map.
+It tells that in a function called `preview`, in the same file and with the same parameters:
+
+```python
+# scripts/dig_cellar.py
+def preview(turtle: Turtle, x: int, y: int, z: int, size: int) -> Preview:
+    far_corner = x + size - 1, y + 2, z + size - 1
+    lamp = Block("minecraft:lantern", {"hanging": False})
+    return Preview(digs=[((x, y, z), far_corner)], places={(x, y, z): lamp})
+```
+
+- `digs` lists boxes that get dug out, each by two opposite corners that belong to it.
+  Leave out the way there, such as a shaft.
+- `places` says which block goes where.
+- The control server calls it right before the script takes its first step.
+  So it can go by `turtle.position` and `turtle.map`, but it cannot command the turtle.
+- If it fails, the job runs all the same, and the map shows nothing ahead of it.
+- A script that finds out on the way what there is to do, such as `fell_tree`, needs none.
+
 ## Changing and testing one
 
 - The control server reads a script anew for every job, together with the scripts it calls.

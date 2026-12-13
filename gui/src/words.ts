@@ -5,6 +5,9 @@ import { movesBetween } from "./world.ts";
 /** For a place where no turtle has looked. */
 export const NOT_SEEN = "Not seen yet";
 
+/** For a block that a turtle is going to place. */
+export const NOT_PLACED = "Not placed yet";
+
 export type Status = {
   /** A word or two for the map, or nothing while the turtle works. */
   brief: string;
@@ -54,8 +57,15 @@ export function titleOf(fleet: Known, now: Date): string {
   return fleet.isLost ? LOST : troublesOf(fleet, now) || "Turtle Gambit";
 }
 
-/** The most pressing thing about a turtle. */
-export function statusOf(turtle: Turtle, now: Date): Status {
+/**
+ * The most pressing thing about a turtle. With the share of its job that's done,
+ * from 0 to 1, it also says how far that is.
+ */
+export function statusOf(
+  turtle: Turtle,
+  now: Date,
+  shareDone?: number,
+): Status {
   const { online, lastSeen, stopped, parked, job } = turtle;
   const trouble = (brief: string, full = brief) => {
     return { brief, full, isTrouble: true };
@@ -68,11 +78,11 @@ export function statusOf(turtle: Turtle, now: Date): Status {
   }
   if (job?.state === "failed") return trouble("Needs help");
   if (needsFuel(turtle)) return trouble("Needs fuel");
-  const isBusy = job?.state === "running";
-  if (stopped) {
-    return calm("Stopped", isBusy ? `Stopped in ${job.script}` : "Stopped");
+  if (job?.state === "running") {
+    const work = [job.script, percentOf(shareDone)].filter(Boolean).join(" ");
+    return stopped ? calm("Stopped", `Stopped in ${work}`) : calm("", work);
   }
-  if (isBusy) return calm("", job.script);
+  if (stopped) return calm("Stopped");
   return calm("Idle", parked ? "Idle until you resume it" : "Idle");
 }
 
@@ -135,6 +145,11 @@ export function clockOf(moment: Date): string {
 
 export function dayOf(moment: Date): string {
   return moment.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+/** Rounded down, since 100% would say that nothing is left. */
+function percentOf(share: number | undefined): string | undefined {
+  return share === undefined ? undefined : `${Math.floor(share * 100)}%`;
 }
 
 function counted(count: number, thing: string): string {

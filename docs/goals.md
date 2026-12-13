@@ -43,6 +43,8 @@ def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
 - It only names jobs, so a call that commands the turtle, such as `turtle.forward()`, fails.
 - It has 20 seconds to name a job, and after a longer one it rests for a minute.
 - Of several goals, the one that was set first gives out its jobs first.
+- While it is under way, the GUI outlines on its map what it has left.
+  To find that out, the control server runs the function to its end whenever one of its jobs starts or ends.
 
 ## When something goes wrong
 

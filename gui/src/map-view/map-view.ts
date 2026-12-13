@@ -1,8 +1,10 @@
 import { type Frustum, Scene, Vector3, WebGLRenderer } from "three";
 import type { SeenWorld, Sight } from "../seen-world.ts";
+import type { Quad } from "../shape.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { NOT_SEEN } from "../words.ts";
+import { NOT_PLACED, NOT_SEEN } from "../words.ts";
+import type { WorkLeft } from "../work-left.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { asSeen, BlockFaces } from "./block-faces.ts";
@@ -11,10 +13,19 @@ import { FlightKeys } from "./flight-keys.ts";
 import { isMotionReduced } from "./motion.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 import { type ShownTurtle, ShownTurtles } from "./shown-turtles.ts";
+import { ShownWork } from "./shown-work.ts";
 import { type Box, Viewpoint } from "./viewpoint.ts";
 
 const DRAG_PX = 4;
 const HINT_MS = 3000;
+
+/** The block under the pointer, or the place, with all its faces. */
+type PointedAt = {
+  position: Position;
+  name: string;
+  note: string;
+  whole: readonly Quad[];
+};
 
 /** The 3D map. It draws only when something in view changes. */
 export class MapView {
@@ -32,6 +43,7 @@ export class MapView {
   private readonly backdrop = new Backdrop();
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
+  private readonly work: ShownWork;
   private readonly outline = new BlockOutline();
   private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
@@ -61,6 +73,7 @@ export class MapView {
     const blocks = { blockAt: (position: Position) => this.blockAt(position) };
     const passes = [asSeen(this.pictures)];
     this.faces = new BlockFaces(blocks, textures.shapes, passes);
+    this.work = new ShownWork(textures.shapes, this.pictures);
     this.turtles = new ShownTurtles(textures, this.pictures, onOpen, () =>
       this.goBack(),
     );
@@ -68,6 +81,7 @@ export class MapView {
     this.scene.add(
       this.backdrop.object,
       this.faces.object,
+      this.work.object,
       this.outline.object,
       this.turtles.object,
     );
@@ -102,7 +116,19 @@ export class MapView {
 
   blockChanged(position: Position): void {
     this.faces.changed(position);
+    this.work.changed(position);
     this.view.include(position);
+    this.requestFrame();
+  }
+
+  /** Shows this work ahead, in place of what there was. */
+  showWork(all: readonly WorkLeft[]): void {
+    this.work.show(all);
+    const regions = all.flatMap(({ preview: { areas, sites } }) => [
+      ...areas,
+      ...sites,
+    ]);
+    this.view.includeWork(regions.flatMap(({ low, high }) => [low, high]));
     this.requestFrame();
   }
 
@@ -196,10 +222,10 @@ export class MapView {
       if (turtle && !isDrag) onOpen(turtle.id);
     });
     canvas.addEventListener("dblclick", ({ offsetX, offsetY }) => {
-      const position = this.pointedAt({ x: offsetX, y: offsetY });
+      const pointedAt = this.pointedAt({ x: offsetX, y: offsetY });
       // The first click on a turtle opens its screen, which moves the map.
-      if (startedOnTurtle || !position) return;
-      const { x, y, z } = position;
+      if (startedOnTurtle || !pointedAt) return;
+      const { x, y, z } = pointedAt.position;
       this.view.stopAt(new Vector3(x, y, z), performance.now());
       this.requestFrame();
     });
@@ -269,6 +295,7 @@ export class MapView {
     turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
     this.backdrop.surround(camera.position);
     this.faces.refresh();
+    this.work.refresh();
     this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, camera);
@@ -286,6 +313,7 @@ export class MapView {
     if (isMotionReduced()) return;
     const moving = [
       ...this.faces.movingIn(view),
+      ...this.work.movingIn(view),
       ...this.turtles.movingIn(view),
     ];
     const wait = this.pictures.untilChange(moving, now);
@@ -293,27 +321,39 @@ export class MapView {
     this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
   }
 
-  /** The block at a place in the window, unless a turtle is there. */
-  private pointedAt(at: { x: number; y: number }): Position | undefined {
-    const { view } = this;
+  /** What's at a place in the window, unless that's a turtle. */
+  private pointedAt(at: { x: number; y: number }): PointedAt | undefined {
+    const { view, textures } = this;
     if (this.turtles.at(at.x, at.y, view)) return undefined;
-    return this.faces.pointedAt(view.camera.position, view.toward(at));
+    const [eye, toward] = [view.camera.position, view.toward(at)];
+    const position = this.faces.pointedAt(eye, toward);
+    const planned = this.work.pointedAt(eye, toward);
+    const distanceTo = (place: Position) => eye.distanceToSquared(place);
+    const isPlannedNearer =
+      planned &&
+      (!position || distanceTo(planned.position) <= distanceTo(position));
+    if (isPlannedNearer) {
+      const { block, ...found } = planned;
+      return { ...found, name: textures.nameOf(block.name), note: NOT_PLACED };
+    }
+    if (!position) return undefined;
+    const block = this.seen.blockAt(position);
+    const name = block ? textures.nameOf(block.name) : NOT_SEEN;
+    return { position, name, note: "", whole: this.faces.wholeAt(position) };
   }
 
   private nameWhatIsPointedAt(): void {
     const { pointer } = this;
-    const position = pointer && this.pointedAt(pointer);
-    if (position) this.outline.around(position, this.faces.wholeAt(position));
+    const pointedAt = pointer && this.pointedAt(pointer);
+    if (pointedAt) this.outline.around(pointedAt.position, pointedAt.whole);
     else this.outline.hide();
 
-    this.label.hidden = !position;
-    if (!position || !pointer) return;
-    const { x, y, z } = position;
-    const block = this.seen.blockAt(position);
-    this.blockName.textContent = block
-      ? this.textures.nameOf(block.name)
-      : NOT_SEEN;
-    this.blockPlace.textContent = `${x} ${y} ${z}`;
+    this.label.hidden = !pointedAt;
+    if (!pointedAt || !pointer) return;
+    const { position, name, note } = pointedAt;
+    this.blockName.textContent = name;
+    const place = `${position.x} ${position.y} ${position.z}`;
+    this.blockPlace.textContent = note ? `${place}\n${note}` : place;
     this.placeLabel(pointer.x, pointer.y);
   }
 

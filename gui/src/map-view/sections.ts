@@ -17,7 +17,7 @@ export const SECTION = 16;
 /** One way to draw every mesh, with a material for each of KINDS. */
 export type Pass = {
   readonly materials: ShaderMaterial[];
-  /** When its turn comes among what's see through. */
+  /** When its turn comes, from `draw-order.ts`. */
   readonly order: number;
 };
 

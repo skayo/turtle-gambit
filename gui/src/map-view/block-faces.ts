@@ -3,6 +3,7 @@ import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import { CLEAR, type Quad } from "../shape.ts";
 import { keyOf, type Position } from "../world.ts";
+import { ORDER } from "./draw-order.ts";
 import { FaceBuilder } from "./faces.ts";
 import { cellsAlong, distanceAlong } from "./ray.ts";
 import { originOf, type Pass, SECTION, Sections } from "./sections.ts";
@@ -13,7 +14,7 @@ const AROUND = 2;
 const ACROSS = SECTION + 2 * AROUND;
 const REACH = 512;
 
-const vertexShader = /* glsl */ `
+export const vertexShader = /* glsl */ `
   attribute vec4 tile;
   attribute vec3 color;
   flat varying vec4 vTile;
@@ -90,7 +91,7 @@ export function asSeen({ uniforms }: SheetPictures): Pass {
     transparent: true,
     depthWrite: false,
   });
-  return { materials: [solid, clear], order: 0 };
+  return { materials: [solid, clear], order: ORDER.clearBlocks };
 }
 
 /** The blocks on the map as spectator mode draws them. */

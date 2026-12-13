@@ -10,9 +10,10 @@ from typing import Any
 import msgspec
 
 from server.connection import CommandFailed, ConnectionLost
+from server.feed import Feed
 from server.fleet import Turtle, TurtleStopped
 from server.map import Map
-from server.script import JobRefused, Script, ScriptFailed, arguments_for, load, where_it_broke
+from server.script import JobRefused, Preview, Script, ScriptFailed, arguments_for, load, preview_of, where_it_broke
 from server.script import Turtle as ScriptTurtle
 from server.store import Job, JobState, Store
 from server.threads import Interrupted, interrupt
@@ -25,11 +26,14 @@ CUT_OFF = "the control server stopped while this job was running"
 class Jobs:
     """Runs scripts on turtles, one at a time on each, while the turtle's other jobs wait in line."""
 
-    def __init__(self, store: Store, map: Map):
+    def __init__(self, store: Store, map: Map, feed: Feed):
         self._store = store
         self._map = map
+        self._feed = feed
         self._lines: defaultdict[int, deque[_Run]] = defaultdict(deque)
         """Each turtle's jobs, where the first one is running."""
+        self._previews: dict[int, tuple[int, Preview]] = {}
+        """The ID of the last job on each turtle whose script told what it is going to do, and what that is."""
         for job in store.unfinished_jobs():
             if job.state == "running":
                 job.state, job.problem = "cut off", CUT_OFF
@@ -53,7 +57,7 @@ class Jobs:
     ) -> Job:
         """Starts a script that is loaded, or puts it in line."""
         job = self._store.add_job(turtle.state.id, name, arguments, goal, second_try_of)
-        run = _Run(job, script, turtle, self._map, self._store, self._move_up)
+        run = _Run(job, script, turtle, self._map, self._store, self._keep_preview, self._move_up)
         line = self._lines[turtle.state.id]
         line.append(run)
         if line[0] is run:
@@ -93,12 +97,21 @@ class Jobs:
         """All that is known about a turtle, for the programs outside the control server."""
         return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": self._job_of(turtle)}
 
+    def preview(self, turtle: Turtle) -> tuple[Job, Preview] | None:
+        """The job that `described` tells of, and what it is going to do, if its script told that."""
+        job, kept = self._job_of(turtle), self._previews.get(turtle.state.id)
+        return (job, kept[1]) if job is not None and kept is not None and kept[0] == job.id else None
+
     def _job_of(self, turtle: Turtle) -> Job | None:
         """The job a turtle is busy with, the one that failed and left it parked, or the one that was cut off."""
         job = self._store.last_started_job(turtle.state.id)
         if job is None or (job.state == "failed" and not turtle.state.parked):
             return None
         return job if job.state in ("running", "failed", "cut off") else None
+
+    def _keep_preview(self, job: Job, preview: Preview) -> None:
+        self._previews[job.turtle] = job.id, preview
+        self._feed.previews_changed()
 
     def _move_up(self, ended: Job) -> None:
         line = self._lines[ended.turtle]
@@ -116,13 +129,21 @@ class _Run:
     """A script at work in a thread of its own, where one that never returns holds up nothing else."""
 
     def __init__(
-        self, job: Job, script: Script, turtle: Turtle, map: Map, store: Store, when_ended: Callable[[Job], None]
+        self,
+        job: Job,
+        script: Script,
+        turtle: Turtle,
+        map: Map,
+        store: Store,
+        when_previewed: Callable[[Job, Preview], None],
+        when_ended: Callable[[Job], None],
     ):
         self.job = job
         self._script = script
         self._turtle = turtle
         self._map = map
         self._store = store
+        self._when_previewed = when_previewed
         self._when_ended = when_ended
         self._loop = asyncio.get_running_loop()
         self._thread = threading.Thread(target=self._work, name=f"job {job.id}", daemon=True)
@@ -161,6 +182,7 @@ class _Run:
         """Runs in the script's thread."""
         report = None
         try:
+            self._preview()
             report = self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
         except Interrupted:
             return
@@ -176,6 +198,18 @@ class _Run:
         # A script that others call can return something else to them.
         told = report if isinstance(report, str) else None
         self._loop.call_soon_threadsafe(self._end, *outcome, told)
+
+    def _preview(self) -> None:
+        """Runs before the script takes a step, since what it does can depend on where the turtle stands."""
+        try:
+            preview = preview_of(self._script, self._turtle, self._map, self.job.arguments)
+        except (CommandFailed, ScriptFailed) as failure:
+            log.info("job %d has no preview: %s", self.job.id, failure)
+        except Exception:
+            log.exception("job %d ran into a bug in its preview", self.job.id)
+        else:
+            if preview is not None:
+                self._loop.call_soon_threadsafe(self._when_previewed, self.job, preview)
 
     def _command(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         """Runs in the script's thread, and returns what the turtle's function returned."""

@@ -36,14 +36,19 @@ Each module has its own folder at the top of the repo, and a small interface tha
   If it can't be seen at all otherwise, it also has a white line around it, like a player who glows in the game.
   Its name says how high it is, such as `y 32`, since a mine's levels look alike.
   Going to a turtle turns the view as little as it takes to see it past the blocks around it.
+  The map also shows what each job is going to do, as far as the job's script tells that.
+  What is left to dig is tinted amber, and each block that is left to place is there already, but blue and see through.
+  Both go away as the turtles see the work done, and the list says how much of it that is, such as `quarry 49%`.
+  A line goes around the bounds of each job, and a thinner one around what its goal has left after that.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
-  A double click on either goes there.
+  A planned block has a name too, and a note that it is not placed yet.
+  A double click on any of them goes there.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
   The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.
-  It can't be moved or zoomed out past what the turtles have seen.
+  It can't be moved or zoomed out past what the turtles have seen or are going to do.
   A list in a corner of the map says what every turtle is doing, and marks the one that the view follows.
   A click on a turtle's line, or the number key that stands before it, goes to that turtle, and the same again opens its screen.
   While the turtle that the view follows is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.

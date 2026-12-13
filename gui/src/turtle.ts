@@ -1,3 +1,4 @@
+import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
 export type Stack = { name: string; count: number };
@@ -56,4 +57,6 @@ export type Update =
   | { kind: "unplaced"; id: number }
   | { kind: "turtle"; turtle: Turtle }
   | { kind: "command"; by: number; command: Command }
-  | { kind: "block"; position: Position; block: Block | null };
+  | { kind: "block"; position: Position; block: Block | null }
+  /** All the work ahead that there is to show, in place of what there was. */
+  | { kind: "previews"; previews: readonly Preview[] };

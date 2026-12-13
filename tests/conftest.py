@@ -40,10 +40,14 @@ class Page:
     """What it heard first."""
 
     def __init__(self, socket: aiohttp.ClientWebSocketResponse):
+        self.previews: list[dict[str, Any]] = []
+        """What the map shows of the work ahead."""
         self._socket = socket
 
     async def read(self) -> News:
-        return await self._socket.receive_json()
+        news = await self._socket.receive_json()
+        self.previews = news.get("previews", self.previews)
+        return news
 
     async def wait_for(self, **state: Any) -> News:
         """Returns the first news of a turtle in this state."""
@@ -53,6 +57,13 @@ class Page:
                 for turtle in news["turtles"]:
                     if all(turtle[name] == value for name, value in state.items()):
                         return news
+
+    async def wait_for_previews(self, *stages: str) -> list[dict[str, Any]]:
+        """Reads on until the map shows previews at just these stages, and returns them."""
+        async with asyncio.timeout(10):
+            while [preview["stage"] for preview in self.previews] != list(stages):
+                await self.read()
+        return self.previews
 
 
 class ControlServer:

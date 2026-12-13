@@ -65,6 +65,7 @@ export class Viewpoint {
   private readonly onLetGo: () => void;
   private readonly canSee: (eye: Vector3, place: Vector3) => boolean;
   private readonly seen = new Box3();
+  private readonly ahead = new Box3();
   private readonly turtle = new Vector3();
   private size: Size = { width: 1, height: 1 };
   private cover: Box | undefined;
@@ -95,6 +96,13 @@ export class Viewpoint {
   /** Lets the view be dragged this far, and back away until this fits too. */
   include({ x, y, z }: Position): void {
     this.seen.expandByPoint(new Vector3(x, y, z));
+  }
+
+  /** The same for the work ahead, until there's other work. */
+  includeWork(corners: readonly Position[]): void {
+    this.ahead.setFromPoints(
+      corners.map(({ x, y, z }) => new Vector3(x, y, z)),
+    );
   }
 
   /** Fills a window, with the turtle in the middle of what nothing covers. */
@@ -188,7 +196,8 @@ export class Viewpoint {
       center.add(turtle).sub(this.turtle);
     }
     this.turtle.copy(turtle);
-    this.seen.expandByPoint(turtle).clampPoint(center, center);
+    this.seen.expandByPoint(turtle);
+    this.reach.clampPoint(center, center);
     this.moveTo(center, distance, turn);
     // The wheel goes toward the turtle that's followed, or else toward the pointer.
     this.controls.zoomToCursor = this.isLetGo;
@@ -287,9 +296,14 @@ export class Viewpoint {
     this.camera.updateMatrixWorld();
   }
 
-  /** Far enough to see everything seen so far, wherever the center is. */
+  /** All that there is to look at. */
+  private get reach(): Box3 {
+    return this.seen.clone().union(this.ahead);
+  }
+
+  /** Far enough to see all of that, wherever the center is. */
   private get farthest(): number {
-    const across = this.seen.getSize(new Vector3()).length();
+    const across = this.reach.getSize(new Vector3()).length();
     const blocksWideAt1 = BLOCKS_TALL_AT_1 * this.camera.aspect;
     const fits = (2 * across) / Math.min(BLOCKS_TALL_AT_1, blocksWideAt1);
     return Math.max(fits, FARTHEST_AT_FIRST);

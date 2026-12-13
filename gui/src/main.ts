@@ -10,12 +10,14 @@ import type { Update } from "./turtle.ts";
 import { TurtleList } from "./turtle-list.ts";
 import { TurtlePanel } from "./turtle-panel.ts";
 import { type Notice, noticesOf, titleOf, troublesOf } from "./words.ts";
+import { WorkAhead } from "./work-ahead.ts";
 
 const notices = document.getElementById("notices") as HTMLElement;
 const troubles = document.getElementById("troubles") as HTMLElement;
 const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
 const fleet = new Fleet();
+const work = new WorkAhead(seen);
 let sendControl = send;
 
 const map = new MapView(
@@ -88,8 +90,14 @@ function receive(update: Update): void {
   switch (update.kind) {
     case "block":
       if (seen.see(update.position, update.block)) {
+        work.blockChanged(update.position);
         map.blockChanged(update.position);
       }
+      break;
+    case "previews":
+      work.hear(update.previews);
+      map.showWork(work.all);
+      showList();
       break;
     case "turtle":
       map.turtleChanged(update.turtle);
@@ -97,6 +105,9 @@ function receive(update: Update): void {
       tell();
       break;
     case "start":
+      work.forget();
+      tell();
+      break;
     case "lost":
     case "unplaced":
       tell();
@@ -110,13 +121,15 @@ function showFollowed(): void {
 }
 
 function showList(): void {
-  list.show(fleet.turtles, map.followedId);
+  list.show(fleet.turtles, map.followedId, work);
 }
 
 function showScreen(): void {
   const { followedId: id } = map;
   const turtle = id !== undefined && fleet.turtle(id);
-  if (turtle) panel.show({ turtle, seen, deeds: fleet.deedsOf(id) });
+  if (!turtle) return;
+  const shareDone = work.shareDoneBy(id);
+  panel.show({ turtle, seen, deeds: fleet.deedsOf(id), shareDone });
 }
 
 function tell(): void {

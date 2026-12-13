@@ -11,7 +11,7 @@ from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.map import Map
 from server.messages import AHEAD, Facing, Place
-from server.script import Blocked, ContainerFull, NoWay, ScriptFailed, Turtle
+from server.script import Blocked, ContainerFull, NoWay, Preview, ScriptFailed, Turtle
 from server.way import distance
 
 CONTAINERS = {"#c:chests", "#c:barrels"}
@@ -61,6 +61,10 @@ def quarry(
             go_home(turtle, look=False)
         raise
     go_home(turtle, look=False)
+
+
+def preview(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, heights: list[int], **_: object) -> Preview:
+    return Preview(digs=[((x1, y - 1, z1), (x2, y + 1, z2)) for y in heights])
 
 
 def rows(x1: int, z1: int, x2: int, z2: int, y: int, shaft_x: int, shaft_z: int) -> Iterator[Place]:

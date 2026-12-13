@@ -1,4 +1,6 @@
+import { boundsOf } from "../region.ts";
 import type { Job, Stack, Totals, Turtle, Update } from "../turtle.ts";
+import type { Preview } from "../work-left.ts";
 import {
   AHEAD,
   type Block,
@@ -55,6 +57,28 @@ const DROPS: Record<string, Stack> = {
     count: 1,
   },
 };
+
+/** What the control server would tell of the work ahead when the turtle begins. */
+export function workOf({ id, home }: Miner): Preview {
+  const reach = { x: BRANCH_LENGTH, y: 0, z: 0 };
+  const end = { ...home, z: home.z - BRANCH_PAIRS * BRANCH_SPACING };
+  const branches = Array.from({ length: BRANCH_PAIRS }, (_, pair) => {
+    const middle = { ...home, z: home.z - (pair + 1) * BRANCH_SPACING };
+    const low = { ...middle, x: middle.x - reach.x };
+    return { low, high: plus(middle, reach) };
+  });
+  const digs = [{ low: end, high: plus(home, AHEAD.north) }, ...branches];
+  return {
+    id: `job ${id}`,
+    name: JOB.script,
+    turtle: id,
+    stage: "under way",
+    areas: [boundsOf(digs)].filter((area) => area !== undefined),
+    sites: [],
+    digs,
+    blocks: [],
+  };
+}
 
 /** What the control server would report while a turtle strip mines made up rock. */
 export function* stripMine(miner: Miner, hasScanner: boolean): Generator<Step> {

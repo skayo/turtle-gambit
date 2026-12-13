@@ -14,6 +14,7 @@ from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
 from server.messages import Block, Place
+from server.previews import Previews
 from server.store import LoggedCommand, Store
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
@@ -23,7 +24,7 @@ NOT_BUILT = (
 COMMANDS_AT_FIRST = 5000  # what a mining turtle does in about 45 minutes
 
 
-def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Application:
+def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previews) -> web.Application:
     def told(turtle: Turtle, commands: list[LoggedCommand]) -> dict[str, Any]:
         return jobs.described(turtle) | {"commands": commands}
 
@@ -49,8 +50,16 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
         return socket
 
     async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
+        shown: list[str] | None = None
+
         async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]]) -> None:
-            await socket.send_str(msgspec.json.encode({"turtles": turtles, "blocks": blocks}).decode())
+            nonlocal shown
+            news: dict[str, Any] = {"turtles": turtles, "blocks": blocks}
+            to_show = previews.all()
+            if (ids := [preview.id for preview in to_show]) != shown:
+                shown = ids
+                news["previews"] = [preview.told() for preview in to_show]
+            await socket.send_str(msgspec.json.encode(news).decode())
 
         # The page is gone once sending fails.
         with contextlib.suppress(ConnectionResetError):

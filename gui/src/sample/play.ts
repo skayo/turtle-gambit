@@ -1,6 +1,7 @@
 import type { Control, Job, Turtle, Update } from "../turtle.ts";
+import type { Preview } from "../work-left.ts";
 import type { Position } from "../world.ts";
-import { JOB, type Step, stripMine } from "./strip-mine.ts";
+import { JOB, type Step, stripMine, workOf } from "./strip-mine.ts";
 
 const TICK_MS = 50;
 const WORKED_ALREADY_MS = 220_000;
@@ -23,6 +24,7 @@ export function playStripMine(
   const mines = hasThree
     ? HOMES.map((home, i) => new Mine(i + 1, home, receive))
     : HOMES.slice(0, 1).map((home) => new Mine(1, home, receive));
+  receive({ kind: "previews", previews: mines.map(({ work }) => work) });
   if (hasThree) mines.at(-1)?.wait({ parked: true, job: FAILED });
   addLinks();
   return async (control, id) => {
@@ -33,6 +35,7 @@ export function playStripMine(
 }
 
 class Mine {
+  readonly work: Preview;
   private readonly receive: (update: Update) => void;
   private readonly steps: Generator<Step>;
   private now = Date.now() - WORKED_ALREADY_MS;
@@ -43,6 +46,7 @@ class Mine {
     const hasScanner = new URLSearchParams(location.search).has("scanner");
     const miner = { id, home, clock: () => new Date(this.now) };
     this.receive = receive;
+    this.work = workOf(miner);
     this.steps = stripMine(miner, hasScanner);
     while (this.now < Date.now()) this.take();
     this.goOn();

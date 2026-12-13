@@ -7,7 +7,7 @@ from scripts.go_to import go_to
 from scripts.vein import dig_vein
 from server.map import Map
 from server.messages import Place
-from server.script import Blocked, NoWay, ScriptFailed, Turtle
+from server.script import Blocked, Box, NoWay, Preview, ScriptFailed, Turtle
 from server.way import around, distance
 
 # A strip is two tunnels this far apart, and the next strip starts this far from its second tunnel. Closer tunnels take
@@ -54,13 +54,16 @@ class Area(NamedTuple):
 
     def tunnels(self, strip: int) -> list[Place]:
         """Every place along a strip's two tunnels and what joins them at both ends, in the order they are dug."""
-        x = self.x1 + 2 * APART * strip
-        other_x = x + APART if x + APART <= self.x2 else x
-        return self._along((x, self.z1), (other_x, self.z1), (other_x, self.z2), (x, self.z2), (x, self.z1))
+        return self._along(*self._corners(strip))
 
     def corridor(self, strip: int) -> list[Place]:
         """Every place from the shaft to where a strip starts."""
-        return self._along((self.x1, self.z1), (self.x1 + 2 * APART * strip, self.z1))
+        return self._along((self.x1, self.z1), self._corners(strip)[0])
+
+    def digs(self, strip: int) -> list[Box]:
+        """The corridor and the tunnels of a strip, each straight piece as a box."""
+        corners = [(self.x1, self.z1), *self._corners(strip)]
+        return [((x1, self.y, z1), (x2, self.y, z2)) for (x1, z1), (x2, z2) in pairwise(corners)]
 
     def box(self, strip: int) -> tuple[Place, Place]:
         """The corners of the ground that a strip takes the ore from.
@@ -70,6 +73,12 @@ class Area(NamedTuple):
         x = self.x1 + 2 * APART * strip
         first_x = max(self.x1, x - 2 * APART)
         return (first_x - 1, self.y - REACH, self.z1 - 1), (x + APART + 1, self.y + REACH, self.z2 + 1)
+
+    def _corners(self, strip: int) -> list[tuple[int, int]]:
+        """Where the tunnels of a strip turn, from its start all the way around."""
+        x = self.x1 + 2 * APART * strip
+        other_x = x + APART if x + APART <= self.x2 else x
+        return [(x, self.z1), (other_x, self.z1), (other_x, self.z2), (x, self.z2), (x, self.z1)]
 
     def _along(self, *corners: tuple[int, int]) -> list[Place]:
         places = [(corners[0][0], self.y, corners[0][1])]
@@ -101,6 +110,10 @@ def dig_strip(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, strip:
             if turtle.map.at(place) is None:
                 raise
         _take_ore(turtle, area, strip, tried)
+
+
+def preview(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, strip: int) -> Preview:
+    return Preview(digs=Area.between(x1, z1, x2, z2, y).digs(strip))
 
 
 def _enter(turtle: Turtle, area: Area) -> None:

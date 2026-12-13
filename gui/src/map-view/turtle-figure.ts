@@ -15,6 +15,7 @@ import { type Quad, sideOf } from "../shape.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import type { Facing } from "../world.ts";
+import { ORDER } from "./draw-order.ts";
 import { progressOf } from "./motion.ts";
 import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
 import { AROUND_HIDDEN, MARKS_HIDDEN, MARKS_IN_SIGHT } from "./turtle-mark.ts";
@@ -133,7 +134,7 @@ export class TurtleFigure {
     this.line.onBeforeRender = (renderer) => renderer.getSize(size.value);
     this.layers = [inSight, hidden, this.line];
     this.layers.forEach((layer, i) => {
-      layer.renderOrder = i + 1; // after every solid block, and then in turn
+      layer.renderOrder = ORDER.turtles + i;
     });
     this.object.add(...this.layers);
     this.object.visible = false;

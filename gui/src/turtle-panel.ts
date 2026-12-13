@@ -19,7 +19,13 @@ import {
 } from "./words.ts";
 import { plus } from "./world.ts";
 
-type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
+type Known = {
+  turtle: Turtle;
+  seen: SeenWorld;
+  deeds: Deeds;
+  /** Of its job, from 0 to 1, if that can be told. */
+  shareDone: number | undefined;
+};
 
 /**
  * Everything known about one turtle, on the screen that opens in the game when
@@ -93,7 +99,7 @@ export class TurtlePanel {
     });
   }
 
-  private draw({ turtle, seen, deeds }: Known): void {
+  private draw({ turtle, seen, deeds, shareDone }: Known): void {
     if (turtle.id !== this.drawn) {
       this.drawn = turtle.id;
       this.sights.forget();
@@ -103,7 +109,7 @@ export class TurtlePanel {
     const { position, facing, slots, selectedSlot, upgrades, totals, job } =
       turtle;
     const { x, y, z } = position;
-    const { full, isTrouble } = statusOf(turtle, new Date());
+    const { full, isTrouble } = statusOf(turtle, new Date(), shareDone);
     this.panel.classList.toggle("advanced", turtle.isAdvanced);
     this.part("h2").textContent = nameOf(turtle);
     this.part(".status").textContent = full;

@@ -12,6 +12,7 @@ from server.jobs import Jobs
 from server.local import local_app
 from server.map import Map
 from server.page import page_app
+from server.previews import Previews
 from server.public import public_app
 from server.store import Store
 
@@ -31,12 +32,13 @@ async def serve(settings: config.Config) -> None:
     database = config.home() / "turtles.db"
     feed = Feed()
     store, map = Store(database, feed), Map(database, feed)
-    fleet, jobs = Fleet(store, map, feed, settings.never_dig, settings.dig_in_chunks), Jobs(store, map)
+    fleet, jobs = Fleet(store, map, feed, settings.never_dig, settings.dig_in_chunks), Jobs(store, map, feed)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     goals = Goals(store, fleet, jobs)
+    previews = Previews(fleet, jobs, goals, feed)
     local = web.AppRunner(local_app(fleet, jobs, goals), access_log=None)
     # A page in a tab that sleeps doesn't hear that it's over, and would hold up the end for a minute.
-    page = web.AppRunner(page_app(fleet, jobs, store, feed), access_log=None, shutdown_timeout=1)
+    page = web.AppRunner(page_app(fleet, jobs, store, feed, previews), access_log=None, shutdown_timeout=1)
     try:
         # A second control server fails here, before it could take over the first one's socket file.
         await public.setup()
@@ -47,9 +49,10 @@ async def serve(settings: config.Config) -> None:
         await web.TCPSite(page, "127.0.0.1", settings.page_port).start()
         log.info("listening to turtles on port %d", settings.port)
         log.info("showing them at http://localhost:%d", settings.page_port)
-        handing_out = asyncio.create_task(goals.hand_out_jobs())
+        at_work = [asyncio.create_task(work) for work in (goals.hand_out_jobs(), previews.keep_up())]
         await stopped.wait()
-        handing_out.cancel()
+        for task in at_work:
+            task.cancel()
     finally:
         jobs.close()
         for turtle in fleet:

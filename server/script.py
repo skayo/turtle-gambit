@@ -5,12 +5,13 @@ import inspect
 import sys
 import threading
 import traceback
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal, get_type_hints
 
 import msgspec
+from msgspec import Struct
 
 import goals
 import scripts
@@ -18,7 +19,7 @@ from server import config, fleet
 from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig
 from server.map import Map
-from server.messages import AIR, Block, Equipment, Move, Position, Stack, failure_in
+from server.messages import AIR, Block, Equipment, Move, Place, Position, Stack, failure_in
 
 # The second folder of each is for what holds something private, since the repo is public.
 FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for kind in ("scripts", "goals")}
@@ -27,6 +28,18 @@ GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
 
 type Script = Callable[..., object]
+
+type Box = tuple[Place, Place]
+"""Two opposite corners, which both belong to it."""
+
+
+class Preview(Struct, frozen=True):
+    """What a script is going to do, so that a person sees it on the map before it is done."""
+
+    digs: Sequence[Box] = ()
+    """Where it digs out everything."""
+    places: Mapping[Place, Block] = {}
+    """Which block it puts where."""
 
 
 class JobRefused(Exception):
@@ -302,6 +315,20 @@ def load(kind: Literal["scripts", "goals"], name: str) -> Callable[..., Any]:
         # One that exits here would otherwise take the control server with it.
         except BaseException as problem:
             raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
+
+
+def preview_of(script: Script, turtle: fleet.Turtle, map: Map, arguments: dict[str, Any]) -> Preview | None:
+    """What a script is going to do, which the function called `preview` in its file tells, if there is one."""
+    # What wraps a script can come from another file.
+    tell = inspect.unwrap(script).__globals__.get("preview")
+    if tell is None:
+        return None
+    # Checked here, since one that the page cannot be told would keep everything else from it too.
+    return msgspec.convert(msgspec.to_builtins(tell(Turtle(turtle, map, _refuse), **arguments)), Preview)
+
+
+def _refuse(action: str, arguments: list[Any], look: bool) -> list[Any]:
+    raise ScriptFailed(f"a preview only tells what a job is going to do, so it cannot make a turtle {action}")
 
 
 def where_it_broke(bug: BaseException) -> str:

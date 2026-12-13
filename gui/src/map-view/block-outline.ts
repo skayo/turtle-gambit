@@ -4,6 +4,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { Quad } from "../shape.ts";
 import type { Position } from "../world.ts";
+import { ORDER } from "./draw-order.ts";
 
 // Keeps the lines just outside the block, so they don't sink into its faces.
 const ROOM = 0.004;
@@ -23,6 +24,7 @@ export class BlockOutline {
         opacity: 0.8,
       }),
     );
+    this.object.renderOrder = ORDER.outlines;
     this.object.visible = false;
   }
 

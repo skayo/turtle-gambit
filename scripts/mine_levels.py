@@ -4,10 +4,11 @@ from scripts.dig_strip import Area, dig_strip
 from scripts.go_home import go_home
 from scripts.go_to import go_to
 from scripts.put_away import burn_coal, put_away
+from scripts.strip_mine import preview as preview_of_level
 from server.connection import CommandFailed
 from server.fleet import InventoryFull, TooLittleFuel
 from server.messages import Place
-from server.script import ScriptFailed, Turtle
+from server.script import Preview, ScriptFailed, Turtle
 
 # With less than this, another trip down the mine is not worth it.
 LEAST_FUEL = 1000
@@ -43,6 +44,10 @@ def mine_levels(
         with suppress(ScriptFailed, CommandFailed):
             _come_home(turtle, top)
         raise
+
+
+def preview(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, heights: list[int], **_: object) -> Preview:
+    return Preview(digs=[box for y in heights for box in preview_of_level(turtle, x1, z1, x2, z2, y).digs])
 
 
 def _dig_until_full(turtle: Turtle, area: Area, strip: int, top: Place) -> bool:

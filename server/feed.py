@@ -61,6 +61,10 @@ class Feed:
             follower.news.blocks[place] = block
             follower.has_news.set()
 
+    def previews_changed(self) -> None:
+        for follower in self._followers:
+            follower.has_news.set()
+
     def close(self) -> None:
         for follower in self._followers:
             follower.is_over = True

@@ -69,6 +69,74 @@ test("air is open space", () => {
   ]);
 });
 
+test("the work ahead comes last, and only when it changed", () => {
+  const lantern = { name: "minecraft:lantern", state: { hanging: true } };
+  const previews: Told["previews"] = [
+    {
+      id: "job 3",
+      name: "build",
+      turtle: 5,
+      stage: "under way",
+      areas: [
+        [
+          [0, 2, 3],
+          [9, 5, 6],
+        ],
+      ],
+      digs: [
+        [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
+      ],
+      sites: [
+        [
+          [7, 8, 9],
+          [7, 8, 10],
+        ],
+      ],
+      blocks: [
+        {
+          ...lantern,
+          places: [
+            [7, 8, 9],
+            [7, 8, 10],
+          ],
+        },
+      ],
+    },
+  ];
+
+  const updates = heardFrom({ turtles: [told(5)], previews });
+
+  assert.deepEqual(
+    updates.map(({ kind }) => kind),
+    ["turtle", "previews"],
+  );
+  assert.deepEqual(updates[1], {
+    kind: "previews",
+    previews: [
+      {
+        id: "job 3",
+        name: "build",
+        turtle: 5,
+        stage: "under way",
+        areas: [{ low: { x: 0, y: 2, z: 3 }, high: { x: 9, y: 5, z: 6 } }],
+        digs: [{ low: { x: 1, y: 2, z: 3 }, high: { x: 4, y: 5, z: 6 } }],
+        sites: [{ low: { x: 7, y: 8, z: 9 }, high: { x: 7, y: 8, z: 10 } }],
+        blocks: [
+          { position: { x: 7, y: 8, z: 9 }, block: lantern },
+          { position: { x: 7, y: 8, z: 10 }, block: lantern },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(heardFrom({ previews: [] }), [
+    { kind: "previews", previews: [] },
+  ]);
+  assert.deepEqual(heardFrom({}), []);
+});
+
 test("a command tells what came of it, however it failed", () => {
   const command = { id: 1, action: "select", arguments: [99], sent: 0 };
   const commands = [

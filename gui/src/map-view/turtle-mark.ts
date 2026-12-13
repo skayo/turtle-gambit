@@ -28,6 +28,14 @@ export const MARKS_HIDDEN = {
   stencilZPass: ReplaceStencilOp,
 };
 
+/** Leaves out each pixel where a turtle is in sight, so as not to veil it. */
+export const BESIDE_TURTLES = {
+  stencilWrite: true, // or it wouldn't look at the marks
+  stencilRef: IN_SIGHT,
+  stencilFunc: NotEqualStencilFunc,
+  stencilFuncMask: IN_SIGHT,
+};
+
 /** Draws behind blocks, and around the turtle's marks instead of over them. */
 export const AROUND_HIDDEN = {
   transparent: true,

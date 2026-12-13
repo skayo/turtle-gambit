@@ -11,7 +11,7 @@ Given a goal, such as strip mining an area, it works through the jobs on its own
 It sets up another turtle, which then joins the fleet by itself.
 A turtle with an axe goes around its trees, cuts down those that have grown, and plants the next ones.
 Another builds a house or a floor from a plan, with blocks from the storage.
-A web page shows every turtle on a 3D map of what they have seen, and can stop and resume each of them.
+A web page shows every turtle on a 3D map of what they have seen and what they are going to dig, and can stop and resume each of them.
 Crafting, and turtles that make turtles, are still to be built.
 
 ## Running it

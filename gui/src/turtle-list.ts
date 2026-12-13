@@ -1,7 +1,8 @@
 import { arrange, make, refresh } from "./elements.ts";
 import type { Textures } from "./textures.ts";
 import type { Turtle } from "./turtle.ts";
-import { nameOf, statusOf } from "./words.ts";
+import { nameOf, type Status, statusOf } from "./words.ts";
+import type { WorkAhead } from "./work-ahead.ts";
 
 type Row = {
   element: HTMLElement;
@@ -35,11 +36,16 @@ export class TurtleList {
     });
   }
 
-  show(turtles: readonly Turtle[], followed: number | undefined): void {
+  show(
+    turtles: readonly Turtle[],
+    followed: number | undefined,
+    work: Pick<WorkAhead, "shareDoneBy">,
+  ): void {
     this.turtles = turtles;
     const rows = turtles.map((turtle, i) => {
       const row = this.rows.get(turtle.id) ?? this.add(turtle);
-      this.fill(row, turtle, i + 1);
+      const shareDone = work.shareDoneBy(turtle.id);
+      this.fill(row, turtle, i + 1, statusOf(turtle, new Date(), shareDone));
       row.button.ariaCurrent = turtle.id === followed ? "true" : null;
       return row.element;
     });
@@ -50,8 +56,12 @@ export class TurtleList {
     this.rows.get(id)?.button.focus();
   }
 
-  private fill(row: Row, turtle: Turtle, number: number): void {
-    const { full, isTrouble } = statusOf(turtle, new Date());
+  private fill(
+    row: Row,
+    turtle: Turtle,
+    number: number,
+    { full, isTrouble }: Status,
+  ): void {
     const hasKey = number <= 9;
     const press = hasKey ? `Press ${number}` : "Click";
     row.key.textContent = hasKey ? `${number}` : "";

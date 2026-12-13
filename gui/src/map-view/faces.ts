@@ -33,7 +33,7 @@ export type Faces = {
 };
 
 /** How bright the game draws each side of a block. */
-const SHADE: Record<Direction, number> = {
+export const SHADE: Record<Direction, number> = {
   up: 1,
   down: 0.5,
   north: 0.8,

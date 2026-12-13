@@ -286,6 +286,7 @@ class Store:
 
     def save_goal(self, goal: Goal) -> None:
         self._db.execute("UPDATE goals SET state = ?, ended = ? WHERE id = ?", (goal.state, goal.ended, goal.id))
+        self._feed.previews_changed()  # nothing is left of a goal that ended
 
     def is_active(self, goal: int | None) -> bool:
         return any(active.id == goal for active in self.active_goals())

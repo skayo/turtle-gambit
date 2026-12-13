@@ -90,6 +90,20 @@ test("a turtle at work says so only on its own screen", () => {
   assert.deepEqual(saidIn({ stopped: true }), ["Stopped", "Stopped in go_to"]);
 });
 
+test("a job that tells how far it is says so, rounded down", () => {
+  const fullAt = (shareDone: number, state: Partial<Turtle> = {}) =>
+    statusOf(turtle({ fuel: 100, job: AT_WORK, ...state }), NOW, shareDone)
+      .full;
+
+  assert.deepEqual(
+    [0, 0.129, 0.999, 1].map((share) => fullAt(share)),
+    ["go_to 0%", "go_to 12%", "go_to 99%", "go_to 100%"],
+  );
+  assert.equal(fullAt(0.5, { stopped: true }), "Stopped in go_to 50%");
+  assert.equal(fullAt(0.5, { job: FAILED }), "Needs help");
+  assert.equal(fullAt(0.5, { job: null }), "Idle");
+});
+
 test("a turtle that goals skip says so while it has nothing to do", () => {
   const { brief, full, isTrouble } = statusIn({ parked: true });
 

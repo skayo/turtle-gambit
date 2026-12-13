@@ -251,6 +251,23 @@ test("a view sent to a place stays there while the turtle works", () => {
   assert.deepEqual(shownAt(view, START), [720, 450]);
 });
 
+test("once the work ahead is gone, the view stays at what's been seen", () => {
+  const { view, zoomOut } = viewOfMine();
+  const farthest = () => {
+    view.advance(START, 0);
+    zoomOut();
+    view.advance(START, 0);
+    return view.camera.position.distanceTo(START);
+  };
+  const before = farthest();
+  const farOff = { x: 5000, y: 60, z: 5000 };
+
+  view.includeWork([farOff]);
+  assert.ok(farthest() > before * 10);
+  view.includeWork([]);
+  assert.ok(Math.abs(farthest() - before) < 1e-6);
+});
+
 test("following again keeps the distance", () => {
   const { view, drag, zoomOut } = viewOfMine();
   zoomOut();
