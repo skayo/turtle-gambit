@@ -49,6 +49,10 @@ class ContainerFull(CommandFailed):
     """A drop that failed because the container has no space for any of it."""
 
 
+class NoPeripheral(CommandFailed):
+    """A call to a peripheral on a side where there is none."""
+
+
 class Turtle:
     """The turtle a script works with.
 
@@ -138,6 +142,10 @@ class Turtle:
     def select(self, slot: int) -> None:
         self._use("select", slot)
 
+    def getItemDetail(self, slot: int, detailed: bool = False) -> dict[str, Any] | None:
+        """More about what a slot holds than `slots` tells, such as the name that an item shows in the game."""
+        return self._command("getItemDetail", [slot, detailed], False)[0]
+
     def refuel(self, count: int = 64) -> None:
         self._use("refuel", count)
 
@@ -147,9 +155,26 @@ class Turtle:
     def placeDown(self) -> None:
         self._use("placeDown")
 
+    def drop(self, count: int = 64) -> None:
+        """Raises ContainerFull if nothing fits. Without a container ahead, it all falls on the ground."""
+        self._use("drop", count)
+
     def dropDown(self, count: int = 64) -> None:
         """Raises ContainerFull if nothing fits. Without a container below, it all falls on the ground."""
         self._use("dropDown", count)
+
+    def callPeripheral(self, side: str, method: str, *arguments: Any) -> Any:
+        """Calls a method of the block on a side, such as "front" or "top", and returns the first value it returns."""
+        returned = self._command("callPeripheral", [side, method, *arguments], False)
+        reason = failure_in(returned)
+        if reason is not None:
+            kind = NoPeripheral if reason == "No peripheral to call" else CommandFailed
+            raise kind(f"{method} failed: {reason}")
+        return returned[0] if returned else None
+
+    def writeInstaller(self, side: str) -> None:
+        """Makes the floppy disk in the drive on a side install the turtle program on a turtle that boots beside it."""
+        self._use("writeInstaller", side)
 
     @contextmanager
     def not_looking(self) -> Generator[None]:
@@ -190,7 +215,7 @@ class Turtle:
         found, block = self._command(action, [], False)
         return msgspec.convert(block, Block) if found else AIR
 
-    def _use(self, action: str, *arguments: int) -> None:
+    def _use(self, action: str, *arguments: int | str) -> None:
         reason = failure_in(self._command(action, list(arguments), False))
         if reason is not None:
             kind = ContainerFull if reason == "No space for items" else CommandFailed

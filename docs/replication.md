@@ -25,21 +25,38 @@ The pack leaves all of these recipes unchanged.
 
 **Untested:** a turtle puts fuel into a furnace from the side and input from above, and takes the output from below.
 
-## How a child gets its program
+## How a child joins the fleet
+
+The script `add_turtle` does all of it, as in `turtles run 5 add_turtle 120 64 -40`.
+The parent puts the child down there, and that place becomes the child's home.
+It has to be open, and so do the block above it and the two blocks beside those, where the parent stands.
+The parent carries the child, 16 coal, a disk drive, and a floppy disk, and it gets the drive and the floppy disk back.
+If the job is cut off, starting it again finishes it.
+A turtle that was in the fleet before is refused, since it would go by the position in its old label.
 
 A new turtle has no files, and the only way another turtle can put files on it is a floppy disk in a disk drive.
 
-1. The parent places the child with `turtle.place()`.
-2. The parent places a disk drive that touches the child, and drops in a floppy disk whose `startup.lua` runs the line that `turtles install` prints.
-3. The parent turns the child on with `peripheral.call(side, "turnOn")`.
-4. The child boots and runs the disk's `startup.lua`, which downloads the installer and runs it.
-5. The installer saves itself as the child's own `/startup.lua`, downloads the turtle program, and starts it.
-6. The child connects to the control server, and the parent reports the child's position and facing.
-7. The parent takes back the floppy disk and the disk drive.
-   This must happen before the child next reboots, since a disk's startup file runs instead of the turtle's own.
+1. The parent places the drive where it will touch the child from above, and drops in the floppy disk.
+   It writes a `startup.lua` on it that runs the line that `turtles install` prints.
+2. It places the child below the drive, drops the coal into it, and turns it on.
+3. The child boots and runs the floppy disk's `startup.lua`, which downloads the installer and runs it.
+4. The installer saves itself as the child's own `/startup.lua`, downloads the turtle program, and starts it.
+5. The child connects.
+   The control server has it burn its coal, and tells it the position and facing that the parent saw it in.
+6. The child's position is also its label, which tells the parent that the child is ready.
+   The parent digs up the drive, and the floppy disk comes with it.
 
-The floppy disk holds only that one line, since it fits 125,000 bytes and two existing programs outgrew it.
-The installer is saved on the child itself, since one project's children lost a program that lived only on the floppy disk.
+What to keep when changing this:
+
+- **The floppy disk's `startup.lua` tries again until the installer runs.**
+  A child that boots while the control server is down would otherwise wait at its prompt forever.
+- **`turnOn` starts the child.**
+  `reboot` also turns a turtle on, but that one starts before it sees the drive.
+- **The floppy disk holds only that one line**, since it fits 125,000 bytes and two existing programs outgrew it.
+- **The installer is saved on the child itself**, since one project's children lost a program that lived only on the floppy disk.
+
+It takes about 15 seconds on the private Minecraft server.
+**Untested:** whether it works the same on the pack's server.
 
 ## Fuel
 

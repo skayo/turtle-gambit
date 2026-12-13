@@ -14,6 +14,19 @@ import pytest
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
 
+
+def turtle_item(name: str) -> str:
+    pickaxe = '"computercraft:right_turtle_upgrade":{id:"minecraft:diamond_pickaxe"}'
+    return f'computercraft:turtle_normal 1 {{{pickaxe},"minecraft:custom_name":\'"{name}"\'}}'
+
+
+FOR_A_NEW_TURTLE = {
+    "slot0": turtle_item("Bob"),
+    "slot1": "computercraft:disk_drive 1",
+    "slot2": "computercraft:disk 1",
+    "slot3": "minecraft:coal 16",
+}
+
 pytestmark = [
     pytest.mark.minecraft,
     pytest.mark.skipif(not INSTALL.exists(), reason=f"no Minecraft server in {INSTALL}"),
@@ -161,6 +174,62 @@ async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: Cont
         [known] = (await page.wait_for(id=7))["turtles"]
         assert known["equipment"]["left"] == "minecraft:crafting_table"
         assert known["slots"][1] is None
+
+
+async def test_a_turtle_sets_up_another_one_that_then_works_by_itself(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.fill_turtle(8, -60, 8, **FOR_A_NEW_TURTLE | {"slot0": turtle_item("5 70 5 S")})
+    refused = await control_server.turtles("run", 7, "add_turtle", 12, -60, 5, "--wait")
+    assert "was in the fleet before and believes it is at 5 70 5 S" in refused.text
+    assert minecraft.is_block("minecraft:air", 12, -60, 5)
+    await run(control_server, "go_home")
+
+    minecraft.fill_turtle(8, -60, 8, **FOR_A_NEW_TURTLE)
+    await run(control_server, "add_turtle", 12, -60, 5)
+
+    new = await control_server.wait_for("turtle 0, online, 12 -60 5 north, fuel 1280")
+    assert minecraft.turtle_is_at(0, 12, -60, 5, "north"), new
+    assert "home 12 -60 5 north" in (await control_server.turtles("show", 0)).text
+    # The first turtle is home again, and has what it needs for the next one.
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+    held = (await control_server.turtles("show", 7)).text.splitlines()[1]
+    assert held == "holds 1 computercraft:disk, 1 computercraft:disk_drive, 14 slots empty"
+    assert minecraft.is_block("minecraft:air", 12, -59, 5)
+
+    minecraft.run("setblock 12 -60 3 minecraft:stone")
+    there = await control_server.turtles("run", 0, "go_to", 12, -60, 2, "dig=true", "--wait")
+    assert there.exit_code == 0, there.text
+    home = await control_server.turtles("run", 0, "go_home", "--wait")
+    assert home.exit_code == 0, home.text
+    assert minecraft.turtle_is_at(0, 12, -60, 5, "north")
+
+    # It boots from its own files from now on.
+    await stop(minecraft)
+    await assert_right(control_server, minecraft, 0)
+    assert_map_matches(control_server, minecraft)
+
+
+async def test_a_new_turtle_joins_although_the_control_server_was_down_when_it_booted(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.fill_turtle(8, -60, 8, **FOR_A_NEW_TURTLE)
+    await control_server.turtles("run", 7, "add_turtle", 12, -60, 5)
+    log = sqlite3.connect(control_server.home / "turtles.db")
+    async with asyncio.timeout(30):
+        while not log.execute("SELECT * FROM commands WHERE arguments LIKE '%turnOn%'").fetchone():
+            await asyncio.sleep(0.005)
+    await control_server.crash()
+    await asyncio.sleep(5)
+    await control_server.start()
+    await control_server.wait_for("turtle 7, online", seconds=60)
+
+    await run(control_server, "add_turtle", 12, -60, 5)
+    await control_server.wait_for("turtle 0, online, 12 -60 5 north, fuel 1280")
+    assert len((await control_server.turtles("list")).text.splitlines()) == 2
+    assert minecraft.is_block("minecraft:air", 12, -59, 5)
 
 
 async def run(control_server: ControlServer, *arguments: object) -> float:

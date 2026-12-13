@@ -45,11 +45,16 @@ A turtle only ever answers.
 ```
 
 - `action` is a function of the [turtle API](https://tweaked.cc/module/turtle.html), and `returned` holds what that function returned.
-  The turtle program adds two actions: `setPosition`, and `status`, which does nothing.
+  The turtle program adds four actions:
+  - `setPosition` takes the coordinates and the facing.
+  - `status` does nothing.
+  - `callPeripheral` calls a method of the block on one side, as in `["front", "turnOn"]`.
+  - `writeInstaller` writes the line that `turtles install` prints to the floppy disk in a drive on one side.
+    The turtle puts in the token by itself, since the control server logs every argument.
 - An action that raises a Lua error is answered with `error` instead of `returned`.
 - `look` names the sides to look at once the action is done: `front`, `up`, and `down`.
   `seen` holds the block on each of them as `turtle.inspect()` returns it, or `null` for air.
-  A block that is a peripheral also gets the tag `turtle-gambit:peripheral`.
+  A block that is a peripheral also gets the tag `turtle-gambit:peripheral`, and a turtle its `id`, in `state`.
 - `slots` holds what is in each of the 16 slots, or `null` for an empty one, and `selected` is the number of the slot it uses.
 - `equipment` holds the item on each side, and whether the turtle is an advanced one, as in `{"left": "minecraft:diamond_pickaxe", "advanced": false}`.
   It comes only with the answer to an equip or to a `status` without `look`, since reading it takes a tick for each side.
@@ -74,6 +79,7 @@ A turtle that looks around answers only after the animation and the looking, so 
 
 `turtles install` prints the one line to type into a turtle, at its `>` prompt.
 It downloads the installer, `turtle/install.lua`, from the control server and runs it with the token.
+A turtle can do that for a new one, as `docs/replication.md` describes.
 
 The installer saves itself as `/startup.lua`, in place of any that was there, so that it runs at every boot.
 Each time, it downloads the turtle program and runs it, and it does so again whenever the connection drops.

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Iterable, Iterator
@@ -37,6 +38,8 @@ NEVER_DIG = {
     "xycraft_machines:extractor",  # no peripheral to a turtle at its side
     "#minecraft:incorrect_for_diamond_tool",  # a diamond pickaxe breaks these and gets nothing
 }
+# These may be dug although a tag above covers them, unless the config file names them.
+MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes its drive along
 
 # All in seconds.
 DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
@@ -211,7 +214,7 @@ class Turtle:
         where = "" if self.state.position is None else f" at {written(self.state.position.beside(side))}"
         if block is None:
             raise NothingToDig(f"there is nothing to dig{where}")
-        if block.is_listed(self._never_dig):
+        if block.is_listed(self._never_dig) and block.name not in MAY_DIG - self._never_dig:
             raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
         if self.state.position is not None and not self._may_dig_in(chunk_of(self.state.position.beside(side))):
             raise CannotDig(f"no turtle digs{where}, since `dig_in_chunks` in the config file leaves that chunk out")
@@ -291,7 +294,17 @@ class Turtle:
 
     async def _keep_asking_status(self) -> None:
         while await self.is_answering():
+            if self.state.home is None:
+                with contextlib.suppress(CommandFailed):
+                    await self._take_in()
             await asyncio.sleep(STATUS_INTERVAL)
+
+    async def _take_in(self) -> None:
+        """Gets a new turtle ready for its first job, once the turtle that put it down has seen it there."""
+        position = self._map.turtle(self.state.id)
+        if position is not None:
+            await self.command("refuel", [])  # with what the other turtle gave it
+            await self.set_position(position)
 
 
 def _is_move(action: str) -> TypeIs[Move]:

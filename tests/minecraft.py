@@ -87,12 +87,14 @@ class Minecraft:
     def fill_turtle(self, x: int, y: int, z: int, **slots: str) -> None:
         """Puts these items into a turtle and takes out all others, as in `slot5="minecraft:coal 37"`, counted from 0.
 
+        What an item carries comes last, as in `slot0="computercraft:turtle_normal 1 {...}"`.
         After `item replace`, the turtle's program hears of the items only once something else happens to the turtle.
         """
-        items = ",".join(
-            f'{{Slot:{slot.removeprefix("slot")}b,id:"{item.split()[0]}",count:{item.split()[1]}}}'
-            for slot, item in slots.items()
-        )
+
+        def written(slot: str, name: str, count: str, components: str = "{}") -> str:
+            return f'{{Slot:{slot.removeprefix("slot")}b,id:"{name}",count:{count},components:{components}}}'
+
+        items = ",".join(written(slot, *item.split(maxsplit=2)) for slot, item in slots.items())
         self.run(f"data merge block {x} {y} {z} {{Items:[{items}]}}")
 
     def turtle_is_at(self, id: int, x: int, y: int, z: int, facing: str) -> bool:

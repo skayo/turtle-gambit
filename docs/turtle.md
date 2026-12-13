@@ -111,7 +111,8 @@ Turtles did all of this on the private Minecraft server on 2026-12-13, once or t
 - No turtle function returns the turtle's coordinates or facing.
 - `gps.locate()` works out the coordinates and not the facing.
   It needs four host computers in loaded chunks, and a modem in one of the turtle's upgrade slots.
-- **Untested:** a turtle placed by another turtle sits one block away in the direction it was placed, and faces the same way as its parent.
+- A turtle that another one places stands in the block ahead of that one and faces the same way.
+  It has its upgrades, and no fuel.
 
 ## How the turtle program keeps its position
 
@@ -157,5 +158,9 @@ With a crafting table equipped, `turtle.craft()` uses a 3 by 3 block of the inve
 - `turtle.drop()` and `turtle.suck()` act on the face of the container that the turtle touches, and `turtle.suck()` takes only the first stack.
 - A container next to a turtle is a peripheral with `list`, `pushItems`, and `pullItems`.
   A turtle that touches two containers can move a chosen slot from one to the other by naming the other's side.
+- A block that a turtle has just placed is a peripheral from the next tick on.
 - A turtle or computer next to a turtle is a peripheral with `turnOn`, `shutdown`, `reboot`, `getID`, `isOn`, and `getLabel`.
+  `getID` also answers for one that was never on.
+- A turtle is a container to the one beside it, which can drop coal into it.
 - `turtle.drop()` puts a floppy disk into a disk drive, and the disk appears as `/disk` on every computer that touches the drive.
+  Digging the drive puts both into the turtle.

@@ -32,6 +32,12 @@ local function turned(from, quarters)
   end
 end
 
+local function write(path, text)
+  local file = assert(fs.open(path, "w"))
+  file.write(text)
+  file.close()
+end
+
 local function last_fuel_digits()
   return turtle.getFuelLevel() % 100
 end
@@ -41,9 +47,7 @@ local function save(move)
   local text = ("%d %d %d %s"):format(position.x, position.y, position.z, position.facing:sub(1, 1):upper())
   if move then text = text .. " " .. move:sub(1, 1) .. last_fuel_digits() end
 
-  local file = fs.open(POSITION_FILE, "w")
-  file.write(text)
-  file.close()
+  write(POSITION_FILE, text)
   os.setComputerLabel(text)
 end
 
@@ -121,10 +125,14 @@ local INSPECT = { front = "inspect", up = "inspectUp", down = "inspectDown" }
 local PERIPHERAL_SIDE = { front = "front", up = "top", down = "bottom" }
 
 -- The game's own tags do not tell which blocks are peripherals, such as a chest, a machine, or another turtle, and no
--- turtle may dig those.
+-- turtle may dig those. Nor does the game tell which turtle it is.
 local function inspect(side)
   local found, block = turtle[INSPECT[side]]()
-  if found and peripheral.isPresent(PERIPHERAL_SIDE[side]) then block.tags["turtle-gambit:peripheral"] = true end
+  local name = PERIPHERAL_SIDE[side]
+  if found and peripheral.isPresent(name) then
+    block.tags["turtle-gambit:peripheral"] = true
+    if peripheral.hasType(name, "turtle") then block.state.id = peripheral.call(name, "getID") end
+  end
   return found, block
 end
 
@@ -143,6 +151,20 @@ local actions = setmetatable({
     save()
   end,
   status = function() end,
+  callPeripheral = function(side, method, ...)
+    if not peripheral.isPresent(side) then return false, "No peripheral to call" end
+    return peripheral.call(side, method, ...)
+  end,
+  -- A turtle that boots beside the drive on this side then installs itself. The control server logs what it sends, so
+  -- the token is put in here.
+  writeInstaller = function(side)
+    local disk = peripheral.call(side, "getMountPath")
+    if not disk then return false, "No floppy disk to write to" end
+    -- The download fails while the control server is down.
+    local line = "while true do shell.run(%q, %q, %q, %q) sleep(5) end"
+    write(fs.combine(disk, "startup.lua"), line:format("wget", "run", address .. "/install", token))
+    return true
+  end,
 }, { __index = turtle })
 
 local function perform(command)

@@ -59,13 +59,17 @@ class Command(Struct, omit_defaults=True):
 class Block(Struct, frozen=True):
     name: str
     state: dict[str, Any] = {}
-    """What else the game keeps about it, such as which way it faces."""
+    """What else the game keeps about it, such as which way it faces, and for a turtle also its ID."""
     tags: dict[str, bool] = {}
 
     @property
     def is_open(self) -> bool:
         """Whether a turtle can move into it, as it can into water, lava, and grass."""
         return "minecraft:replaceable" in self.tags
+
+    @property
+    def is_turtle(self) -> bool:
+        return "computercraft:turtle" in self.tags
 
     @property
     def is_ore(self) -> bool:

@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, and the GUI for one turtle.
-Not built yet: goals in the GUI, turtles that refuel with lava by themselves, and taking chosen items out of a chest.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a turtle that sets up another one, and the GUI for one turtle.
+Not built yet: goals and more than one turtle in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; and taking chosen items out of a chest.
 
 ## The modules
 
@@ -83,6 +83,7 @@ It has three parts:
 - **The dig rules** have a turtle look at a block right before it digs it, and refuse three kinds of dig:
   - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
+    A disk drive may be dug, since a turtle that set up another one takes its drive along.
   - One outside the chunks that `dig_in_chunks` in the config file names.
     A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.
@@ -112,5 +113,6 @@ The control server never starts an agent.
 The first turtle's position and facing are typed in once, by hand.
 From then on, the turtle program tracks them, and `docs/turtle.md` says how they survive a restart.
 Every later turtle gets its position and facing from its parent, the turtle that placed it.
+The parent looks at the new turtle and reads its ID, and once the new turtle connects, the control server tells it where the parent saw it.
 
 A turtle's home is where its position was first set, until `turtles home` makes the place where it stands its home.

@@ -9,7 +9,7 @@ from typing import Any
 import msgspec
 
 from server.feed import Feed
-from server.messages import Block, Place
+from server.messages import Block, Place, Position
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS map (
@@ -72,6 +72,18 @@ class Map:
                 f"AND block IN ({', '.join('?' * len(names))})",
                 (x1, x2, z1, z2, y1, y2, *names),
             ).fetchall()
+
+    def turtle(self, id: int) -> Position | None:
+        """Where the turtle with this ID stood and which way it faced when another one last saw it."""
+        with self._lock:
+            names = [name for name, tags in self._tags.items() if Block(name, tags=tags).is_turtle]
+            row = self._db.execute(
+                "SELECT x, y, z, json_extract(state, '$.facing') FROM map "
+                f"WHERE block IN ({', '.join('?' * len(names))}) AND json_extract(state, '$.id') = ? "
+                "ORDER BY seen DESC LIMIT 1",
+                (*names, id),
+            ).fetchone()
+        return None if row is None else Position(*row)
 
     def see(self, place: Place, block: Block) -> None:
         with self._lock:

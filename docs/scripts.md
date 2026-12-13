@@ -34,6 +34,7 @@ Each is one command, and returns once the turtle is done.
   - `InventoryFull` for a dig without an empty slot
   - `TooLittleFuel` for a move, or a whole trip by `go_to`, that would leave too little fuel to get home
   - `ContainerFull` for a drop into a container that has no space for any of it
+  - `NoPeripheral` for a `callPeripheral` on a side where there is none
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
@@ -90,6 +91,11 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
   Gravel often falls into a tunnel behind a turtle, and one without an empty slot could not dig its way back.
+
+## Setting up a new turtle
+
+`add_turtle(turtle, x, y, z)` puts down a turtle that this one carries and brings it into the fleet.
+`docs/replication.md` says what that takes and how it works.
 
 ## The map
 
