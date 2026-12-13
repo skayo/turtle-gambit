@@ -4,6 +4,7 @@
 - `uv run pytest -m minecraft` runs real turtles on a private Minecraft server, in about 5 minutes.
   It crashes, restarts, and unloads that server while the turtles work, and checks where each one stands.
 - `uv run pyright` and `uv run ruff check` must pass, and `uv run ruff format` sets the layout.
+- In `gui/`, `npm test`, `npm run typecheck`, and `npm run lint` check the GUI, and `npm run format` sets its layout.
 
 Run the Minecraft tests after every change to the turtle program, to how the control server talks to it, or to a script.
 Nothing else runs the Lua.
