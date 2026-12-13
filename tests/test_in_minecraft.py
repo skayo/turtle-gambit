@@ -699,6 +699,64 @@ async def test_a_turtle_builds_a_house_from_a_plan_as_the_game_itself_does(
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 
+def build_workshop(minecraft: Minecraft, **stock: int) -> None:
+    """The storage behind a turtle at 8 -60 8, with two furnaces on the same network and these items in its chest."""
+    build_storage(minecraft, 8, -60, 9)
+    minecraft.run("setblock 9 -60 9 minecraft:furnace")
+    minecraft.run("setblock 8 -60 10 minecraft:furnace")
+    for slot, (name, count) in enumerate(stock.items()):
+        minecraft.run(f"item replace block 7 -60 9 container.{slot} with minecraft:{name} {count}")
+
+
+async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_workshop(
+        minecraft, spruce_log=2, cobblestone=7, raw_iron=7, sand=6, redstone=1, coal=3, crafting_table=1, dirt=5
+    )
+    minecraft.run("tick rate 1000")
+    made = await control_server.turtles("run", 7, "craft", "computercraft:turtle_normal", "--wait")
+    assert made.text.endswith("the storage has 1 computercraft:turtle_normal now"), made.text
+    assert await stored(control_server) == {
+        "computercraft:turtle_normal": 1,
+        "minecraft:glass_pane": 15,
+        "minecraft:dirt": 5,
+    }
+    assert "holds nothing, 16 slots empty" in (await control_server.turtles("show", 7)).text
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+    lacks = await control_server.turtles("run", 7, "craft", "lantern", 2, "--wait")
+    assert lacks.text.endswith(
+        "for 2 minecraft:lantern, the storage lacks 2 minecraft:raw_iron, 2 minecraft:coal, 1 minecraft:oak_log"
+    )
+
+
+async def test_a_turtle_smelts_in_every_furnace_and_puts_its_upgrade_back_on_after_crafting(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_workshop(minecraft, raw_iron=40, coal=5, oak_log=1, crafting_table=1)
+    minecraft.fill_turtle(8, -60, 8, slot0="computercraft:wireless_modem_normal 1")
+    await run(control_server, "put_on", "computercraft:wireless_modem_normal")
+    minecraft.run("tick rate 1000")
+    await run(control_server, "smelt", "raw_iron", 40)
+    assert await stored(control_server) == {
+        "minecraft:iron_ingot": 40,
+        "minecraft:oak_log": 1,
+        "minecraft:crafting_table": 1,
+    }
+
+    await run(control_server, "craft", "stick", 8)
+    assert await stored(control_server) == {
+        "minecraft:iron_ingot": 40,
+        "minecraft:stick": 8,
+        "minecraft:crafting_table": 1,
+    }
+    worn = 'LeftUpgrade:{id:"computercraft:wireless_modem_normal"},RightUpgrade:{id:"minecraft:diamond_pickaxe"}'
+    assert minecraft.is_block(f"computercraft:turtle_normal{{{worn}}}", 8, -60, 8)
+
+
 async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 4, -40, 4)
     minecraft.run("fill 5 -60 5 24 -41 24 minecraft:deepslate")

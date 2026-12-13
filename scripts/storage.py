@@ -37,8 +37,8 @@ class Storage:
 
     def __init__(self, turtle: Turtle):
         self._turtle = turtle
-        modem, self._name = _find_modem(turtle)
-        names: list[str] = sorted(turtle.callPeripheral(modem, "getNamesRemote") or [])
+        modem, self.turtle_name = _find_modem(turtle)
+        self.network = names = sorted(turtle.callPeripheral(modem, "getNamesRemote") or [])
         self._trash_can = next((name for name in names if TRASH_CAN in name), None)
         self._bridge = next((name for name in names if RS_BRIDGE in name), None)
         if self._bridge is None:
@@ -75,23 +75,31 @@ class Storage:
         if stack is None:
             return
         if self._bridge is not None:
-            self._call(self._bridge, "importItem", self._name, {"fromSlot": slot})
+            self._call(self._bridge, "importItem", self.turtle_name, {"fromSlot": slot})
         for container in sorted(self._held, key=lambda name: self._held_in(name, stack.name), reverse=True):
             if self._turtle.slots[slot - 1] is not None:
-                self._call(container, "pullItems", self._name, slot)
+                self._call(container, "pullItems", self.turtle_name, slot)
         if self._turtle.slots[slot - 1] is not None:
             raise ScriptFailed(f"the storage has no room left for {stack.name}")
+
+    def put_everything(self) -> None:
+        for slot in range(1, len(self._turtle.slots) + 1):
+            self.put(slot)
 
     def throw_away(self, slot: int) -> None:
         """Destroys what a slot of the turtle holds, if a trash can on the same network takes it."""
         if self._trash_can is not None:
-            self._call(self._trash_can, "pullItems", self._name, slot)
+            self._call(self._trash_can, "pullItems", self.turtle_name, slot)
 
-    def take(self, item: str, count: int) -> int:
-        """Takes up to this many of an item into the turtle, and returns how many it got."""
+    def take(self, item: str, count: int, into: int | None = None) -> int:
+        """Takes up to this many of an item into the turtle, and returns how many it got.
+
+        They go into the slot `into`, or else wherever there is room.
+        """
         if self._bridge is not None:
+            wanted = {"name": item, "count": count} | ({} if into is None else {"toSlot": into})
             # It answers with nothing for an item that the game does not have.
-            return self._call(self._bridge, "exportItem", self._name, {"name": item, "count": count}) or 0
+            return self._call(self._bridge, "exportItem", self.turtle_name, wanted) or 0
         left = count
         for container in self._held:
             if not left or not self._held_in(container, item):
@@ -100,10 +108,14 @@ class Storage:
             for slot, stack in enumerate(self._list(container), 1):
                 here = stack.count if stack is not None and stack.name == item else 0
                 # Each call moves one stack at most, and some barrels keep thousands in a slot.
-                while left and here and (moved := self._call(container, "pushItems", self._name, slot, left)):
+                while left and here and (moved := self._push(container, slot, left, into)):
                     left -= moved
                     here -= moved
         return count - left
+
+    def _push(self, container: str, slot: int, count: int, into: int | None) -> int:
+        target = () if into is None else (into,)
+        return self._call(container, "pushItems", self.turtle_name, slot, count, *target)
 
     def _held_in(self, container: str, item: str) -> bool:
         return any(stack is not None and stack.name == item for stack in self._held[container])

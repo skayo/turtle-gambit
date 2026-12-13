@@ -100,6 +100,7 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 `docs/storage.md` says what the storage at a turtle's home is, and which scripts use it.
 
 - `put_away(turtle)` and `fetch(turtle, item, count)` go home and put items into the storage or take them out.
+- `craft(turtle, item, count)` and `smelt(turtle, item, count)` make things out of what is in it.
 - `burn_coal(turtle)` burns the coal that the turtle holds, as far as its tank has room.
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.

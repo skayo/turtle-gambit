@@ -136,9 +136,7 @@ def _stock_up(turtle: Turtle, plan: Plan, order: list[Place]) -> None:
         lacks = _counted(needed - _held(turtle)) or "fuel"
         raise ScriptFailed(f"the turtle still needs {lacks}, and {problem}") from None
     # What it needs later would otherwise take the room of what it needs next.
-    for slot, stack in enumerate(turtle.slots, 1):
-        if stack is not None:
-            storage.put(slot)
+    storage.put_everything()
     storage = Storage(turtle)
     stored = storage.counts(*needed, *AXES)
     missing = needed - stored

@@ -206,6 +206,13 @@ class Turtle:
     def placeDown(self) -> None:
         self._place("placeDown")
 
+    def craft(self, times: int = 64) -> None:
+        """Crafts what lies in the slots this many times, or until something runs out.
+
+        It takes a crafting table on one side. What does not fit into the slots falls on the ground.
+        """
+        self._use("craft", times)
+
     def drop(self, count: int = 64) -> None:
         """Raises ContainerFull if nothing fits. Without a container ahead, it all falls on the ground."""
         self._use("drop", count)

@@ -105,6 +105,24 @@ A linked barrel or an ender chest in each turtle would save the trips home.
 `docs/pack.md` compares them under "Supply lines", and says how to get their blaze rods without the Nether.
 No script uses one yet, and the dig rules do not let a turtle dig one up.
 
+## Crafting and smelting
+
+A turtle at home makes things out of what the storage has, and leaves them there.
+It needs no crafting grid or furnace of the system for that.
+
+- `craft(turtle, item, count)` makes an item, and first every part that the storage lacks, as in `turtles run 9 craft computercraft:turtle_normal`.
+  If something is missing in the end, the job fails before it uses anything up, and names all of it.
+- `smelt(turtle, item, count)` smelts an item, as in `turtles run 9 smelt raw_iron 64`.
+  It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
+  A furnace takes 10 seconds for each item, so several save time.
+- The recipes are in `scripts/recipes.py`, a line for each, copied from the game.
+  It has the parts of a turtle, its Geo Scanner, modems, and cables, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
+  A recipe that is added there works in the next job.
+- Where any wood will do, it takes the one that the storage has most of.
+- The turtle needs a crafting table, which it puts on and off by itself.
+  One that stands at the storage for good can wear it all the time.
+- It puts everything that it holds into the storage first.
+
 ## Scripts that use it
 
 - `put_away(turtle)` goes home and puts everything the turtle holds into the storage.

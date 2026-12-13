@@ -23,6 +23,10 @@ The first turtle also needs these once:
 
 The pack leaves all of these recipes unchanged.
 
+`turtles run 9 craft computercraft:turtle_normal` makes a turtle, with all the parts that are missing, out of 2 logs, 7 cobblestone, 7 raw iron, 6 sand, 1 redstone dust, and 3 coal in the storage.
+"Crafting and smelting" in `docs/storage.md` says what that takes.
+A turtle did it on the private Minecraft server on 2026-12-13.
+
 A turtle beside a wired modem fills a furnace on its network and takes the output without moving, as `docs/turtle.md` says.
 Without a modem, it puts fuel in from the side and input from above, and takes the output from below.
 
