@@ -214,6 +214,65 @@ async def test_a_strip_mine_leaves_no_ore_it_saw_and_the_map_right(control_serve
     assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
 
 
+async def test_a_mine_lives_on_its_coal_and_stores_the_rest_in_chests(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 4, -40, 4)
+    minecraft.run("fill 5 -60 5 24 -41 24 minecraft:deepslate")
+    chance = random.Random(4)
+    ores = ["coal", "iron", "copper", "gold", "redstone", "emerald", "lapis", "diamond"]
+    for _ in range(160):
+        x, y, z = chance.randrange(6, 22), chance.randrange(-58, -44), chance.randrange(6, 22)
+        ore = chance.choice(
+            [f"deepslate_{name}_ore" for name in ores] + ["tuff", "granite", "gravel", "dirt", "calcite"]
+        )
+        minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
+    minecraft.run("item replace block 4 -40 4 container.5 with minecraft:chest 3")
+    for slot in range(6, 14):
+        minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:wooden_pickaxe")
+    # An earlier run left this chest, and filled it.
+    minecraft.run("setblock 10 -49 8 minecraft:chest")
+    for slot in range(27):
+        minecraft.run(f"item replace block 10 -49 8 container.{slot} with minecraft:wooden_pickaxe")
+
+    minecraft.run("tick rate 1000")
+    await run(control_server, "mine_levels", 8, 8, 18, 20, -48, -54)
+    assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
+    shown = (await control_server.turtles("show", 7)).text
+    assert "holds 2 minecraft:chest, 15 slots empty" in shown
+    [fuel] = re.findall(r"fuel (\d+)", shown)
+    assert int(fuel) > 1000
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+    stored = minecraft.run("data get block 11 -49 8 Items")
+    for item in ("raw_iron", "raw_copper", "raw_gold", "redstone", "emerald", "lapis_lazuli", "diamond"):
+        assert f'"minecraft:{item}"' in stored
+    assert '"minecraft:coal"' not in stored
+    assert_map_matches(control_server, minecraft)
+    seen = sqlite3.connect(control_server.home / "turtles.db").execute("SELECT block, x, y, z FROM map").fetchall()
+    assert not [(name, *place) for name, *place in seen if name.endswith("_ore")]
+
+
+async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 4, -40, 4)
+    minecraft.run("fill 5 -60 5 40 -41 40 minecraft:deepslate")
+    minecraft.run("tick rate 1000")
+
+    full = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, -42, -60, "--wait")
+    assert full.text.endswith("every chest is full, and the turtle has no more of them to put down")
+    assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
+
+    for slot in range(16):
+        minecraft.run(f"item replace block 4 -40 4 container.{slot} with minecraft:air")
+    minecraft.run("item replace block 4 -40 4 container.0 with minecraft:chest 2")
+    await control_server.turtles("send", 7, "detect")
+    tired = await control_server.turtles("run", 7, "mine_levels", 6, 6, 38, 38, -42, -60, "--wait")
+    assert re.search(r"takes \d+ fuel, and the turtle has \d+$|needs \d+ to get home from there$", tired.text), (
+        tired.text
+    )
+    assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 8)
     for _ in range(3):
