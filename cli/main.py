@@ -187,6 +187,8 @@ def _set_goal(asked: argparse.Namespace) -> int:
 def _goals(asked: argparse.Namespace) -> int:
     for goal in _request("GET", "/goals"):
         print(_goal(goal))
+        for job in goal["failures"]:
+            print(f"  {_time(job['ended'])}  {_job(job)}")
     return 0
 
 
@@ -259,12 +261,15 @@ def _job(job: dict[str, Any]) -> str:
     problem = f": {job['problem']}" if job["problem"] else ""
     call = _call(job["script"], job["arguments"])
     goal = f", for goal {job['goal']}" if job["goal"] else ""
-    return f"job {job['id']} on turtle {job['turtle']}{goal}, {call}, {job['state']}{took}{problem}"
+    second_try = f", second try of job {job['second_try_of']}" if job["second_try_of"] else ""
+    return f"job {job['id']} on turtle {job['turtle']}{goal}{second_try}, {call}, {job['state']}{took}{problem}"
 
 
 def _goal(goal: dict[str, Any]) -> str:
     jobs_done = f"{goal['jobs_done']} job{'' if goal['jobs_done'] == 1 else 's'} done"
     parts = [f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}", jobs_done]
+    if goal["failures"]:
+        parts.append(f"{len(goal['failures'])} failed")
     if goal["state"] != "active":
         parts.append(f"{goal['state']} at {_time(goal['ended'])}")
     elif goal["problem"]:

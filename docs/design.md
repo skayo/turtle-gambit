@@ -87,8 +87,9 @@ It has three parts:
 
 ## When a job fails
 
-A script deals with the problems it can.
-When it cannot, the turtle parks, its status says why, and the GUI shows that it needs help.
+A script deals with the problems it can, and when it cannot, its job fails.
+A job that a goal gave gets one more try, and the failure stays on record.
+When that fails too, or when a person started the job, the turtle parks, its status says why, and the GUI shows that it needs help.
 Goals give a parked turtle no jobs until someone resumes it.
 
 A job is cut off when its turtle loses its connection and when the control server stops.

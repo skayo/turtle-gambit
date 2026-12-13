@@ -42,9 +42,17 @@ class Jobs:
         script = await asyncio.to_thread(load, "scripts", name)
         return self.add(turtle, name, script, arguments_for(script, values, options))
 
-    def add(self, turtle: Turtle, name: str, script: Script, arguments: dict[str, Any], goal: int | None = None) -> Job:
+    def add(
+        self,
+        turtle: Turtle,
+        name: str,
+        script: Script,
+        arguments: dict[str, Any],
+        goal: int | None = None,
+        second_try_of: int | None = None,
+    ) -> Job:
         """Starts a script that is loaded, or puts it in line."""
-        job = self._store.add_job(turtle.state.id, name, arguments, goal)
+        job = self._store.add_job(turtle.state.id, name, arguments, goal, second_try_of)
         run = _Run(job, script, turtle, self._map, self._store, self._move_up)
         line = self._lines[turtle.state.id]
         line.append(run)
@@ -144,7 +152,8 @@ class _Run:
         self.job.state, self.job.problem, self.job.ended = state, problem, time.time()
         log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
         self._store.save_job(self.job)
-        if state in ("failed", "cancelled"):
+        gets_second_try = self.job.gets_second_try and self._store.is_active(self.job.goal)
+        if state in ("failed", "cancelled") and not gets_second_try:
             self._turtle.park()
         self._when_ended(self.job)
 

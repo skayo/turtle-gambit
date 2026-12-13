@@ -27,7 +27,7 @@ Give every parameter a type, so that a wrong value is refused before the job sta
 Each is one command, and returns once the turtle is done.
 
 - **A call that fails** raises `CommandFailed`.
-  Unless the script catches it, the job ends there, the turtle parks, and its status shows the reason.
+  Unless the script catches it, the job fails there for that reason, and `docs/design.md` says what happens then.
   Some kinds of it are worth catching:
   - `Blocked` for a move into something
   - `CannotDig` for a block that no turtle digs or that nothing can break

@@ -22,11 +22,37 @@ def visit(turtle, count: int):
             yield job(go_to, 4 * x, 70, 0)
 """
 
+# Each try gets a turtle one block higher, and fails unless that is high enough.
+CLIMB = """
+from server.script import ScriptFailed
+
+def climb(turtle, height: int):
+    turtle.up()
+    for _ in range(4):
+        turtle.turnLeft()
+    if turtle.position.y < height:
+        raise ScriptFailed(f"only at {turtle.position.y}")
+"""
+REACH = """
+from scripts.climb import climb
+from server.goals import job
+
+def reach(turtle, height: int):
+    if turtle.position.y < height:
+        yield job(climb, height)
+"""
+
 
 @pytest.fixture(autouse=True)
 async def at_home(control_server: ControlServer, turtle: FakeTurtle) -> None:
     control_server.write_goal("visit", VISIT)
     await control_server.turtles("position", 7, 0, 64, 0, "north")
+
+
+@pytest.fixture
+def reach(control_server: ControlServer) -> None:
+    control_server.write_script("climb", CLIMB)
+    control_server.write_goal("reach", REACH)
 
 
 @pytest.fixture
@@ -77,6 +103,58 @@ async def test_the_goal_ends_when_home_lies_right_beside_the_mine(control_server
     await control_server.turtles("goal", "strip_mine", *AREA)
     await goal_says(control_server, "done at", seconds=30)
     assert turtle.position == Position(0, 58, 0, "north")
+
+
+@pytest.mark.usefixtures("reach")
+async def test_a_job_that_failed_gets_one_more_try_and_stays_on_record(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await control_server.turtles("goal", "reach", 66)
+    await goal_says(control_server, "goal 1, reach height=66, 1 job done, 1 failed, done at")
+    failure = (await control_server.turtles("goals")).text.splitlines()[1]
+    assert re.fullmatch(
+        r"  \S+ \S+  job 1 on turtle 7, for goal 1, climb height=66, failed after \d\.\d seconds: only at 65", failure
+    )
+    second_try = (await control_server.turtles("jobs")).text.partition("\n")[0]
+    assert second_try.startswith("job 2 on turtle 7, for goal 1, second try of job 1, climb height=66, done after")
+    assert "needs help" not in (await control_server.turtles("list")).text
+
+
+@pytest.mark.usefixtures("reach")
+async def test_a_turtle_waits_for_a_person_when_the_second_try_fails_too(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await control_server.turtles("goal", "reach", 69)
+    await control_server.wait_for("needs help: only at 66, waits for `turtles resume 7`")
+    await goal_says(control_server, "0 jobs done, 2 failed, waiting for an idle turtle")
+
+    # Once a person has looked at it, the job has two tries again.
+    await control_server.turtles("resume", 7)
+    await control_server.wait_for("needs help: only at 68")
+    await control_server.turtles("resume", 7)
+    await goal_says(control_server, "1 job done, 4 failed, done at")
+
+
+@pytest.mark.usefixtures("reach")
+async def test_a_second_try_that_is_cut_off_does_not_give_a_third(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("goal", "reach", 70)
+    await control_server.wait_for("0 66 0 .* running climb")
+    await turtle.leave()
+    await control_server.wait_for("offline, .* was cut off")
+    await turtle.connect()
+    await control_server.wait_for("needs help: only at 67")
+    jobs = (await control_server.turtles("jobs")).text.splitlines()
+    assert [line.count("second try of job 1") for line in jobs] == [1, 1, 0]
+
+
+@pytest.mark.usefixtures("reach")
+async def test_a_job_whose_goal_was_dropped_gets_no_second_try(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("goal", "reach", 70)
+    await control_server.wait_for("running climb")
+    await control_server.turtles("drop", 1)
+    await control_server.wait_for("needs help: only at 65")
 
 
 async def test_a_turtle_whose_job_failed_waits_for_a_person(control_server: ControlServer, turtle: FakeTurtle):
@@ -173,10 +251,12 @@ async def test_a_job_that_failed_is_not_handed_to_the_next_turtle(
     both = "from scripts.dig_claim import dig_claim" + VISIT.replace("int):\n", "int):\n    yield job(dig_claim)\n")
     control_server.write_goal("visit", both)
     await control_server.turtles("goal", "visit", 1)
-    await goal_says(control_server, "1 job done, waiting")
+    await goal_says(control_server, "1 job done, 2 failed, waiting")
     await asyncio.sleep(2)
     assert (await control_server.turtles("list")).text.count("needs help: not yours") == 1
-    assert (await control_server.turtles("jobs")).text.count("dig_claim") == 1
+    tries = re.findall(r"on turtle (\d), .*dig_claim", (await control_server.turtles("jobs")).text)
+    assert len(tries) == 2
+    assert len(set(tries)) == 1
 
 
 async def test_a_job_that_a_person_started_is_not_given_to_another_turtle(

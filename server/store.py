@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     problem TEXT,
     started REAL,
     ended REAL,
-    goal INTEGER
+    goal INTEGER,
+    second_try_of INTEGER
 );
 CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
 CREATE TABLE IF NOT EXISTS goals (
@@ -66,7 +67,7 @@ NEWER_COLUMNS = {
         "totals TEXT",
         "parked INTEGER NOT NULL DEFAULT 0",
     ],
-    "jobs": ["goal INTEGER"],
+    "jobs": ["goal INTEGER", "second_try_of INTEGER"],
 }
 
 
@@ -130,6 +131,13 @@ class Job(Struct):
     ended: float | None = None
     goal: int | None = None
     """The goal that gave the job, or None for one that a person started."""
+    second_try_of: int | None = None
+    """The job that failed before, when this one does the same again."""
+
+    @property
+    def gets_second_try(self) -> bool:
+        """Whether it failed, and its goal gives it to the same turtle once more."""
+        return self.state == "failed" and self.goal is not None and self.second_try_of is None
 
 
 class Goal(Struct):
@@ -220,13 +228,15 @@ class Store:
     def last_commands(self, turtle: int, count: int) -> list[LoggedCommand]:
         return self._commands("WHERE turtle = ? ORDER BY id DESC LIMIT ?", turtle, count)
 
-    def add_job(self, turtle: int, script: str, arguments: dict[str, Any], goal: int | None) -> Job:
+    def add_job(
+        self, turtle: int, script: str, arguments: dict[str, Any], goal: int | None, second_try_of: int | None
+    ) -> Job:
         cursor = self._db.execute(
-            "INSERT INTO jobs (turtle, script, arguments, state, goal) VALUES (?, ?, ?, 'waiting', ?)",
-            (turtle, script, _encode(arguments), goal),
+            "INSERT INTO jobs (turtle, script, arguments, state, goal, second_try_of) VALUES (?, ?, ?, 'waiting', ?, ?)",
+            (turtle, script, _encode(arguments), goal, second_try_of),
         )
         assert cursor.lastrowid is not None
-        return Job(cursor.lastrowid, turtle, script, arguments, goal=goal)
+        return Job(cursor.lastrowid, turtle, script, arguments, goal=goal, second_try_of=second_try_of)
 
     def save_job(self, job: Job) -> None:
         self._db.execute(
@@ -252,6 +262,10 @@ class Store:
     def unfinished_jobs(self) -> list[Job]:
         return list(self._jobs("WHERE state IN ('waiting', 'running')"))
 
+    def failures(self, goal: int) -> list[Job]:
+        """The jobs of a goal that failed, also those whose second try went well."""
+        return list(self._jobs("WHERE goal = ? AND state = 'failed' ORDER BY id", goal))
+
     def count_done(self, goal: int) -> int:
         """How many jobs of a goal are done."""
         [(count,)] = self._db.execute("SELECT count(*) FROM jobs WHERE goal = ? AND state = 'done'", (goal,))
@@ -269,6 +283,9 @@ class Store:
 
     def save_goal(self, goal: Goal) -> None:
         self._db.execute("UPDATE goals SET state = ?, ended = ? WHERE id = ?", (goal.state, goal.ended, goal.id))
+
+    def is_active(self, goal: int | None) -> bool:
+        return any(active.id == goal for active in self.active_goals())
 
     def active_goals(self) -> list[Goal]:
         return self._goals("WHERE state = 'active' ORDER BY id")
@@ -289,7 +306,9 @@ class Store:
 
     def _jobs(self, which: str, *values: int) -> Iterator[Job]:
         rows = self._db.execute(
-            f"SELECT id, turtle, script, arguments, state, problem, started, ended, goal FROM jobs {which}", values
+            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of "
+            f"FROM jobs {which}",
+            values,
         )
         return (
             Job(id, turtle, script, msgspec.json.decode(arguments), *rest)

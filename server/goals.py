@@ -69,6 +69,7 @@ class Goals:
             | {
                 "problem": self._problems.get(goal.id),
                 "jobs_done": self._store.count_done(goal.id),
+                "failures": self._store.failures(goal.id),
                 "turtles": [job.turtle for job in self._unfinished(goal)],
             }
             for goal in self._store.last_goals(count)
@@ -111,10 +112,12 @@ class Goals:
 
     async def _give_a_job(self, goal: Goal, turtle: Turtle) -> bool:
         """Starts the goal's next job on the turtle, and returns whether the goal has any left for it."""
-        taken = [_named(job) for job in self._taken()]
+        taken = self._taken(turtle)
         left_off = self._left_off(goal, turtle)
-        if left_off is not None and left_off.state == "cut off" and _named(left_off) not in taken:
+        second_try_of = None
+        if left_off is not None and _goes_on(left_off) and _named(left_off) not in taken:
             next_job = _named(left_off)
+            second_try_of = left_off.id if left_off.gets_second_try else left_off.second_try_of
         else:
             next_job, has_more = await in_a_thread(lambda: self._name_next(goal, turtle, taken), LONGEST_THOUGHT)
             if next_job is None:
@@ -124,7 +127,7 @@ class Goals:
         arguments = arguments_for(script, [], next_job.arguments)
         # A person can have dropped the goal in the meantime, or given the turtle something else to do.
         if goal in self._active and self._is_idle(turtle):
-            self._jobs.add(turtle, next_job.script, script, arguments, goal.id)
+            self._jobs.add(turtle, next_job.script, script, arguments, goal.id, second_try_of)
         return True
 
     def _name_next(self, goal: Goal, turtle: Turtle, taken: list[NextJob]) -> tuple[NextJob | None, bool]:
@@ -145,18 +148,20 @@ class Goals:
             raise ScriptFailed(where_it_broke(bug)) from bug
         return None, has_more
 
-    def _taken(self) -> list[Job]:
-        """The jobs that some turtle is on, and those that failed on a turtle that still waits for a person.
+    def _taken(self, turtle: Turtle) -> list[NextJob]:
+        """The jobs that some turtle is on, and those that failed on another one that tries again or waits for a person.
 
         Without the latter, a job that cannot be done would park one turtle after another.
         """
         failed = [
             job
             for goal in self._active
-            for turtle in self._fleet
-            if turtle.state.parked and (job := self._left_off(goal, turtle))
+            for other in self._fleet
+            if other is not turtle
+            and (job := self._left_off(goal, other))
+            and (other.state.parked or job.gets_second_try)
         ]
-        return self._jobs.unfinished() + failed
+        return [_named(job) for job in self._jobs.unfinished() + failed]
 
     def _left_off(self, goal: Goal, turtle: Turtle) -> Job | None:
         """The last job that the goal gave the turtle, if it ended before it was done."""
@@ -193,6 +198,11 @@ class Goals:
         self._active.remove(goal)
         self._problems.pop(goal.id, None)
         self._resting_until.pop(goal.id, None)
+
+
+def _goes_on(left_off: Job) -> bool:
+    """Whether the turtle goes on with the job that it left off, without asking the goal again."""
+    return left_off.state == "cut off" or left_off.gets_second_try
 
 
 def _named(job: Job) -> NextJob:
