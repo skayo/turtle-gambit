@@ -31,6 +31,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Where no turtle has looked, a tunnel has a solid dark wall.
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
+  Under the horizon the background is dark at any height, so that no daylight shows through rock that no turtle has seen.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.

@@ -12,6 +12,7 @@ import { SEA_LEVEL } from "../world.ts";
 const SKY = plain("#78a7ff");
 const FOG = plain("#c0d8ff");
 const DEEP_FOG = FOG.clone().multiplyScalar(0.2);
+const VOID = DEEP_FOG.clone().multiplyScalar(0.8);
 const TWILIGHT = 16;
 
 // The game hangs the sky 16 blocks over the camera and the void 4 blocks under
@@ -49,8 +50,8 @@ const vertexShader = /* glsl */ `
 
 /**
  * What shows behind the blocks: the game's sky by day above sea level, and the
- * dark fog of its deepest levels anywhere below, where a brighter one would
- * drown the tunnels.
+ * dark fog of its deepest levels anywhere below. Under the horizon it's always
+ * dark, since the sky would shine through all the rock that nobody has seen.
  */
 export class Backdrop {
   readonly object: Mesh<SphereGeometry, ShaderMaterial>;
@@ -58,7 +59,7 @@ export class Backdrop {
   private readonly uniforms = {
     above: { value: new Color() },
     fog: { value: new Color() },
-    below: { value: new Color() },
+    below: { value: VOID },
   };
 
   constructor() {
@@ -81,10 +82,9 @@ export class Backdrop {
   surround(eye: Vector3): void {
     this.object.position.copy(eye);
     const day = MathUtils.smoothstep(eye.y, SEA_LEVEL - TWILIGHT, SEA_LEVEL);
-    const { above, fog, below } = this.uniforms;
+    const { above, fog } = this.uniforms;
     above.value.lerpColors(DEEP_FOG, SKY, day);
     fog.value.lerpColors(DEEP_FOG, FOG, day);
-    below.value.copy(fog.value).multiplyScalar(0.8);
   }
 }
 
