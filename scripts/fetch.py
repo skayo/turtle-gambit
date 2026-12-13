@@ -11,7 +11,7 @@ def fetch(turtle: Turtle, item: str, count: int = 1) -> None:
     name = item if ":" in item else f"minecraft:{item}"
     go_home(turtle)
     storage = Storage(turtle)
-    there = storage.counts()[name]
+    there = storage.counts(name)[name]
     if there < count:
         raise ScriptFailed(f"the storage holds {there} {name}, and not {count}")
     missing = count - storage.take(name, count)

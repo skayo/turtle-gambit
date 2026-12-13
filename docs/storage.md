@@ -1,28 +1,75 @@
 # The storage at home
 
 The turtles keep what they bring home in one storage, and take what they need out of it.
-It is every chest and barrel on the wired network that touches a turtle's home.
+A wired modem that touches a turtle's home leads to it, and what is on that modem's network says which of two kinds it is:
 
-## Setting it up
+- **A Refined Storage system**, if there is an RS Bridge.
+  It holds any number of different items, and a person finds each one by its name on a single screen.
+- **Every chest and barrel there**, if there is no bridge.
+  They need no power, and do until there is a system.
+
+The scripts work the same with both.
+
+## Connecting a turtle
 
 1. Craft a wired modem from 8 stone and 1 redstone dust.
    Put it into the crafting grid by itself, which makes a full block of it.
 2. While the turtle stands at home, put the modem against it, on any side but the one it leaves by.
-3. Put chests or barrels against the other sides of the modem, as the next section compares them.
-4. Right click the modem.
+3. Put the RS Bridge, or chests and barrels, against the other sides of the modem.
+   More modems side by side, or cable between them, reach further.
+4. Right click each modem once everything around it stands.
    The chat then names each block that it shares.
 
 `turtles run 5 storage --wait` sends turtle 5 home and prints what is in there.
 
-- More modems side by side, or cable between them, reach more chests.
-  Each modem needs a right click of its own, and a chest that is put against it later joins by itself.
-- Keep a chest or a barrel against the modem that touches the turtle.
+- Keep one of those blocks against the modem that touches the turtle.
   A modem turns itself off when it has nothing left to share, and the turtle leaves.
 - Turtles whose homes touch the same network share the storage, and can all use it at the same time.
   For a row of turtles, put a barrel behind each one and a modem on top of it, since modems side by side join.
 - Leave some coal in it, since the turtles take it from there when their fuel runs low.
 
-## What to keep the items in
+## A Refined Storage system
+
+The first version is a controller, a crafting grid, a disk drive with a 16k disk, an RS Bridge, an External Storage with a barrel, and 12 cables.
+Without the barrel, it takes 106 nether quartz, 82 iron ingots, 70 redstone dust, 36 glass, 12 gold ingots, 12 string, 9 copper ingots, 7 diamonds, 6 slimeballs, 5 chests, 5 glowstone dust, 4 stone, and a crafting table.
+
+Its blocks join by touching, and it grows one block at a time:
+
+| For | Add | Which takes mostly |
+| --- | --- | --- |
+| 16,384 more items | A 16k disk in a drive, which has room for 8 disks | 56 nether quartz, 32 redstone dust, 29 glass, and 24 iron ingots |
+| 65,536 more items | A 64k disk | 171 nether quartz, 95 redstone dust, 83 glass, 69 iron ingots, and 4 diamonds |
+| 8 more disks | A drive against any other block of the system | 12 iron ingots, 5 nether quartz, a diamond, and a chest |
+| Stone and logs in bulk | A gold barrel, as below, with an External Storage between it and the system | 7 nether quartz, 6 copper ingots, 5 iron ingots, and 2 chests, without the barrel |
+
+- A person has to put each disk into its drive.
+  A drive takes one from a turtle too, and the system then has no more room than before.
+- What is in a barrel behind an External Storage shows up with everything else.
+- **With a bridge, the turtles leave every other chest and barrel on the modems' network alone.**
+  So put an External Storage against one that they should use, or empty it into the system.
+
+### Its power
+
+The system stops when it runs out of power, and so does a turtle's job that needs it.
+The first version takes 44 FE a tick, and the 50,000 FE that the controller keeps last it for 57 seconds.
+
+| Block | FE a tick |
+| --- | --- |
+| Crafting grid | 14 |
+| Disk drive | 10, and 4 for each disk |
+| RS Bridge | 10 |
+| External Storage | 6 |
+
+- **Lava:** an Extractor right on top of a starter Magmator from Powah, beside the controller, makes 60 FE a tick, and nobody has to carry lava.
+  That is enough for the first version with 5 disks.
+  Two such pairs, each beside a controller of its own, ran a system that takes 118.
+  "Lava as fuel" in `docs/pack.md` says how to build the Extractor and what stops it.
+- **Sun:** a basic solar panel from Powah on an energy cell ran a system that takes 48 FE a tick for three days and nights.
+  In a thunderstorm it makes almost nothing.
+- **Breaks:** a starter energy cell from Powah between the Magmator and the controller keeps 1,000,000 FE more, which is 19 minutes for the first version.
+  With the parts that are left over from crafting the Magmator, it takes 8 iron ingots.
+
+## Chests and barrels
 
 | On the network | Slots | Each holds | In all | What it takes |
 | --- | --- | --- | --- | --- |
@@ -38,22 +85,25 @@ It is every chest and barrel on the wired network that touches a turtle's home.
   So a second barrel is mostly for more kinds, and the turtles use all of them as one storage.
 - A person puts the Stack Upgrades in, on the barrel's screen, and a barrel takes two at most.
 - A barrel opens with a block on top of it, and a chest does not.
-- **Later, a linked barrel or an ender chest in each turtle** saves the trips home.
-  `docs/pack.md` compares them under "Supply lines", and says how to get their blaze rods without the Nether.
-  No script uses one yet, and the dig rules do not let a turtle dig one up.
-
-## What belongs to it
-
-- A block belongs to it if its name has `chest`, `barrel`, `shulker_box`, `crate`, or `vault` in it.
+- A block counts if its name has `chest`, `barrel`, `shulker_box`, `crate`, or `vault` in it.
   So the turtles leave a furnace or a hopper on the same network alone.
-- All the stone that a turtle digs goes into the storage too.
-  A night of mining fills about 4 chests without it and 8 with it, and a gold barrel has room for both.
-- An Item Trash Can on the network destroys the kinds of stone in `JUNK` in `scripts/put_away.py`, whichever turtle brings them.
-  So put one there only if nobody wants that stone.
-  Diorite is not one of them, since Create's Crushing Wheels get quartz out of it.
 - Two double chests that hold exactly the same count as one, since modems on both halves of a double chest look just like that.
 - Put items where you like, and take them out again.
   The turtles look into every chest each time they come, and the control server keeps no list.
+
+## Stone
+
+- All the stone that a turtle digs goes into the storage too.
+  A night of mining fills about 4 chests without it and 8 with it.
+- An Item Trash Can on the network destroys the kinds of stone in `JUNK` in `scripts/put_away.py`, whichever turtle brings them.
+  So put one there only if nobody wants that stone.
+  Diorite is not one of them, since Create's Crushing Wheels get quartz out of it.
+
+## Away from home
+
+A linked barrel or an ender chest in each turtle would save the trips home.
+`docs/pack.md` compares them under "Supply lines", and says how to get their blaze rods without the Nether.
+No script uses one yet, and the dig rules do not let a turtle dig one up.
 
 ## Scripts that use it
 
@@ -64,3 +114,4 @@ It is every chest and barrel on the wired network that touches a turtle's home.
   An item of the game itself goes by its short name, as in `turtles run 5 fetch coal 16`.
 - `storage(turtle)` goes home and returns how many there are of each item.
 - A script whose turtle is at home can use `Storage(turtle)` from `scripts/storage.py` itself, with `counts`, `put`, and `take`.
+  Give `counts` the items that the script is about, since listing everything in a big system is a lot of work for the Minecraft server.

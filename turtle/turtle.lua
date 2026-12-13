@@ -228,6 +228,17 @@ local actions = setmetatable({
     if not peripheral.isPresent(side) then return false, "No peripheral to call" end
     return peripheral.call(side, method, ...)
   end,
+  -- The bridge of a storage system tells each item with all of its tags. A few hundred of them are too long for one
+  -- message, and their names and counts alone are not.
+  countItems = function(bridge, filters)
+    local counts = {}
+    for _, filter in ipairs(filters) do
+      for _, item in ipairs(peripheral.call(bridge, "getItems", filter) or {}) do
+        counts[item.name] = (counts[item.name] or 0) + item.count
+      end
+    end
+    return counts
+  end,
   -- A turtle that boots beside the drive on this side then installs itself. The control server logs what it sends, so
   -- the token is put in here.
   writeInstaller = function(side)

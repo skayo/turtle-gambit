@@ -63,6 +63,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The textures and fonts belong to Mojang and the mods' authors, so each person builds them from their own Minecraft install and git ignores them.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
 - Every turtle refuels with lava from a cauldron at its own home, so that coming home is all it takes.
+- One Refined Storage system holds everything, so that turtles and people find any item in it by its name, and it grows by adding drives.
+- Lava powers that system for now, since there is already a source of it that never runs out.
 
 ## Rejected
 
@@ -89,6 +91,11 @@ Work stays on a single turtle until the way it is commanded and watched is appro
    Either each home has one of its own above its cauldron, or a single one feeds all of them, if something can carry its lava there.
 
    Recommendation: one for each home, since that is known to work and needs no pipes.
+5. **What a turtle carries to use the storage without going home.**
+   "Supply lines" in `docs/pack.md` compares a linked barrel with an ender chest.
+   Either one only passes items to the storage system and back.
+
+   Recommendation: a linked barrel, since it takes 2 blaze rods and an ender chest takes 4.
 
 ## Projects worth reading before building
 

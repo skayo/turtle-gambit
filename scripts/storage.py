@@ -8,6 +8,7 @@ from server.connection import CommandFailed
 from server.messages import Stack, written
 from server.script import NoPeripheral, ScriptFailed, Turtle
 
+RS_BRIDGE = "rs_bridge"
 # A block is part of the storage if its name has one of these in it. A furnace on the same network would take items too.
 CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
 # Not the trash cans for liquids and energy.
@@ -24,9 +25,10 @@ def storage(turtle: Turtle) -> str:
 
 
 class Storage:
-    """Every chest and barrel on the wired network that touches the turtle, as one place to keep items in.
+    """What the wired network that touches the turtle keeps items in, as one place.
 
-    It looks into them once, when it is opened. Other turtles and people can change what is there at any time.
+    That is the Refined Storage system behind an RS Bridge, or every chest and barrel if there is no bridge. It looks
+    into those once, when it is opened. Other turtles and people can change what is there at any time.
     """
 
     def __init__(self, turtle: Turtle):
@@ -34,13 +36,22 @@ class Storage:
         modem, self._name = _find_modem(turtle)
         names: list[str] = sorted(turtle.callPeripheral(modem, "getNamesRemote") or [])
         self._trash_can = next((name for name in names if TRASH_CAN in name), None)
-        self._containers = [name for name in names if any(word in name for word in CONTAINERS)]
-        if not self._containers:
-            raise ScriptFailed("no chest is on the wired network that touches the turtle")
-        self._held = {name: self._list(name) for name in self._containers}
+        self._bridge = next((name for name in names if RS_BRIDGE in name), None)
+        if self._bridge is None:
+            containers = [name for name in names if any(word in name for word in CONTAINERS)]
+            if not containers:
+                raise ScriptFailed("neither an RS Bridge nor a chest is on the wired network that touches the turtle")
+        else:
+            containers = []  # the system can show what is in these too
+            # Without power, it would seem to be empty and to have no room.
+            if not self._call(self._bridge, "isOnline"):
+                raise ScriptFailed("the Refined Storage system has no power")
+        self._held = {name: self._list(name) for name in containers}
 
-    def counts(self) -> Counter[str]:
-        """How many of each item there were when it was opened."""
+    def counts(self, *items: str) -> Counter[str]:
+        """How many there are of each of these items, or of every item if none is named."""
+        if self._bridge is not None:
+            return Counter(self._turtle.countItems(self._bridge, *items))
         counts: Counter[str] = Counter()
         counted: list[list[Stack | None]] = []
         for container, stacks in self._held.items():
@@ -50,7 +61,7 @@ class Storage:
                     continue
                 counted.append(stacks)
             for stack in stacks:
-                if stack is not None:
+                if stack is not None and (not items or stack.name in items):
                     counts[stack.name] += stack.count
         return counts
 
@@ -59,11 +70,13 @@ class Storage:
         stack = self._turtle.slots[slot - 1]
         if stack is None:
             return
-        for container in sorted(self._containers, key=lambda name: self._held_in(name, stack.name), reverse=True):
-            self._call(container, "pullItems", self._name, slot)
-            if self._turtle.slots[slot - 1] is None:
-                return
-        raise ScriptFailed(f"the storage has no room left for {stack.name}")
+        if self._bridge is not None:
+            self._call(self._bridge, "importItem", self._name, {"fromSlot": slot})
+        for container in sorted(self._held, key=lambda name: self._held_in(name, stack.name), reverse=True):
+            if self._turtle.slots[slot - 1] is not None:
+                self._call(container, "pullItems", self._name, slot)
+        if self._turtle.slots[slot - 1] is not None:
+            raise ScriptFailed(f"the storage has no room left for {stack.name}")
 
     def throw_away(self, slot: int) -> None:
         """Destroys what a slot of the turtle holds, if a trash can on the same network takes it."""
@@ -72,8 +85,11 @@ class Storage:
 
     def take(self, item: str, count: int) -> int:
         """Takes up to this many of an item into the turtle, and returns how many it got."""
+        if self._bridge is not None:
+            # It answers with nothing for an item that the game does not have.
+            return self._call(self._bridge, "exportItem", self._name, {"name": item, "count": count}) or 0
         left = count
-        for container in self._containers:
+        for container in self._held:
             if not left or not self._held_in(container, item):
                 continue
             # It looks again, since by now something else can be where the item was.
@@ -92,7 +108,7 @@ class Storage:
         # An empty chest is an empty object in JSON, as any empty Lua table is.
         return msgspec.convert(self._call(container, "list") or [], list[Stack | None])
 
-    def _call(self, name: str, method: str, *arguments: str | int) -> Any:
+    def _call(self, name: str, method: str, *arguments: str | int | dict[str, str | int]) -> Any:
         return self._turtle.callPeripheral(name, method, *arguments)
 
 

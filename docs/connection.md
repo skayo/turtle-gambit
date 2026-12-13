@@ -45,10 +45,13 @@ A turtle only ever answers.
 ```
 
 - `action` is a function of the [turtle API](https://tweaked.cc/module/turtle.html), and `returned` holds what that function returned.
-  The turtle program adds six actions:
+  The turtle program adds seven actions:
   - `setPosition` takes the coordinates and the facing.
   - `status` does nothing.
   - `callPeripheral` calls a method of the block on one side, as in `["front", "turnOn"]`.
+  - `countItems` returns how many of each item a storage system holds, as in `["rs_bridge_0", [{"name": "minecraft:coal"}]]`.
+    Its second argument has one filter for each item to count, or a single empty one, `[{}]`, for every item.
+    The list that the bridge itself returns is too long for one message from about 250 kinds of item on, since it has the tags of each.
   - `writeInstaller` writes the line that `turtles install` prints to the floppy disk in a drive on one side.
     The turtle puts in the token by itself, since the control server logs every argument.
   - `scan` finds every block up to 8 away in each direction, with a Geo Scanner that the turtle has equipped.

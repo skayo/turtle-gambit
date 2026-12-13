@@ -203,6 +203,14 @@ class Turtle:
             raise kind(f"{method} failed: {reason}")
         return returned[0] if returned else None
 
+    def countItems(self, bridge: str, *names: str) -> dict[str, int]:
+        """How many a storage system has of each of these items, or of every item if none is named.
+
+        `bridge` is the RS Bridge that leads to the system, by its name on the wired network.
+        """
+        [counts] = self._command("countItems", [bridge, [{"name": name} for name in names] or [{}]], False)
+        return counts
+
     def writeInstaller(self, side: str) -> None:
         """Makes the floppy disk in the drive on a side install the turtle program on a turtle that boots beside it."""
         self._use("writeInstaller", side)

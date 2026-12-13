@@ -31,8 +31,14 @@ def stack(name: str, count: int) -> dict[str, Any]:
 class Network:
     """What a wired modem at home gives the turtle. Give it to the turtle as its `answers`."""
 
-    def __init__(self, turtle: FakeTurtle, containers: dict[str, Slots], room: int = 64):
+    def __init__(
+        self, turtle: FakeTurtle, containers: dict[str, Slots], room: int = 64, system: dict[str, int] | None = None
+    ):
         self.containers = containers
+        self.system = None if system is None else Counter(system)
+        """What a Refined Storage system holds, if its bridge is on the network too."""
+        self.system_room = 10_000
+        self.system_has_power = True
         self.modem_is_on = True
         self.trash_can_takes = True
         self.thrown_away: Counter[str] = Counter()
@@ -45,6 +51,11 @@ class Network:
         match command["action"], command["arguments"]:
             case "callPeripheral", [name, method, *arguments]:
                 return self._call(name, method, arguments)
+            case "countItems", ["rs_bridge_0", filters]:
+                assert self.system is not None
+                return {
+                    "returned": [{name: self.system[name] for wanted in filters for name in self._matching(wanted)}]
+                }
             case "select", [slot]:
                 self._selected = slot - 1
                 return {"returned": [True]}
@@ -72,8 +83,10 @@ class Network:
             return {"error": f"No such method {method}"}  # a chest that is not on the network, or a tank
         if name == "back":
             if method == "getNamesRemote":
-                return {"returned": [list(self.containers)]}
+                return {"returned": [[*self.containers, *(["rs_bridge_0"] if self.system is not None else [])]]}
             return {"returned": ["turtle_0"] if self.modem_is_on else []}
+        if name == "rs_bridge_0":
+            return {"returned": [self._call_bridge(method, arguments)]}
         slots = self.containers[name]
         match method, arguments:
             case "list", []:
@@ -87,6 +100,35 @@ class Network:
                 return {"returned": [self._push(slots, slot - 1, min(limit, 64))]}
             case _:
                 raise AssertionError((name, method, arguments))
+
+    def _matching(self, wanted: dict[str, str]) -> list[str]:
+        assert self.system is not None
+        return [name for name in self.system if wanted.get("name", name) == name]
+
+    def _call_bridge(self, method: str, arguments: list[Any]) -> bool | int:
+        assert self.system is not None
+        match method, arguments:
+            case "isOnline", []:
+                return self.system_has_power
+            case "importItem", ["turtle_0", wanted]:
+                slot: int = wanted["fromSlot"] - 1
+                given = self._turtle.slots[slot]
+                assert given
+                moved = min(given["count"], self.system_room - self.system.total())
+                self.system[given["name"]] += moved
+                left = given["count"] - moved
+                self._turtle.slots[slot] = {"name": given["name"], "count": left} if left else None
+                return moved
+            case "exportItem", ["turtle_0", wanted]:
+                name, count, moved = wanted["name"], wanted["count"], 0
+                while None in self._turtle.slots and (stack := min(64, count - moved, self.system[name])):
+                    self._turtle.slots[self._turtle.slots.index(None)] = {"name": name, "count": stack}
+                    self.system[name] -= stack
+                    moved += stack
+                self.system = +self.system
+                return moved
+            case _:
+                raise AssertionError((method, arguments))
 
     def _pull(self, name: str, slot: int) -> int:
         given = self._turtle.slots[slot]
@@ -294,6 +336,48 @@ async def test_the_storage_tells_what_it_holds_and_counts_a_double_chest_once(
     ]
 
 
+async def test_a_turtle_uses_the_refined_storage_system_on_its_network_and_no_chest_beside_it(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    network = Network(
+        turtle,
+        {"minecraft:chest_0": chest(stack("dirt", 5)), "trashcans:item_trash_can_tile_0": chest(size=1)},
+        system={"minecraft:coal": 100, "minecraft:raw_iron": 60},
+    )
+    turtle.answers = network
+    carries(turtle, stack("raw_iron", 10), stack("tuff", 7), stack("bucket", 1), stack("coal", 1), stack("diorite", 3))
+    await run(control_server, "put_away", '["minecraft:bucket"]')
+    # It had 1,000 fuel, burned its own coal, and took 24 more.
+    assert turtle.fuel == 1000 + 25 * 80
+    assert [held for held in turtle.slots if held] == [stack("bucket", 1)]
+    assert network.thrown_away == {"minecraft:tuff": 7}
+    assert network.system == {"minecraft:coal": 76, "minecraft:raw_iron": 70, "minecraft:diorite": 3}
+    assert network.containers["minecraft:chest_0"][0] == stack("dirt", 5)
+
+    assert (await run(control_server, "storage")).splitlines() == [
+        "76 minecraft:coal",
+        "70 minecraft:raw_iron",
+        "3 minecraft:diorite",
+    ]
+    await run(control_server, "fetch", "raw_iron", 68)
+    assert sum(held["count"] for held in turtle.slots if held and held["name"] == "minecraft:raw_iron") == 68
+    assert await failure_of(control_server, "fetch", "raw_iron", 3) == (
+        "the storage holds 2 minecraft:raw_iron, and not 3"
+    )
+    assert network.system == {"minecraft:coal": 76, "minecraft:raw_iron": 2, "minecraft:diorite": 3}
+
+
+async def test_a_turtle_says_when_the_system_is_full_or_has_no_power(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = network = Network(turtle, {}, system={"minecraft:dirt": 9_996})
+    turtle.fuel = 9000
+    carries(turtle, stack("raw_iron", 10), stack("diamond", 3))
+    assert await failure_of(control_server, "put_away") == "the storage has no room left for minecraft:raw_iron"
+    assert turtle.slots[:2] == [stack("raw_iron", 6), stack("diamond", 3)]
+
+    network.system_has_power = False
+    assert await failure_of(control_server, "put_away") == "the Refined Storage system has no power"
+
+
 async def test_an_empty_storage_says_so(control_server: ControlServer, turtle: FakeTurtle):
     turtle.answers = Network(turtle, {"minecraft:chest_0": chest()})
     assert await run(control_server, "storage") == "the storage is empty"
@@ -301,7 +385,9 @@ async def test_an_empty_storage_says_so(control_server: ControlServer, turtle: F
 
 async def test_a_turtle_says_what_is_missing_at_its_home(control_server: ControlServer, turtle: FakeTurtle):
     turtle.answers = network = Network(turtle, {"minecraft:furnace_0": chest(size=3)})
-    assert await failure_of(control_server, "storage") == "no chest is on the wired network that touches the turtle"
+    assert await failure_of(control_server, "storage") == (
+        "neither an RS Bridge nor a chest is on the wired network that touches the turtle"
+    )
     network.modem_is_on = False
     assert "a right click turns it on" in await failure_of(control_server, "storage")
 
