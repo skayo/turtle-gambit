@@ -10,6 +10,7 @@ import type { PackIndex } from "../../src/pack-index.ts";
 import type { Box, BoxFace, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
 import { BLOCKS as DRAWN_IN_CODE } from "./drawn-in-code.ts";
+import { fontsOf } from "./fonts.ts";
 import { guiTurnOf, layersOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
@@ -185,6 +186,9 @@ for (const level of LEVELS) {
 }
 writeFileSync(join(OUTPUT, "items.png"), itemSheet.png(0));
 writeFileSync(join(OUTPUT, "index.json"), JSON.stringify(index));
+for (const [file, font] of fontsOf(pack)) {
+  writeFileSync(join(OUTPUT, file), font);
+}
 
 const drawn = Object.values(blocks).filter(([, first]) => {
   const [shape] = shapedModels[first ?? -1] ?? [];
