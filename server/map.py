@@ -46,6 +46,11 @@ class Map:
         name, state = row
         return Block(name, msgspec.json.decode(state), self._tags[name])
 
+    def is_open(self, place: Place) -> bool | None:
+        """Whether a turtle can move there, or None where no turtle has looked."""
+        block = self.at(place)
+        return None if block is None else block.is_open
+
     def see(self, place: Place, block: Block) -> None:
         with self._lock:
             # Every block with the same name has the same tags, so they are kept once.

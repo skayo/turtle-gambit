@@ -1,0 +1,144 @@
+"""Finds ways through the map. A turn takes a turtle as long as a move, and only a move costs fuel."""
+
+import heapq
+from collections.abc import Callable, Hashable, Iterable, Iterator
+from functools import cache
+from typing import Literal
+
+from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Place, Position
+
+type Step = Literal["forward", "up", "down", "turnLeft", "turnRight"]
+type IsOpen = Callable[[Place], bool | None]
+"""Whether a turtle can move into a place, or None where no turtle has looked."""
+
+MOST_SEARCHED = 200_000
+LARGEST_ROOM = 2_000
+
+
+def find_way(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None:
+    """The quickest way to a place, or None if none was found.
+
+    A place no turtle has looked at may turn out to be blocked, and then the turtle has to come back. So a way through
+    such places is taken only when it is less than half as long as a way that is known to be open.
+    """
+    is_open = cache(is_open)
+    known = _quickest(start, goal, lambda place: is_open(place) is True)
+    guess = _quickest(start, goal, lambda place: is_open(place) is not False)
+    if known is not None and (guess is None or len(known) <= 2 * len(guess)):
+        return known
+    return guess
+
+
+def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:
+    """The fuel it takes to reach a place through places known to be open, or None if no such way was found."""
+
+    def following(place: Place) -> Iterator[tuple[None, Place]]:
+        return ((None, beside) for beside in _around(place) if is_open(beside))
+
+    way = _shortest(start, following, lambda place: distance(place, goal))
+    return None if way is None else len(way)
+
+
+def _quickest(start: Position, goal: Place, may_enter: Callable[[Place], bool]) -> list[Step] | None:
+    if not may_enter(goal) or _is_walled_off(goal, start.place, may_enter):
+        return None
+
+    def following(pose: tuple[Place, Facing]) -> Iterator[tuple[Step, tuple[Place, Facing]]]:
+        (x, y, z), facing = pose
+        ahead_x, _, ahead_z = AHEAD[facing]
+        moves: list[tuple[Step, Place]] = [
+            ("forward", (x + ahead_x, y, z + ahead_z)),
+            ("up", (x, y + 1, z)),
+            ("down", (x, y - 1, z)),
+        ]
+        for step, place in moves:
+            if may_enter(place):
+                yield step, (place, facing)
+        yield "turnLeft", (pose[0], LEFT_OF[facing])
+        yield "turnRight", (pose[0], RIGHT_OF[facing])
+
+    def least_left(pose: tuple[Place, Facing]) -> int:
+        place, facing = pose
+        return distance(place, goal) + _fewest_turns(facing, _sign(goal[0] - place[0]), _sign(goal[2] - place[2]))
+
+    return _shortest((start.place, start.facing), following, least_left)
+
+
+def _shortest[Spot: Hashable, Label](
+    start: Spot, following: Callable[[Spot], Iterable[tuple[Label, Spot]]], least_left: Callable[[Spot], int]
+) -> list[Label] | None:
+    """An A* search. `least_left` is 0 only at the goal, and nowhere more than what is really left."""
+    steps_to = {start: 0}
+    reached_by: dict[Spot, tuple[Label, Spot]] = {}
+    # Of two spots that look equally good, the one with more steps behind it is closer to the goal.
+    ahead = [(least_left(start), 0, start)]
+    while ahead and len(steps_to) < MOST_SEARCHED:
+        _, steps_behind, spot = heapq.heappop(ahead)
+        steps = -steps_behind
+        if least_left(spot) == 0:
+            return _retraced(spot, reached_by)
+        if steps > steps_to[spot]:
+            continue
+        for label, following_spot in following(spot):
+            if steps + 1 < steps_to.get(following_spot, MOST_SEARCHED):
+                steps_to[following_spot] = steps + 1
+                reached_by[following_spot] = label, spot
+                total = steps + 1 + least_left(following_spot)
+                heapq.heappush(ahead, (total, -(steps + 1), following_spot))
+    return None
+
+
+def _retraced[Spot: Hashable, Label](spot: Spot, reached_by: dict[Spot, tuple[Label, Spot]]) -> list[Label]:
+    labels: list[Label] = []
+    while spot in reached_by:
+        label, spot = reached_by[spot]
+        labels.append(label)
+    return labels[::-1]
+
+
+def _is_walled_off(goal: Place, start: Place, may_enter: Callable[[Place], bool]) -> bool:
+    """Whether the goal lies in a small closed room without the turtle.
+
+    Without this, a search from the turtle would go through all the open space outside before giving up.
+    """
+    found = {goal}
+    edge = [goal]
+    while edge:
+        if len(found) > LARGEST_ROOM:
+            return False
+        for place in _around(edge.pop()):
+            if place not in found and may_enter(place):
+                found.add(place)
+                edge.append(place)
+    return start not in found
+
+
+def _around(place: Place) -> Iterator[Place]:
+    x, y, z = place
+    yield x, y + 1, z
+    yield x, y - 1, z
+    for ahead_x, _, ahead_z in AHEAD.values():
+        yield x + ahead_x, y, z + ahead_z
+
+
+def distance(a: Place, b: Place) -> int:
+    return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2])
+
+
+def _sign(number: int) -> int:
+    return (number > 0) - (number < 0)
+
+
+@cache
+def _fewest_turns(facing: Facing, x: int, z: int) -> int:
+    """The turns needed to go east or west by the sign of x, and south or north by the sign of z."""
+    wanted: list[Facing] = [side for side, (ahead_x, _, ahead_z) in AHEAD.items() if ahead_x * x > 0 or ahead_z * z > 0]
+    if not wanted:
+        return 0
+    return min(_quarters(facing, side) for side in wanted) + len(wanted) - 1
+
+
+def _quarters(a: Facing, b: Facing) -> int:
+    if a == b:
+        return 0
+    return 1 if b in (LEFT_OF[a], RIGHT_OF[a]) else 2

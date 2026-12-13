@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, and the map, for turtles that take single commands.
-Not built yet: scripts, jobs, goals, the GUI, the dig rules, the fuel rule, and everything that keeps track of an inventory.
+Built so far: the turtle program, the control server, the command line tool, the map, and the fuel rule, for turtles that take single commands.
+Not built yet: scripts, jobs, goals, the GUI, the dig rules, and everything that keeps track of an inventory.
 
 ## The modules
 
@@ -55,6 +55,8 @@ It has three parts:
 
 - **The dig rules** name the blocks no turtle breaks, such as chests and other turtles.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
+  It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
+  If the map knows no such way, the rule counts the straight distance.
 - **The stop switch** halts a turtle at once, from the GUI or the command line tool.
   The action under way finishes, which takes at most 0.4 seconds, and every command after it is refused until someone resumes the turtle.
 
@@ -69,3 +71,5 @@ The control server never starts an agent.
 The first turtle's position and facing are typed in once, by hand.
 From then on, the turtle program tracks them, and `docs/turtle.md` says how they survive a restart.
 Every later turtle gets its position and facing from its parent, the turtle that placed it.
+
+A turtle's home is where its position was first set, until `turtles home` makes the place where it stands its home.

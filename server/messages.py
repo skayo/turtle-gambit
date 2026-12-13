@@ -4,10 +4,14 @@ from msgspec import Struct
 
 type Facing = Literal["north", "east", "south", "west"]
 type Side = Literal["front", "up", "down"]
+type Move = Literal["forward", "back", "up", "down", "turnLeft", "turnRight"]
 type Place = tuple[int, int, int]
 
 # In the game, x grows to the east, y up, and z to the south.
 AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
+
+RIGHT_OF: dict[Facing, Facing] = {"north": "east", "east": "south", "south": "west", "west": "north"}
+LEFT_OF: dict[Facing, Facing] = {right: left for left, right in RIGHT_OF.items()}
 
 
 class Position(Struct, frozen=True):
@@ -23,6 +27,20 @@ class Position(Struct, frozen=True):
     def beside(self, side: Side) -> Place:
         x, y, z = {"front": AHEAD[self.facing], "up": (0, 1, 0), "down": (0, -1, 0)}[side]
         return self.x + x, self.y + y, self.z + z
+
+    def after(self, move: Move) -> Position:
+        match move:
+            case "turnLeft":
+                return Position(*self.place, LEFT_OF[self.facing])
+            case "turnRight":
+                return Position(*self.place, RIGHT_OF[self.facing])
+            case "up" | "down":
+                return Position(*self.beside(move), self.facing)
+            case "forward":
+                return Position(*self.beside("front"), self.facing)
+            case "back":
+                x, y, z = self.beside("front")
+                return Position(2 * self.x - x, y, 2 * self.z - z, self.facing)
 
 
 class Command(Struct, omit_defaults=True):

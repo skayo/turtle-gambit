@@ -47,6 +47,11 @@ def local_app(fleet: Fleet) -> web.Application:
         await turtle.set_position(msgspec.json.decode(await request.read(), type=Position))
         return _json(_described(turtle))
 
+    async def home(request: web.Request) -> web.Response:
+        turtle = named(request)
+        turtle.set_home()
+        return _json(_described(turtle))
+
     async def stop(request: web.Request) -> web.Response:
         for turtle in chosen(request):
             turtle.stop()
@@ -68,6 +73,7 @@ def local_app(fleet: Fleet) -> web.Application:
             web.get(r"/turtles/{id:-?\d+}", turtle),
             web.post(r"/turtles/{id:-?\d+}/commands", command),
             web.put(r"/turtles/{id:-?\d+}/position", position),
+            web.put(r"/turtles/{id:-?\d+}/home", home),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
             web.post("/stop", stop),

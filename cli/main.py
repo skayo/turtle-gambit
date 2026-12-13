@@ -49,6 +49,15 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("facing", choices=["north", "east", "south", "west"])
     command.set_defaults(run=_position)
 
+    command = commands.add_parser(
+        "home",
+        help="make the place where a turtle stands its home",
+        description="A turtle keeps enough fuel to get home. Until you pick one, its home is where its position was "
+        "first set.",
+    )
+    command.add_argument("id", type=int, metavar="ID")
+    command.set_defaults(run=_home)
+
     for switch, help in {
         "stop": "stop a turtle, or every turtle, until it is resumed",
         "resume": "let a stopped turtle, or every turtle, take commands again",
@@ -84,7 +93,7 @@ def _list(asked: argparse.Namespace) -> int:
 
 def _show(asked: argparse.Namespace) -> int:
     turtle = _request("GET", f"/turtles/{asked.id}")
-    print(_described(turtle))
+    print(f"{_described(turtle)}, {_home_of(turtle)}")
     for command in turtle["last_commands"]:
         sent = f"{command['action']} {_values(command['arguments'])}".strip()
         line = f"  {command['id']}  {_time(command['sent'])}  {sent}: {_outcome(command)}"
@@ -105,6 +114,12 @@ def _send(asked: argparse.Namespace) -> int:
 def _position(asked: argparse.Namespace) -> int:
     body = {"x": asked.x, "y": asked.y, "z": asked.z, "facing": asked.facing}
     print(_described(_request("PUT", f"/turtles/{asked.id}/position", body)))
+    return 0
+
+
+def _home(asked: argparse.Namespace) -> int:
+    turtle = _request("PUT", f"/turtles/{asked.id}/home")
+    print(f"{_described(turtle)}, {_home_of(turtle)}")
     return 0
 
 
@@ -137,12 +152,20 @@ def _described(turtle: dict[str, Any]) -> str:
     parts = [f"turtle {turtle['id']}", "online" if turtle["online"] else "offline"]
     if turtle["stopped"]:
         parts.append("stopped")
-    parts.append("{x} {y} {z} {facing}".format(**position) if position else "no position yet")
+    parts.append(_spot(position) if position else "no position yet")
     if turtle["fuel"] is not None:
         parts.append(f"fuel {turtle['fuel']}")
     if not turtle["online"] and turtle["last_seen"] is not None:
         parts.append(f"last seen {_time(turtle['last_seen'])}")
     return ", ".join(parts)
+
+
+def _home_of(turtle: dict[str, Any]) -> str:
+    return f"home {_spot(turtle['home'])}" if turtle["home"] else "no home yet"
+
+
+def _spot(position: dict[str, Any]) -> str:
+    return "{x} {y} {z} {facing}".format(**position)
 
 
 def _outcome(command: dict[str, Any]) -> str:

@@ -4,8 +4,11 @@ from time import monotonic
 from typing import Any
 
 import aiohttp
+import msgspec
 import pytest
 
+from server.fleet import MOVES
+from server.messages import Place, Position
 from tests.conftest import ControlServer
 
 type Command = dict[str, Any]
@@ -18,28 +21,29 @@ FURNACE = {
 
 
 class FakeTurtle:
-    """Speaks for a turtle program that knows its position and never bumps into anything."""
+    """Speaks for a turtle program, in a world that is empty apart from `blocks`."""
 
     def __init__(self, server: ControlServer, id: int):
         self._server = server
         self._id = id
-        self.position: dict[str, Any] | None = None
+        self.blocks: dict[Place, dict[str, Any]] = {}
+        self.position: Position | None = None
         self.fuel = 1000
         self.seen: list[Command] = []
-        self.surroundings: dict[str, Any] = {}
         self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
 
     def obey(self, command: Command) -> dict[str, Any] | None:
-        match command["action"]:
-            case "setPosition":
-                self.position = dict(zip(("x", "y", "z", "facing"), command["arguments"], strict=True))
-            case "up":
-                assert self.position
-                self.position["y"] += 1
-                self.fuel -= 1
-                return {"returned": [True]}
-            case _:
-                pass
+        action = command["action"]
+        if action == "setPosition":
+            self.position = Position(*command["arguments"])
+        elif action in MOVES:
+            assert self.position
+            after = self.position.after(action)
+            if after.place in self.blocks:
+                return {"returned": [False, "Movement obstructed"]}
+            self.fuel -= after.place != self.position.place
+            self.position = after
+            return {"returned": [True]}
         return {"returned": []}
 
     async def connect(self, token: str = ControlServer.token) -> None:
@@ -59,9 +63,11 @@ class FakeTurtle:
             self.seen.append(command)
             answer = self.answers(command)
             if answer is not None:
-                state = {"position": self.position, "fuel": self.fuel}
-                seen = {side: self.surroundings.get(side) for side in command.get("look", [])}
-                await self._socket.send_json({"id": command["id"], "seen": seen} | state | answer)
+                state = {"position": msgspec.to_builtins(self.position), "fuel": self.fuel}
+                await self._socket.send_json({"id": command["id"], "seen": self._look(command)} | state | answer)
+
+    def _look(self, command: Command) -> dict[str, Any]:
+        return {side: self.blocks.get(self.position.beside(side)) for side in command.get("look", []) if self.position}
 
     async def leave(self) -> None:
         await self._socket.close()
@@ -105,7 +111,7 @@ async def test_a_move_is_refused_until_the_position_is_set(control_server: Contr
 
 async def test_what_a_turtle_sees_after_a_move_goes_on_the_map(control_server: ControlServer, turtle: FakeTurtle):
     await control_server.turtles("position", 7, 120, 63, -40, "north")
-    turtle.surroundings = {"front": FURNACE}
+    turtle.blocks[120, 64, -41] = FURNACE
     await control_server.turtles("send", 7, "up")
     await control_server.stop()
     await control_server.start()
@@ -127,6 +133,49 @@ async def test_what_a_turtle_inspects_goes_on_the_map(control_server: ControlSer
     turtle.answers = lambda command: {"returned": [False, "No block to inspect"]}
     await control_server.turtles("send", 7, "inspectDown")
     assert (await control_server.turtles("block", 120, 62, -40)).text == "minecraft:air"
+
+
+async def test_home_is_where_the_position_was_first_set_until_another_is_picked(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    async def home() -> str:
+        return (await control_server.turtles("show", 7)).text.splitlines()[0].partition("home ")[2]
+
+    await control_server.turtles("position", 7, 120, 63, -40, "north")
+    await control_server.turtles("send", 7, "up")
+    assert await home() == "120 63 -40 north"
+    await control_server.turtles("home", 7)
+    assert await home() == "120 64 -40 north"
+    await control_server.stop()
+    await control_server.start()
+    assert await home() == "120 64 -40 north"
+
+
+async def test_a_move_that_leaves_too_little_fuel_to_get_home_is_refused(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.fuel = 3
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    assert (await control_server.turtles("send", 7, "up")).exit_code == 0
+
+    refused = await control_server.turtles("send", 7, "up")
+    reason = "the move would leave turtle 7 with 1 fuel, and it needs 2 to get home from there"
+    assert (refused.text, refused.exit_code) == (reason, 1)
+    assert turtle.position == Position(0, 65, 0, "north")
+
+    assert (await control_server.turtles("send", 7, "turnLeft")).exit_code == 0
+    assert (await control_server.turtles("send", 7, "down")).exit_code == 0
+
+
+async def test_the_way_home_is_counted_around_blocks(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.fuel = 7
+    turtle.blocks[0, 64, -1] = FURNACE
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    for move in ("up", "forward", "forward"):
+        assert (await control_server.turtles("send", 7, move)).exit_code == 0
+    # Home is 2 blocks away in a straight line.
+    refused = await control_server.turtles("send", 7, "down")
+    assert refused.text == "the move would leave turtle 7 with 3 fuel, and it needs 4 to get home from there"
 
 
 async def test_a_turtle_function_that_fails_exits_with_1(control_server: ControlServer, turtle: FakeTurtle):
