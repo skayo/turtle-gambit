@@ -24,6 +24,8 @@ export class DeedList {
 
   constructor(view: HTMLElement) {
     this.view = view;
+    // So that a click on it has the arrow keys scroll it, and not turn the map.
+    view.tabIndex = 0;
     view.append(this.list);
     view.addEventListener("scroll", () => {
       const { scrollHeight, clientHeight, scrollTop } = view;

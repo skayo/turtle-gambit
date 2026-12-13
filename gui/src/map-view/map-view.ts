@@ -7,6 +7,7 @@ import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
+import { FlightKeys } from "./flight-keys.ts";
 import { isMotionReduced } from "./motion.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
@@ -25,6 +26,7 @@ export class MapView {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly scene = new Scene();
   private readonly view: Viewpoint;
+  private readonly keys: FlightKeys;
   private readonly backdrop = new Backdrop();
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
@@ -81,9 +83,10 @@ export class MapView {
       () => this.requestFrame(),
       () => this.tellWayBack(),
     );
+    this.keys = new FlightKeys(document, () => this.requestFrame());
     this.listenForClicks(onTurtleClick);
     this.listenForPointing();
-    this.listenForKeys();
+    this.listenForWayBack();
 
     new ResizeObserver(() => this.fit()).observe(container);
   }
@@ -112,8 +115,11 @@ export class MapView {
 
   markSelected(isSelected: boolean): void {
     this.tag.markOpen(isSelected);
+    // The name gets the focus only if something had it. After a click on the turtle
+    // nothing does, and then flying up with Space would open the screen again.
+    const hadFocus = document.activeElement !== document.body;
     if (isSelected) this.view.follow(performance.now());
-    else this.tag.element.focus();
+    else if (hadFocus) this.tag.element.focus();
     this.requestFrame();
   }
 
@@ -165,7 +171,7 @@ export class MapView {
     });
   }
 
-  private listenForKeys(): void {
+  private listenForWayBack(): void {
     document.addEventListener("keydown", (event) => {
       const isShortcut = event.metaKey || event.ctrlKey || event.altKey;
       if (isShortcut || event.repeat) return;
@@ -207,9 +213,11 @@ export class MapView {
     const { camera } = this.view;
     const { position } = this.turtle.object;
     const isTurtleMoving = this.turtle.advance(now);
-    let isViewMoving = false;
+    const flight = this.keys.take(now);
+    let isViewMoving = this.keys.areHeld;
     if (this.hasTurtle) {
-      isViewMoving = this.view.advance(position, now);
+      this.view.fly(flight);
+      isViewMoving = this.view.advance(position, now) || isViewMoving;
       this.tag.place(position, this.view);
     }
     this.backdrop.surround(camera.position);

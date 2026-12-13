@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { Vector3 } from "three";
-import { Viewpoint } from "./viewpoint.ts";
+import { type Flight, Viewpoint } from "./viewpoint.ts";
 
 const WINDOW = { width: 1440, height: 900 };
 const START = new Vector3(1200, -53, -870);
+const STILL: Flight = {
+  ahead: 0,
+  right: 0,
+  up: 0,
+  lookRight: 0,
+  lookUp: 0,
+  closer: 0,
+};
 
 let isMotionReduced = false;
 Object.assign(globalThis, {
@@ -53,7 +61,11 @@ function viewOfMine() {
       canvas.dispatchEvent(event);
     }
   };
-  return { view, drag, zoomOut, letGo };
+  const fly = (flight: Partial<Flight>) => {
+    view.fly({ ...STILL, ...flight });
+    view.advance(START, 100);
+  };
+  return { view, drag, zoomOut, fly, letGo };
 }
 
 function shownAt(view: Viewpoint, point: Vector3): [x: number, y: number] {
@@ -84,6 +96,55 @@ test("a view that's dragged away stays put while the turtle works", () => {
   assert.equal(shownAt(view, START)[0] > 900, true);
   assert.ok(position.distanceTo(stayed) < 1e-6);
   assert.equal(letGo.times, 1);
+});
+
+test("a view that's flown away stays put while the turtle works", () => {
+  const { view, fly, letGo } = viewOfMine();
+
+  fly({ ahead: 0.5 });
+  const stayed = view.camera.position.clone();
+  view.advance(START.clone().add(new Vector3(3, 0, 0)), 200);
+
+  assert.ok(view.camera.position.distanceTo(stayed) < 1e-6);
+  assert.equal(letGo.times, 1);
+});
+
+test("flying goes by where the view looks, and never up or down with it", () => {
+  const ways: Partial<Flight>[] = [{ ahead: 0.5 }, { right: 0.5 }, { up: 0.1 }];
+  for (const way of ways) {
+    const { view, fly } = viewOfMine();
+    const before = view.camera.position.clone();
+    const ahead = view.toward({ x: 720, y: 450 }).setY(0).normalize();
+    const up = new Vector3(0, 1, 0);
+
+    fly(way);
+
+    const flown = view.camera.position.clone().sub(before).normalize();
+    const right = ahead.clone().cross(up);
+    const wanted = way.ahead ? ahead : way.right ? right : up;
+    assert.ok(flown.distanceTo(wanted) < 1e-6, JSON.stringify(way));
+  }
+});
+
+test("looking around and zooming by key keep the turtle in the middle", () => {
+  const { view, fly, letGo } = viewOfMine();
+  const ahead = () => view.toward({ x: 720, y: 450 });
+  const [before, distance] = [ahead(), view.camera.position.distanceTo(START)];
+
+  fly({ lookRight: 1 });
+  const right = before
+    .clone()
+    .setY(0)
+    .cross(new Vector3(0, 1, 0));
+  assert.ok(ahead().setY(0).distanceTo(right) < 1e-6);
+  fly({ lookUp: 0.2 });
+  assert.ok(ahead().y > before.y);
+  fly({ closer: 0.4 });
+  const closer = view.camera.position.distanceTo(START);
+  assert.ok(Math.abs(closer - distance / 2) < 1e-6);
+
+  assert.deepEqual(shownAt(view, START), [720, 450]);
+  assert.equal(letGo.times, 0);
 });
 
 test("a right click that slips a little doesn't let go of the turtle", () => {

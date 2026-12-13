@@ -6,6 +6,16 @@ import { progressOf } from "./motion.ts";
 export type Size = { width: number; height: number };
 export type Box = { left: number; top: number; right: number; bottom: number };
 
+/** How many seconds to fly each way. Less than none is the opposite way. */
+export type Flight = {
+  ahead: number;
+  right: number;
+  up: number;
+  lookRight: number;
+  lookUp: number;
+  closer: number;
+};
+
 const CLOSE_UP = new Vector3(3.5, 4, 5.5);
 const CLOSEST = 1.5;
 const FARTHEST_AT_FIRST = 32;
@@ -14,10 +24,14 @@ const FIELD_OF_VIEW = 70;
 const BLOCKS_TALL_AT_1 = 2 * Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2));
 const SLIP_PX = 4;
 const RETURN_MS = 500;
+// As fast as in the game from the usual distance, and faster from farther away.
+const DISTANCES_A_SECOND = 1.4;
+const TURN_A_SECOND = Math.PI / 2;
+const HALVINGS_A_SECOND = 2.5;
 
 /**
- * Where the map is seen from. It follows the turtle until someone drags it
- * away, and then stays put until it's sent back.
+ * Where the map is seen from. It follows the turtle until someone drags or flies
+ * it away, and then stays put until it's sent back.
  */
 export class Viewpoint {
   readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 100_000);
@@ -92,12 +106,26 @@ export class Viewpoint {
     this.comeBack(now, Math.min(distance, CLOSE_UP.length()));
   }
 
+  /** Flies as in spectator mode, where ahead is level even while looking down. */
+  fly({ ahead, right, up, lookRight, lookUp, closer }: Flight): void {
+    const { controls, camera } = this;
+    const pace = controls.getDistance() * DISTANCES_A_SECOND;
+    const step = new Vector3(right, up, -ahead)
+      .applyAxisAngle(camera.up, controls.getAzimuthalAngle())
+      .multiplyScalar(pace);
+    controls.target.add(step);
+    camera.position.add(step);
+    controls.rotateLeft(lookRight * TURN_A_SECOND);
+    controls.rotateUp(-lookUp * TURN_A_SECOND);
+    controls.dollyIn(0.5 ** (closer * HALVINGS_A_SECOND));
+  }
+
   /** Keeps up with the turtle. Returns whether the view is still moving. */
   advance(turtle: Vector3, now: number): boolean {
     const { controls, returning } = this;
     const center = controls.target.clone();
     let distance = controls.getDistance();
-    // Nothing else moves the center off the turtle, so this much was dragged.
+    // Only a drag or a flight moves the center off the turtle.
     const away = center.clone().sub(this.turtle);
     const slip = away.length() * this.pixelsPerBlockAt(center);
     if (this.isFollowing && !returning && slip > SLIP_PX) {

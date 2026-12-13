@@ -31,8 +31,10 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Where no turtle has looked, a tunnel has a dark wall that can be seen through.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
-  The view follows the turtle until someone drags it away, and then stays put, so that a place can be watched while the turtle works.
-  It can't be dragged or zoomed out past what the turtles have seen.
+  The mouse drags, turns, and zooms the view.
+  W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
+  It follows the turtle until someone moves it away, and then stays put, so that a place can be watched while the turtle works.
+  It can't be moved or zoomed out past what the turtles have seen.
   While the turtle is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
   Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game.
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
