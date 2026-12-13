@@ -28,6 +28,7 @@ Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms
 The tests run in a temporary copy and leave the install as it is.
 To keep it somewhere else, set `MINECRAFT_SERVER` to its folder.
 To try a block from another mod, copy the folder, add the mod's jar and the libraries it needs to `mods/` in the copy, and set `MINECRAFT_SERVER` to that.
+The whole pack runs there as well, and the end of `research/storage-2026-12-13.md` says how.
 
 ## Testing a script
 

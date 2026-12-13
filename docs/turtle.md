@@ -103,7 +103,7 @@ Turtles did all of this on the private Minecraft server on 2026-12-13, once or t
   In the pack's files, so do the other mods' ores, except a few that only have one below it, such as `c:ores/allthemodium`.
   On the pack's server, all 68 kinds of ore that a turtle met by 2026-12-13 had it, from the game itself and 12 mods.
 - A block is a peripheral to a turtle beside it if it is a turtle or a computer, or if it holds items, fluids, or energy.
-  That goes for a chest, a furnace, and a hopper, and not for an ender chest.
+  That goes for a chest, a furnace, and a hopper, and not for Minecraft's own ender chest.
   `turtle.inspect()` does not tell, so the turtle program asks `peripheral.isPresent` and adds the tag `turtle-gambit:peripheral`.
 
 ## Sensing and position
@@ -161,9 +161,14 @@ With a crafting table equipped, `turtle.craft()` uses a 3 by 3 block of the inve
 ## Containers and neighbors
 
 - `turtle.drop()` and `turtle.suck()` act on the face of the container that the turtle touches, and `turtle.suck()` takes only the first stack.
-- A container next to a turtle is a peripheral with `list`, `pushItems`, and `pullItems`.
-  A turtle that touches two containers can move a chosen slot from one to the other by naming the other's side.
+- A container next to a turtle is a peripheral with `list`, `pushItems`, and `pullItems`, and each call takes a tick.
+  To take a chosen item out, a turtle puts a plain chest on another side, calls `pushItems` with that side as the target, and sucks the item out of the plain chest.
 - A block that a turtle has just placed is a peripheral from the next tick on.
+- A turtle beside a wired modem reaches every container on the modem's network, and moves any count between a slot there and a slot of its own.
+  The turtle's name for this is what `getNameLocal()` on the modem returns.
+  A furnace on the network has its input in slot 1, its fuel in slot 2, and its output in slot 3.
+- A wired modem shares what touches it once a player has right clicked it, and stops when nothing it shares is left.
+  So a modem where turtles dock has to touch a chest as well.
 - A turtle or computer next to a turtle is a peripheral with `turnOn`, `shutdown`, `reboot`, `getID`, `isOn`, and `getLabel`.
   `getID` also answers for one that was never on.
 - A turtle is a container to the one beside it, which can drop coal into it.

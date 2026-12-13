@@ -118,13 +118,33 @@ It is blocked in every other team's claim, and the attempt is logged.
 
 ## Supply lines
 
-A turtle far from the base can send items home and collect fuel without traveling, by carrying an ender chest.
+A turtle far from the base can empty itself where it stands, and take fuel and other items without traveling, by carrying one of these.
+It puts the block down, drops its haul in, takes out what it needs, and digs the block up.
 
-- An Ender Storage ender chest holds 27 slots, and chests set to the same frequency share their contents.
-- The turtle places its chest, drops its haul in, takes fuel out, and digs the chest up, while the base keeps that frequency stocked with fuel.
-- The chest keeps its frequency when it is broken and placed again, and so does a DimStorage Dimensional Chest.
-  **Untested:** whether that holds when a turtle is the one that digs it up.
-- An ender chest costs 4 blaze rods, 2 obsidian, wool, a chest, and an ender pearl.
+| | Linked barrel of Sophisticated Storage | Dimensional Chest of DimStorage | Ender chest of Ender Storage |
+| --- | --- | --- | --- |
+| What it opens | The store itself, with its 27 to 132 slots | 54 slots that its twins share | 27 slots that its twins share |
+| What joins them | An Ender Linker, used on one and then on the other | An owner and a channel number | An owner and three colors |
+| Cost of the one to carry | 6 planks, 2 slabs, a lever, and the linker: 5 obsidian, 2 ender pearls, 2 blaze rods | 20 iron ingots, 12 redstone dust, 2 ender pearls, 1 diamond | 4 blaze rods, 2 obsidian, wool, a wooden chest, 1 ender pearl |
+
+Turtles did all of the following on 2026-12-13, on a private Minecraft server that ran the whole pack or the mods named here.
+
+- **Every one of them** kept its link and its contents when a turtle dug it up, and worked with the other end in a chunk that was not loaded.
+- **The upgrades of the barrel at home work in the field.**
+  A Void Upgrade there destroyed the stone that a turtle dropped into its own barrel, and two tier 3 Stack Upgrades made each slot hold 4,096 items.
+  A player puts upgrades in by hand.
+- **A Sophisticated Backpack can be linked too**, so a player can wear the store.
+- **Linking** works with `turtle.place()`, which returns false although the link is made.
+  The barrel that joins has to be empty.
+- **Whoever holds a linked barrel or an ender chest has what is in it**, since anyone can break one.
+  Nobody but its owner can open or break a Dimensional Chest, though a hopper or a turtle beside it can empty it.
+- **Every Dimensional Chest loses items when someone makes a new dimension**, such as with Ars Nouveau's Planarium.
+  They all show an empty store until the next restart, and what goes in before that restart is gone after it.
+- A new Dimensional Chest is on channel 1, which all players share.
+  A player sets its owner and channel on its screen, and Advanced Peripherals' `setChannel` returns true and changes nothing.
+
+Without the Nether, a Sophisticated Storage chest keeps its items and upgrades when the turtle uses packing tape on it with `turtle.place()` before digging it up.
+The tape is a slimeball and a sheet of paper, and lasts for 8 times.
 
 ## Throwing things away
 
