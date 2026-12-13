@@ -24,6 +24,7 @@ def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
 ```
 
 `turtles goal look_around 90` sets it, `turtles goals` shows how far each goal is, and `turtles drop 3` ends goal 3.
+With `--turtles 7 8` at the end, only those two get its jobs.
 `job` takes the script, and then the values for its parameters after the turtle.
 
 `turtles goal look_around 90 --preview` only shows on the GUI's map what its jobs would do, as far as their scripts tell that.

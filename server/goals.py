@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Iterator, Sequence
+from functools import partial
 from typing import Any, Literal
 
 import msgspec
@@ -56,11 +57,17 @@ class Goals:
         """What a goal waits for, unless that is any idle turtle."""
         self._resting_until: dict[int, float] = {}
 
-    async def set(self, name: str, values: list[Any], options: dict[str, Any]) -> Goal:
+    async def set(self, name: str, values: list[Any], options: dict[str, Any], chosen: list[int] | None = None) -> Goal:
+        """Starts a goal, for all turtles or only for the chosen ones."""
         function = await asyncio.to_thread(load, "goals", name)
-        goal = self._store.add_goal(name, arguments_for(function, values, options))
+        goal = self._store.add_goal(name, arguments_for(function, values, options), chosen)
         self._active.append(goal)
+        await self._look_for_a_problem(goal)
         return goal
+
+    def problem_of(self, goal: Goal) -> str | None:
+        """Why the goal can name no job right now."""
+        return self._problems.get(goal.id)
 
     def drop(self, id: int) -> Goal:
         """Ends a goal. A job that it gave runs on to its end."""
@@ -74,7 +81,7 @@ class Goals:
         return [
             msgspec.structs.asdict(goal)
             | {
-                "problem": self._problems.get(goal.id),
+                "problem": self.problem_of(goal),
                 "waiting": self._waiting.get(goal.id),
                 "jobs_done": self._store.count_done(goal.id),
                 "failures": self._store.failures(goal.id),
@@ -108,7 +115,7 @@ class Goals:
 
     def hold_back(self, turtle: Turtle) -> bool:
         """Whether the goals give this turtle no job until a person resumes it."""
-        return turtle.state.parked and bool(self._active)
+        return turtle.state.parked and any(goal.is_for(turtle.state.id) for goal in self._active)
 
     async def hand_out_jobs(self) -> None:
         """Goes on until it is cancelled."""
@@ -122,7 +129,7 @@ class Goals:
             await asyncio.sleep(BETWEEN_ROUNDS)
 
     async def _hand_out(self, goal: Goal) -> None:
-        idle = [turtle for turtle in self._fleet if self._is_idle(turtle)]
+        idle = [turtle for turtle in self._fleet if goal.is_for(turtle.state.id) and self._is_idle(turtle)]
         # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
         has_more, problem, waiting = bool(self.jobs_of(goal)), None, None
         for turtle in list(idle):
@@ -146,6 +153,18 @@ class Goals:
         has_more = has_more or any(self._left_off(goal, turtle) for turtle in self._fleet if turtle not in idle)
         if not has_more and problem is None and goal in self._active:
             self._end(goal, "done")
+
+    async def _look_for_a_problem(self, goal: Goal) -> None:
+        """Asks a new goal for a job at once, busy as its turtles may be, so that whoever sets it hears what is wrong."""
+        for turtle in self._fleet:
+            if goal.is_for(turtle.state.id) and turtle.state.position is not None:
+                try:
+                    await in_a_thread(partial(self._name_next, goal, turtle, []), LONGEST_THOUGHT)
+                except NoTool, Waiting, TimeoutError:
+                    continue
+                except (CommandFailed, ScriptFailed, JobRefused) as failure:
+                    self._note(goal, str(failure))
+                return
 
     async def _give_a_job(self, goal: Goal, turtle: Turtle) -> bool:
         """Starts the goal's next job on the turtle, and returns whether the goal has any left for it."""

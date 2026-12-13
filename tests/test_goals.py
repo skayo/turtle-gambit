@@ -398,6 +398,35 @@ async def test_a_goal_that_takes_a_tool_waits_for_a_turtle_with_one(
     assert "on turtle 7" not in (await control_server.turtles("jobs")).text
 
 
+async def test_a_goal_for_chosen_turtles_leaves_the_others_alone(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    is_set = await control_server.turtles("goal", "visit", 3, "--turtles", 8)
+    assert is_set.text == "goal 1, visit count=3, for turtle 8, is set"
+    # It holds up no goal that another turtle can work on, and is still theirs after a restart.
+    await control_server.crash()
+    await control_server.start()
+    for one in (turtle, other):
+        await one.leave()
+        await one.connect()
+    await goal_says(control_server, "goal 1, visit count=3, for turtle 8, 3 jobs done, done at")
+    assert turtle.position == Position(0, 64, 0, "north")
+
+    unknown = await control_server.turtles("goal", "visit", 3, "--turtles", 8, 9)
+    assert unknown.text == "no turtle with the ID 9 has ever connected"
+
+
+async def test_a_turtle_that_waits_for_a_person_is_named_only_by_goals_that_chose_it(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "go_to", 0, 90, 0)
+    await control_server.wait_for("running go_to")
+    await control_server.turtles("cancel", 7)
+    assert "resume 7" not in (await control_server.turtles("goal", "visit", 9, "--turtles", 8)).text
+    assert "resume 7" in (await control_server.turtles("goal", "visit", 9, "--turtles", 7, 8)).text
+
+
 async def test_a_goal_cannot_command_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
     control_server.write_goal("walk", "def walk(turtle):\n    turtle.forward()\n    yield\n")
     await control_server.turtles("goal", "walk")

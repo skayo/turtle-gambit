@@ -300,7 +300,9 @@ async def test_a_goal_is_shown_without_being_set_until_it_is_set(control_server:
         await page.wait_for_previews("under way", "later")
 
 
-async def test_a_goal_is_shown_by_the_jobs_it_has_for_any_turtle(control_server: ControlServer, turtle: FakeTurtle):
+async def test_a_goal_is_shown_by_the_jobs_it_has_for_any_of_its_turtles(
+    control_server: ControlServer, turtle: FakeTurtle
+):
     # It has nothing for turtle 7, which has a pickaxe, and waits once it has named its jobs.
     picky = LEVELS.replace("import job", "import Waiting, job").replace(
         "    for y in heights:", "    turtle.must_carry('axe')\n    for y in heights:"
@@ -317,6 +319,8 @@ async def test_a_goal_is_shown_by_the_jobs_it_has_for_any_turtle(control_server:
     assert shown.text.startswith(
         "the map shows what the goal levels would have the turtles do, between 0 70 -2 and 3 70 -1"
     )
+    without_it = await control_server.turtles("goal", "levels", "[70]", "--turtles", 7, "--preview")
+    assert (without_it.text, without_it.exit_code) == ("turtle 7 carries no axe", 1)
     await other.leave()
 
 

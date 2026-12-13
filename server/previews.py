@@ -133,12 +133,14 @@ class Previews:
             raise JobRefused(f"{name}.py has no function called preview, so nothing tells what it is going to do")
         return self._show(turtle.state.id, name, turtle.state.id, [preview])
 
-    async def show_goal(self, name: str, values: list[Any], options: dict[str, Any]) -> Shown:
-        """Shows what a goal would have the turtles do, until a person sets it, or hides it."""
+    async def show_goal(
+        self, name: str, values: list[Any], options: dict[str, Any], turtles: Iterable[Turtle]
+    ) -> Shown:
+        """Shows what a goal would have these turtles do, until a person sets it, or hides it."""
         function = await asyncio.to_thread(load, "goals", name)
         arguments = arguments_for(function, values, options)
-        turtles = [turtle for turtle in self._fleet if turtle.state.position is not None]
-        return self._show(name, name, None, await _asked(lambda: self._jobs_ahead(name, arguments, turtles, [])))
+        placed = [turtle for turtle in turtles if turtle.state.position is not None]
+        return self._show(name, name, None, await _asked(lambda: self._jobs_ahead(name, arguments, placed, [])))
 
     def hide(self, what: int | str) -> None:
         """Takes the job that was shown for a turtle off the map, or the goal with this name."""

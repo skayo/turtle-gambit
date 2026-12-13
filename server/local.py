@@ -32,6 +32,7 @@ class GoalRequest(Struct):
     goal: str
     arguments: list[Any] = []
     options: dict[str, Any] = {}
+    turtles: list[int] | None = None
 
 
 def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web.Application:
@@ -39,7 +40,9 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         return jobs.described(turtle) | {"held_back": goals.hold_back(turtle)}
 
     def named(request: web.Request) -> Turtle:
-        id = int(request.match_info["id"])
+        return with_id(int(request.match_info["id"]))
+
+    def with_id(id: int) -> Turtle:
         turtle = fleet.get(id)
         if turtle is None:
             raise CommandFailed(f"no turtle with the ID {id} has ever connected")
@@ -56,6 +59,9 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
 
     def chosen(request: web.Request) -> list[Turtle]:
         return [named(request)] if "id" in request.match_info else list(fleet)
+
+    def turtles_for(asked: GoalRequest) -> list[Turtle]:
+        return list(fleet) if asked.turtles is None else [with_id(id) for id in asked.turtles]
 
     async def turtles(request: web.Request) -> web.Response:
         return _json([described(turtle) for turtle in fleet])
@@ -109,14 +115,15 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
 
     async def set_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
-        goal = await goals.set(asked.goal, asked.arguments, asked.options)
+        its_turtles = turtles_for(asked)
+        goal = await goals.set(asked.goal, asked.arguments, asked.options, asked.turtles)
         previews.started(goal.name, goal.name)
-        held_back = [turtle.state.id for turtle in fleet if goals.hold_back(turtle)]
-        return _json(msgspec.structs.asdict(goal) | {"held_back": held_back})
+        held_back = [turtle.state.id for turtle in its_turtles if goals.hold_back(turtle)]
+        return _json(msgspec.structs.asdict(goal) | {"held_back": held_back, "problem": goals.problem_of(goal)})
 
     async def preview_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
-        return _shown(await previews.show_goal(asked.goal, asked.arguments, asked.options))
+        return _shown(await previews.show_goal(asked.goal, asked.arguments, asked.options, turtles_for(asked)))
 
     async def hide_goal(request: web.Request) -> web.Response:
         previews.hide(request.match_info["goal"])

@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS goals (
     arguments TEXT NOT NULL,
     state TEXT NOT NULL,
     started REAL NOT NULL,
-    ended REAL
+    ended REAL,
+    chosen TEXT
 );
 """
 
@@ -69,6 +70,7 @@ NEWER_COLUMNS = {
         "parked INTEGER NOT NULL DEFAULT 0",
     ],
     "jobs": ["goal INTEGER", "second_try_of INTEGER", "report TEXT"],
+    "goals": ["chosen TEXT"],
 }
 
 
@@ -150,6 +152,11 @@ class Goal(Struct):
     state: Literal["active", "done", "dropped"]
     started: float
     ended: float | None = None
+    chosen: list[int] | None = None
+    """The IDs of the only turtles that get its jobs, or None for all of them."""
+
+    def is_for(self, turtle: int) -> bool:
+        return self.chosen is None or turtle in self.chosen
 
 
 class Store:
@@ -274,11 +281,11 @@ class Store:
         [(count,)] = self._db.execute("SELECT count(*) FROM jobs WHERE goal = ? AND state = 'done'", (goal,))
         return count
 
-    def add_goal(self, name: str, arguments: dict[str, Any]) -> Goal:
-        goal = Goal(0, name, arguments, "active", time.time())
+    def add_goal(self, name: str, arguments: dict[str, Any], chosen: list[int] | None) -> Goal:
+        goal = Goal(0, name, arguments, "active", time.time(), chosen=chosen)
         cursor = self._db.execute(
-            "INSERT INTO goals (name, arguments, state, started) VALUES (?, ?, ?, ?)",
-            (goal.name, _encode(goal.arguments), goal.state, goal.started),
+            "INSERT INTO goals (name, arguments, state, started, chosen) VALUES (?, ?, ?, ?, ?)",
+            (goal.name, _encode(goal.arguments), goal.state, goal.started, _encode(goal.chosen)),
         )
         assert cursor.lastrowid is not None
         goal.id = cursor.lastrowid
@@ -320,8 +327,11 @@ class Store:
         )
 
     def _goals(self, which: str, *values: int) -> list[Goal]:
-        rows = self._db.execute(f"SELECT id, name, arguments, state, started, ended FROM goals {which}", values)
-        return [Goal(id, name, msgspec.json.decode(arguments), *rest) for id, name, arguments, *rest in rows]
+        rows = self._db.execute(f"SELECT id, name, arguments, state, started, ended, chosen FROM goals {which}", values)
+        return [
+            Goal(id, name, msgspec.json.decode(arguments), *rest, chosen=_decode(chosen, list[int]))
+            for id, name, arguments, *rest, chosen in rows
+        ]
 
 
 def _encode(value: Any) -> str | None:

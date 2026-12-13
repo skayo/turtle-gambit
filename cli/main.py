@@ -70,7 +70,10 @@ def _parser() -> argparse.ArgumentParser:
         "its connection carries on once it is back.",
     )
     command.add_argument("goal", metavar="GOAL")
-    command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 -40 167 7 26")
+    command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help='such as hill "[26,22]"')
+    command.add_argument(
+        "--turtles", nargs="+", type=int, metavar="ID", help="give its jobs only to these, which share the work"
+    )
     command.add_argument("--preview", action="store_true", help="only show on the page's map what its jobs would do")
     command.set_defaults(run=_set_goal)
 
@@ -195,17 +198,19 @@ def _jobs(asked: argparse.Namespace) -> int:
 
 
 def _set_goal(asked: argparse.Namespace) -> int:
-    body = {"goal": asked.goal} | _given(asked.arguments)
+    body = {"goal": asked.goal, "turtles": asked.turtles} | _given(asked.arguments)
     if asked.preview:
         shown = _request("PUT", "/goals/preview", body)
         print(f"the map shows what the goal {asked.goal} would have the turtles do, {_between(shown['bounds'])}")
         print(f"The same line without --preview sets it, and `turtles hide {asked.goal}` takes it off the map.")
         return 0
     goal = _request("POST", "/goals", body)
-    print(f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}, is set")
+    print(f"{_goal_itself(goal)}, is set")
+    if goal["problem"]:
+        print(f"it cannot go on: {goal['problem']}")
     for id in goal["held_back"]:
         print(f"turtle {id} waits for `turtles resume {id}`, since its last job ended early")
-    return 0
+    return 1 if goal["problem"] else 0
 
 
 def _hide(asked: argparse.Namespace) -> int:
@@ -227,7 +232,7 @@ def _goals(asked: argparse.Namespace) -> int:
 
 def _drop(asked: argparse.Namespace) -> int:
     goal = _request("POST", f"/goals/{asked.id}/drop")
-    print(f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}, is dropped")
+    print(f"{_goal_itself(goal)}, is dropped")
     return 0
 
 
@@ -300,7 +305,7 @@ def _job(job: dict[str, Any]) -> str:
 
 def _goal(goal: dict[str, Any]) -> str:
     jobs_done = f"{goal['jobs_done']} job{'' if goal['jobs_done'] == 1 else 's'} done"
-    parts = [f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}", jobs_done]
+    parts = [_goal_itself(goal), jobs_done]
     if goal["failures"]:
         parts.append(f"{len(goal['failures'])} failed")
     if goal["state"] != "active":
@@ -312,6 +317,11 @@ def _goal(goal: dict[str, Any]) -> str:
     else:
         parts.append(f"waiting {goal['waiting'] or 'for an idle turtle'}")
     return ", ".join(parts)
+
+
+def _goal_itself(goal: dict[str, Any]) -> str:
+    chosen = f", for turtle {', '.join(map(str, goal['chosen']))}" if goal["chosen"] else ""
+    return f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}{chosen}"
 
 
 def _given(arguments: list[str]) -> dict[str, Any]:
