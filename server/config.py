@@ -1,0 +1,35 @@
+import os
+import tomllib
+from pathlib import Path
+
+from msgspec import Struct, ValidationError, convert
+
+EXAMPLE = """\
+address = "https://turtles.example.com"
+token = "a long random string"
+"""
+
+
+class Config(Struct, frozen=True):
+    address: str
+    """What turtles connect to. A tunnel leads from here to `port`."""
+    token: str
+    port: int = 8878
+
+
+def home() -> Path:
+    return Path(os.environ.get("TURTLE_GAMBIT_HOME", "~/.turtle-gambit")).expanduser()
+
+
+def socket_path() -> Path:
+    return home() / "control.sock"
+
+
+def load() -> Config:
+    path = home() / "config.toml"
+    try:
+        return convert(tomllib.loads(path.read_text()), Config)
+    except FileNotFoundError:
+        raise SystemExit(f"{path} is missing. Create it with these two lines:\n\n{EXAMPLE}") from None
+    except (tomllib.TOMLDecodeError, ValidationError) as problem:
+        raise SystemExit(f"{path} is wrong: {problem}") from None

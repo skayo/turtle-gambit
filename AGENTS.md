@@ -2,13 +2,14 @@
 
 A control server outside Minecraft drives a fleet of CC: Tweaked turtles on an All the Mods 10 server.
 Each turtle runs the turtle program, written in Lua, which opens a WebSocket to the control server.
-Nothing is built yet.
+`docs/design.md` says what is built so far.
 
 Read the doc for the moment you are in, before you act:
 
 - Before you write or move code, read `docs/design.md`, which names the modules and the four layers of work: command, script, job, and goal.
 - Before you write Lua for a turtle, read `docs/turtle.md`.
 - Before you work on the connection between a turtle and the control server, read `docs/connection.md`.
+- Before you call a change to the turtle program or the control server done, read `docs/testing.md`, which says how to try it on real turtles without anyone in the game.
 - Before you work on a turtle making another turtle, read `docs/replication.md`.
 - Before you rely on chunk loading, claims, an Advanced Peripherals upgrade, or any other mod, read `docs/pack.md`.
 - Before you suggest, plan, or revisit a design choice, read `docs/decisions.md`.

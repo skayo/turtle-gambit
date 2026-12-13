@@ -5,10 +5,34 @@ A turtle is a robot block from the [CC: Tweaked](https://tweaked.cc) mod that mo
 Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
-The project is still being designed, and nothing is built yet.
+So far, a turtle connects, does single commands, and knows where it is after a restart.
+Everything above that, from scripts to the fleet, is still to be built.
+
+## Running it
+
+It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address that leads to port 8878 on the computer that runs it.
+[`docs/connection.md`](docs/connection.md) says how a tunnel gives it one.
+
+1. Create `~/.turtle-gambit/config.toml` with the address and a long random token:
+
+   ```toml
+   address = "https://turtles.example.com"
+   token = "a long random string"
+   ```
+
+2. Start the control server with `uv run control-server`.
+3. Print the line for a turtle with `uv run turtles install`, and type or paste it into the turtle at its normal `>` prompt, not inside `lua`.
+4. Tell the turtle where it is with `uv run turtles position ID X Y Z FACING`.
+   Look at the turtle with F3 open, and the lines under "Targeted Block" show all four.
+5. Move it with `uv run turtles send ID forward`.
+
+`uv run turtles --help` lists the other commands.
+
+## Where things are
 
 - [`docs/design.md`](docs/design.md) says how the system is organized.
 - [`docs/decisions.md`](docs/decisions.md) holds the requirements, the reason for each choice, and the choices still open.
+- [`docs/testing.md`](docs/testing.md) says how to run the tests, also against a real Minecraft server.
 - The rest of [`docs/`](docs/) holds what is known about turtles, the connection, replication, and the pack.
 - [`research/`](research/) holds the dated notes behind those docs, with their sources.
 

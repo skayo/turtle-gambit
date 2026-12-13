@@ -1,0 +1,150 @@
+"""Real turtles in a real Minecraft server. `docs/testing.md` says how to install one."""
+
+import asyncio
+import random
+import re
+import shutil
+import tempfile
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import ControlServer
+from tests.minecraft import FIELD, INSTALL, Minecraft
+
+pytestmark = [
+    pytest.mark.minecraft,
+    pytest.mark.skipif(not INSTALL.exists(), reason=f"no Minecraft server in {INSTALL}"),
+]
+
+
+@pytest.fixture
+async def minecraft() -> AsyncIterator[Minecraft]:
+    folder = Path(tempfile.mkdtemp(prefix="minecraft-"))
+    minecraft = Minecraft(folder)
+    await minecraft.start()
+    minecraft.run("gamerule spawnChunkRadius 0")
+    minecraft.run(f"forceload add {FIELD}")
+    yield minecraft
+    await minecraft.stop()
+    shutil.rmtree(folder)
+
+
+async def install(control_server: ControlServer, minecraft: Minecraft, id: int, x: int, y: int, z: int) -> None:
+    line = (await control_server.turtles("install")).text
+    minecraft.place_turtle(id, x, y, z, types=line)
+    await control_server.wait_for(f"turtle {id}, online", seconds=30)
+    await control_server.turtles("position", id, x, y, z, "north")
+
+
+async def assert_right(control_server: ControlServer, minecraft: Minecraft, id: int) -> None:
+    """The turtle stands where the control server says it does."""
+    known = await control_server.wait_for(f"turtle {id}, online", seconds=60)
+    found = re.search(r"(-?\d+) (-?\d+) (-?\d+) (\w+), fuel", known)
+    assert found, known
+    x, y, z, facing = found.groups()
+    assert minecraft.turtle_is_at(id, int(x), int(y), int(z), facing), known
+
+
+async def test_a_turtle_installs_itself_and_does_what_it_is_told(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+
+    sent = await control_server.turtles("send", 7, "forward")
+    assert (sent.text, sent.exit_code) == ("true\nturtle 7, online, 8 -60 7 north, fuel 999", 0)
+    assert minecraft.turtle_is_at(7, 8, -60, 7, "north")
+
+    await control_server.turtles("send", 7, "turnRight")
+    assert minecraft.turtle_is_at(7, 8, -60, 7, "east")
+
+    blocked = await control_server.turtles("send", 7, "down")
+    assert (blocked.text, blocked.exit_code) == (
+        'false "Movement obstructed"\nturtle 7, online, 8 -60 7 east, fuel 999',
+        1,
+    )
+    assert (await control_server.turtles("send", 7, "fly")).text == "a turtle has no action called fly"
+    assert (await control_server.turtles("send", 7, "detect")).text.startswith("false\n")
+    assert '"name": "minecraft:grass_block"' in (await control_server.turtles("send", 7, "inspectDown")).text
+
+
+async def test_a_turtle_comes_back_by_itself_after_the_control_server_restarts(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    await control_server.turtles("send", 7, "forward")
+    await control_server.stop()
+    await asyncio.sleep(3)
+    await control_server.start()
+    await assert_right(control_server, minecraft, 7)
+    assert (await control_server.turtles("send", 7, "back")).exit_code == 0
+    await assert_right(control_server, minecraft, 7)
+
+
+async def test_a_command_the_game_never_carries_out_fails_at_its_limit(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.run("tick freeze")
+    assert (await control_server.turtles("send", 7, "forward", "--limit", 2)).text == "no answer within 2 seconds"
+    minecraft.run("tick unfreeze")
+    # The move was only late, so the turtle has to come back one block further on.
+    await assert_right(control_server, minecraft, 7)
+    assert minecraft.turtle_is_at(7, 8, -60, 7, "north")
+
+
+async def crash(minecraft: Minecraft) -> None:
+    await asyncio.to_thread(minecraft.run, "save-all flush")
+    await asyncio.sleep(random.uniform(0, 2))
+    await minecraft.crash()
+    await minecraft.start()
+
+
+async def stop(minecraft: Minecraft) -> None:
+    await minecraft.stop()
+    await minecraft.start()
+
+
+async def unload(minecraft: Minecraft) -> None:
+    minecraft.run("forceload remove all")
+    await asyncio.sleep(2)
+    minecraft.run(f"forceload add {FIELD}")
+
+
+async def freeze(minecraft: Minecraft) -> None:
+    """Keeps the chunks in memory without running them, as when a player is just too far away.
+
+    A chunk two away from a loaded one is held that way, and after 5 seconds the mod shuts down the turtles in it.
+    """
+    minecraft.run("forceload add -32 -32 -32 79")
+    minecraft.run("forceload add 79 -32 79 79")
+    minecraft.run(f"forceload remove {FIELD}")
+    await asyncio.sleep(7)
+    minecraft.run(f"forceload add {FIELD}")
+    minecraft.run("forceload remove -32 -32 -32 79")
+    minecraft.run("forceload remove 79 -32 79 79")
+
+
+@pytest.mark.parametrize("interrupt", [crash, stop, unload, freeze])
+async def test_turtles_know_where_they_are_after_being_cut_off(
+    control_server: ControlServer, minecraft: Minecraft, interrupt: Callable[[Minecraft], Awaitable[None]]
+):
+    # Each turtle keeps to its own chunk, since a crash can save two copies of one that is crossing into another.
+    ids = range(1, 10)
+    for id in ids:
+        await install(control_server, minecraft, id, 16 * ((id - 1) % 3) + 8, -58, 16 * ((id - 1) // 3) + 8)
+
+    async def wander(id: int, cut_off: asyncio.Event) -> None:
+        while not cut_off.is_set():
+            for action in random.choice([["forward", "back"], ["up", "down"], ["turnLeft"], ["turnRight"]]):
+                if "offline" in (await control_server.turtles("send", id, action)).text:
+                    await asyncio.sleep(0.5)
+
+    for _ in range(3):
+        cut_off = asyncio.Event()
+        wandering = [asyncio.create_task(wander(id, cut_off)) for id in ids]
+        await asyncio.sleep(random.uniform(2, 4))
+        await interrupt(minecraft)
+        cut_off.set()
+        await asyncio.gather(*wandering)
+        for id in ids:
+            await assert_right(control_server, minecraft, id)

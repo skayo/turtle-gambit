@@ -1,7 +1,9 @@
 # How the system is organized
 
-This design was settled on 2026-12-12, and none of it is built yet.
 The reason for each choice is in `docs/decisions.md`.
+
+Built so far: the turtle program, the control server, and the command line tool, for turtles that take single commands.
+Not built yet: scripts, jobs, goals, the map, the GUI, the dig rules, the fuel rule, and everything that keeps track of an inventory.
 
 ## The modules
 
@@ -11,7 +13,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It takes a command from the control server, runs it, and reports the result.
   It also tracks the turtle's position and facing.
   It makes no decisions.
-  A small Lua file called the installer downloads it onto a turtle.
+  A small Lua file called the installer downloads it onto a turtle, as `docs/connection.md` describes.
 - **The control server** (`server/`, Python) makes the decisions.
   It holds every turtle's connection, runs the jobs, hands jobs from the goals to idle turtles, and checks every command before sending it.
 - **Scripts** (`scripts/`, Python) and **goals** (`goals/`, Python) are written by agents and run by the control server.
@@ -52,6 +54,7 @@ It has three parts:
 - **The dig rules** name the blocks no turtle breaks, such as chests and other turtles.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
 - **The stop switch** halts a turtle at once, from the GUI or the command line tool.
+  The action under way finishes, which takes at most 0.4 seconds, and every command after it is refused until someone resumes the turtle.
 
 ## When a job fails
 
@@ -62,5 +65,5 @@ The control server never starts an agent.
 ## Position
 
 The first turtle's position and facing are typed in once, by hand.
-From then on, the turtle program tracks them and saves them after every move and turn.
+From then on, the turtle program tracks them, and `docs/turtle.md` says how they survive a restart.
 Every later turtle gets its position and facing from its parent, the turtle that placed it.

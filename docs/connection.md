@@ -32,25 +32,56 @@ The address is down while the Mac sleeps.
 These limits come from the config the pack ships.
 The Minecraft server's own copy was not read, and it may differ.
 
-## What the turtle program must do
+## Messages
 
-1. Receive messages in a coroutine of its own, beside the one that runs commands, and queue each message as it arrives.
-2. Reconnect when the socket closes, waiting longer after each failed try.
-   A restart of the Minecraft server, a chunk unload, or a control server that goes away closes it.
-3. Save the turtle's position and facing to a file after each change, and read them back in `/startup.lua`.
-   After a restart, tell the control server which command was cut off.
-4. Send a short status message on a timer, since an answered ping proves that the socket is open and not that the program is running.
-5. Send a token that the control server checks.
-   Any player who can reach the turtle can read the token from its files.
-6. Split anything larger than one message.
+The control server sends one command, the turtle carries it out and answers, and only then does the next command go out.
+A turtle only ever answers.
 
-## What the control server must do
+```json
+{"id": 42, "action": "digUp", "arguments": []}
+{"id": 42, "returned": [true], "position": {"x": 120, "y": 63, "z": -40, "facing": "north"}, "fuel": 911}
+```
 
-1. Give every command an ID and a time limit, and treat silence past the limit as a failure.
-   Keep each command short, so that a turtle stops by itself soon after the control server goes quiet.
-2. Give each turtle its own queue, so that one silent turtle never holds up another.
-3. Keep the same address for good, since every turtle stores it.
-4. Mark text that came from the game, such as sign text, item names, and chat, as data before an AI agent reads it, since other players can write it.
+- `action` is a function of the [turtle API](https://tweaked.cc/module/turtle.html), and `returned` holds what that function returned.
+  The turtle program adds two actions: `setPosition`, and `status`, which does nothing.
+- An action that raises a Lua error is answered with `error` instead of `returned`.
+- `position` is left out until someone sets it, and the control server refuses to move a turtle that has none.
+
+A turtle answers as soon as it has moved, and then its animation holds it for 0.4 seconds.
+So sending one command at a time costs no speed as long as the answer and the next command take less than that together.
+On the pack's server on 2026-12-12 they took 0.1 seconds, and a turtle driven through the tunnel kept up its top speed of 2.5 moves per second.
+
+## When one side goes quiet
+
+- **A command that gets no answer** fails after 30 seconds, or after the limit given with it, and the control server hangs up.
+  The turtle misses any message that arrives while it is busy, so it must start over on a new connection.
+- **An idle turtle** is sent a `status` every 30 seconds.
+  The answer proves that its program is running, which an answered ping does not, and the traffic keeps Cloudflare from dropping the socket.
+- **A turtle that hears nothing for 90 seconds** hangs up and connects again.
+  After a failed try it waits 1 second, then 2, then 4, and so on up to 60.
+- **Every turtle has its own line of commands**, so a turtle that goes quiet holds up no other.
+
+## How a turtle gets its program
+
+`turtles install` prints the one line to type into a turtle, at its `>` prompt.
+It downloads the installer, `turtle/install.lua`, from the control server and runs it with the token.
+
+The installer saves itself as `/startup.lua`, in place of any that was there, so that it runs at every boot.
+Each time, it downloads the turtle program and runs it, and it does so again whenever the connection drops.
+So every turtle runs the program the control server has now, and restarting the control server updates them all.
+
+- The turtle sends the token when it connects, and the control server refuses a turtle without it.
+  Any player who can reach the turtle can read the token from its files.
+- The computer's ID names the turtle.
+  The control server refuses a second turtle with the ID of one that still answers.
+- Every turtle stores the address, so the address must never change.
+
+## Rules for later work
+
+- Split anything larger than one message.
+  A block scan can be.
+- Mark text that came from the game, such as sign text, item names, and chat, as data before an AI agent reads it, since other players can write it.
+  The command line tool prints what a turtle returns as JSON, so such text stays in quotes.
 
 The best known existing project, ottomated/turtle-gambit, is a separate project with the same name.
-It shows why the first three matter: its commands had no timeout, all its turtles shared one queue, and its address changed each time its tunnel restarted.
+It shows why the time limit, the separate lines, and the fixed address matter: its commands had no timeout, all its turtles shared one queue, and its address changed each time its tunnel restarted.

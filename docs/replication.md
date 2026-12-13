@@ -30,16 +30,16 @@ The pack leaves all of these recipes unchanged.
 A new turtle has no files, and the only way another turtle can put files on it is a floppy disk in a disk drive.
 
 1. The parent places the child with `turtle.place()`.
-2. The parent places a disk drive that touches the child, and drops in a floppy disk that holds a `startup.lua`.
+2. The parent places a disk drive that touches the child, and drops in a floppy disk whose `startup.lua` runs the line that `turtles install` prints.
 3. The parent turns the child on with `peripheral.call(side, "turnOn")`.
-4. The child boots and runs the disk's `startup.lua`, which is the installer.
-5. The installer downloads the turtle program from the control server with `http.get`, saves it as the child's own `/startup.lua`, sets a label, and starts it.
+4. The child boots and runs the disk's `startup.lua`, which downloads the installer and runs it.
+5. The installer saves itself as the child's own `/startup.lua`, downloads the turtle program, and starts it.
 6. The child connects to the control server, and the parent reports the child's position and facing.
 7. The parent takes back the floppy disk and the disk drive.
    This must happen before the child next reboots, since a disk's startup file runs instead of the turtle's own.
 
-Keep the installer small, since a floppy disk holds 125,000 bytes and two existing programs outgrew it.
-The turtle program must be saved on the child itself, since one project's children lost a program that lived only on the floppy disk.
+The floppy disk holds only that one line, since it fits 125,000 bytes and two existing programs outgrew it.
+The installer is saved on the child itself, since one project's children lost a program that lived only on the floppy disk.
 
 ## Fuel
 

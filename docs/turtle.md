@@ -10,6 +10,10 @@ The API reference is at <https://tweaked.cc/module/turtle.html>.
 - Its event queue holds 256 events, and it drops any past that.
 - A program that runs for 7 seconds without yielding gets the error "Too long without yielding", and the computer shuts down 1.5 seconds later.
 - Files survive a chunk unload and a server restart, and the running program does not.
+- After a crash, the world goes back to its last save, and the files do not.
+- A chunk can stay in memory without running, such as one just out of every player's reach.
+  The turtles in it stand still, and after 5 seconds the mod shuts their computers down.
+  When the chunk runs again, each turtle carries out the last action it was given and then boots.
 - A turtle that was on turns itself back on when its chunk loads.
   It runs the `startup` file on an attached disk drive if there is one, and otherwise its own `/startup.lua`.
 - Any player who can reach a turtle can open it and read its files.
@@ -18,7 +22,8 @@ The API reference is at <https://tweaked.cc/module/turtle.html>.
 
 Every turtle function, such as a move, waits for a `turtle_response` event.
 If the program has only one coroutine, any other event that arrives during that wait, such as `websocket_message`, is lost.
-Run each listener in its own coroutine under `parallel`, which hands every coroutine the events it is waiting for.
+A program that must hear one gives each listener its own coroutine under `parallel`, which hands every coroutine the events it is waiting for.
+The turtle program needs none, since the control server sends nothing while the turtle is busy.
 
 ## Body
 
@@ -46,6 +51,8 @@ Run each listener in its own coroutine under `parallel`, which hands every corou
 
 - A move fails, with a reason, when a block or an entity is in the way.
 - A move into a chunk that is not loaded fails with "Cannot leave loaded world".
+- A move into a chunk that is loaded and not running succeeds, and the turtle then stands still there until something runs the chunk.
+  This happened two chunks past the last one a `/forceload` covered.
 
 ## Digging
 
@@ -63,6 +70,36 @@ Run each listener in its own coroutine under `parallel`, which hands every corou
 - `gps.locate()` works out the coordinates and not the facing.
   It needs four host computers in loaded chunks, and a modem in one of the turtle's upgrade slots.
 - **Untested:** a turtle placed by another turtle sits one block away in the direction it was placed, and faces the same way as its parent.
+
+## How the turtle program keeps its position
+
+The turtle program counts its own moves and turns, and writes the result to two places after each one:
+
+- **Its label**, such as `120 63 -40 N`.
+  Minecraft saves the label together with the turtle, so the two agree even after a crash.
+  A player who looks at the turtle sees it.
+- **The file `/position`**, with the same text.
+  A new label takes effect at the turtle's next tick, so a turtle whose chunk stops running before then misses it.
+  That turtle still carries out its last action when the chunk runs again, and only the file tells of it.
+
+When the program starts, it goes by the label if the turtle was loaded from the world's save, and by the file if the turtle stayed in memory.
+The mod numbers a turtle's commands from 1 each time the turtle is loaded, so the number of the program's first command tells which it was.
+
+A restart can cut an action off half way:
+
+- **A move** costs 1 fuel, so the fuel tells whether it happened.
+  Before a move, the program adds the move and the last two digits of the fuel, as in `120 63 -40 N f11`.
+- **A turn** costs nothing, so nothing would tell.
+  The program waits until the turtle is idle, and then changes the label and turns in the same tick, so that a save holds both or neither.
+  This makes each turn 1 tick slower.
+
+Two things it cannot notice:
+
+- A turtle that a player moves, by hand or by breaking and placing it, keeps its old label, so its position must be set again.
+- A crash can save two copies of a turtle that was crossing into another chunk, or none, since Minecraft saves each chunk by itself.
+
+`tests/test_in_minecraft.py` checks all of this on real turtles, by crashing, restarting, and unloading a Minecraft server while they work.
+On the pack's server, a turtle whose chunk unloaded in the middle of a turn came back on 2026-12-12 with the right position and facing.
 
 ## Ownership
 

@@ -39,6 +39,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The control server runs on a Mac while it is tested, behind a tunnel at a subdomain of an existing personal site.
 - The control server makes the decisions and a turtle only runs commands, so that nearly all code runs and is tested on the Mac, and a turtle stops soon after its connection drops.
 - Agents write the scripts and goals, and nothing calls an agent while they run, so the system never spends tokens on its own.
+- A command names one function of the turtle API instead of carrying Lua code, so that the control server can read every command and refuse it.
+- A turtle keeps its position in its label, since Minecraft saves the label together with the turtle, at the cost of naming turtles in the game.
 - Scripts run inside the control server and never in an agent's shell, so there is one place to log, check, and stop what they do.
 - Scripts are Python to keep them apart from the GUI's TypeScript, and the control server is Python because scripts run inside it.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
