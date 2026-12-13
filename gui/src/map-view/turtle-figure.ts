@@ -7,6 +7,7 @@ import {
   Mesh,
   ShaderMaterial,
   Sphere,
+  Vector2,
   Vector3,
 } from "three";
 import { type Quad, sideOf } from "../shape.ts";
@@ -15,9 +16,10 @@ import type { Turtle } from "../turtle.ts";
 import type { Facing } from "../world.ts";
 import { progressOf } from "./motion.ts";
 import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
-import { MARKS_TURTLE } from "./turtle-mark.ts";
+import { AROUND_HIDDEN, MARKS_HIDDEN, MARKS_IN_SIGHT } from "./turtle-mark.ts";
 
 const MOVE_MS = 400;
+const GLOW_PX = 2;
 const REACH = 2; // of a turtle and its next move, in blocks
 
 const YAW: Record<Facing, number> = {
@@ -32,7 +34,8 @@ const vertexShader = /* glsl */ `
   attribute vec3 color;
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  // Or a pixel on an edge could show what's beside the face's piece of the picture.
+  centroid varying vec2 vAt;
 
   // The game lights what moves with two lamps overhead, and not by its sides.
   const vec3 LAMP = normalize(vec3(0.2, 1.0, -0.7));
@@ -45,29 +48,61 @@ const vertexShader = /* glsl */ `
     vColor = color * min(0.4 + 0.6 * lamps, 1.0);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = mix(-gl_Position.w, gl_Position.z, DEPTH);
   }
 `;
 
 const fragmentShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  centroid varying vec2 vAt;
 
   ${PICTURE}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    gl_FragColor = vec4(shown.rgb * vColor, 1.0);
+    gl_FragColor = vec4(shown.rgb * vColor, OPACITY);
   }
 `;
 
-/** The turtle on the map, as the mod draws it, with what it carries. */
+const IN_SIGHT = { DEPTH: "1.0", OPACITY: "1.0" };
+// Pressed flat against the view, so that it's in front of every block, while its
+// near side still hides its far one.
+const HIDDEN = { DEPTH: "0.05", OPACITY: "0.65" };
+
+// Moves every corner away from the turtle's middle on the screen, and not in the
+// world, so that the line is as wide from any distance.
+const glowVertexShader = /* glsl */ `
+  uniform vec2 size;
+
+  void main() {
+    mat4 toScreen = projectionMatrix * modelViewMatrix;
+    vec4 middle = toScreen * vec4(0.0, 0.0, 0.0, 1.0);
+    vec4 corner = toScreen * vec4(position, 1.0);
+    vec2 away = (corner.xy / corner.w - middle.xy / middle.w) * size;
+    vec2 pixel = 2.0 / size;
+    corner.xy += normalize(away) * ${GLOW_PX.toFixed(1)} * pixel * corner.w;
+    gl_Position = corner;
+  }
+`;
+
+const glowFragmentShader = /* glsl */ `
+  void main() {
+    gl_FragColor = vec4(1.0);
+  }
+`;
+
+/**
+ * The turtle on the map, as the mod draws it, with what it carries. It shows
+ * faintly through whatever hides it, with a line around it like the one that the
+ * game draws around a glowing player.
+ */
 export class TurtleFigure {
   readonly object = new Group();
 
   private readonly textures: Textures;
-  private readonly body: Mesh<BufferGeometry, ShaderMaterial>;
+  private readonly layers: readonly Mesh<BufferGeometry, ShaderMaterial>[];
   private look = "";
   private moving: readonly number[] = [];
   private readonly start = new Vector3();
@@ -79,18 +114,24 @@ export class TurtleFigure {
 
   constructor(textures: Textures, { uniforms }: SheetPictures) {
     this.textures = textures;
-    this.body = new Mesh(
-      new BufferGeometry(),
+    const picture = { uniforms, vertexShader, fragmentShader };
+    const size = { value: new Vector2() };
+    const materials = [
+      new ShaderMaterial({ ...picture, defines: IN_SIGHT, ...MARKS_IN_SIGHT }),
+      new ShaderMaterial({ ...picture, defines: HIDDEN, ...MARKS_HIDDEN }),
       new ShaderMaterial({
-        uniforms,
-        vertexShader,
-        fragmentShader,
-        ...MARKS_TURTLE,
+        uniforms: { size },
+        vertexShader: glowVertexShader,
+        fragmentShader: glowFragmentShader,
+        ...AROUND_HIDDEN,
       }),
-    );
-    // After every solid block, so that it marks only where nothing hides it.
-    this.body.renderOrder = 1;
-    this.object.add(this.body);
+    ];
+    this.layers = materials.map((material) => new Mesh(undefined, material));
+    this.layers.forEach((layer, i) => {
+      layer.renderOrder = i + 1; // after every solid block, and then in turn
+      layer.onBeforeRender = (renderer) => renderer.getSize(size.value);
+    });
+    this.object.add(...this.layers);
     this.object.visible = false;
   }
 
@@ -129,7 +170,8 @@ export class TurtleFigure {
 
   /** The animations on what it carries, if it's in view. */
   movingIn(view: Frustum): readonly number[] {
-    return view.intersectsObject(this.body) ? this.moving : [];
+    const isInView = this.layers.some((layer) => view.intersectsObject(layer));
+    return isInView ? this.moving : [];
   }
 
   private dress(turtle: Turtle): void {
@@ -137,8 +179,11 @@ export class TurtleFigure {
     if (look === this.look) return;
     this.look = look;
     const quads = this.textures.turtleOf(turtle);
-    this.body.geometry.dispose();
-    this.body.geometry = geometryOf(quads);
+    const geometry = geometryOf(quads);
+    for (const layer of this.layers) {
+      layer.geometry.dispose();
+      layer.geometry = geometry;
+    }
     this.moving = quads.flatMap(({ tile: [, , , , moving] }) => moving ?? []);
   }
 }
