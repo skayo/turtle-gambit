@@ -110,7 +110,7 @@ async def test_turtles_dig_only_in_the_chunks_that_the_config_names(control_serv
     await turtle.leave()
     await control_server.stop()
     with (control_server.home / "config.toml").open("a") as config:
-        config.write("dig_in_chunks = [[-1, 0], [0, 1]]\n")
+        config.write("dig_in_chunks = [[[-1, 0], [0, 1]], [[5, 5], [5, 5]]]\n")
     await control_server.start()
     await turtle.connect()
     await control_server.wait_for("turtle 7, online")
@@ -126,6 +126,8 @@ async def test_turtles_dig_only_in_the_chunks_that_the_config_names(control_serv
     assert not await digs_at(16, 32)
     assert not await digs_at(0, 0)
     assert not await digs_at(0, 33)
+    assert await digs_at(80, 81)
+    assert not await digs_at(64, 81)
 
 
 async def test_a_turtle_without_an_empty_slot_does_not_dig(control_server: ControlServer, turtle: FakeTurtle):

@@ -12,7 +12,21 @@ from aiohttp.web import WebSocketResponse
 from server.connection import CommandFailed, Connection, ConnectionLost
 from server.feed import Feed
 from server.map import Map
-from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Scan, Side, chunk_of, written
+from server.messages import (
+    AIR,
+    Area,
+    Block,
+    Chunk,
+    Command,
+    Move,
+    Place,
+    Position,
+    Result,
+    Scan,
+    Side,
+    chunk_of,
+    written,
+)
 from server.store import LoggedCommand, State, Store
 from server.way import distance, fewest_moves
 
@@ -83,7 +97,7 @@ class Turtle:
         map: Map,
         feed: Feed,
         never_dig: set[str],
-        dig_in_chunks: tuple[Chunk, Chunk] | None,
+        dig_in_chunks: tuple[Area, ...],
     ):
         self.state = state
         self._store = store
@@ -236,10 +250,10 @@ class Turtle:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
 
     def _may_dig_in(self, chunk: Chunk) -> bool:
-        if self._dig_in_chunks is None:
-            return True
-        (west, north), (east, south) = self._dig_in_chunks
-        return west <= chunk[0] <= east and north <= chunk[1] <= south
+        return not self._dig_in_chunks or any(
+            west <= chunk[0] <= east and north <= chunk[1] <= south
+            for (west, north), (east, south) in self._dig_in_chunks
+        )
 
     async def _moves_between(self, start: Place, goal: Place) -> int:
         """Along places known to be open, or in a straight line if those don't connect the two."""
@@ -359,7 +373,7 @@ class Fleet:
         map: Map,
         feed: Feed,
         never_dig: Iterable[str],
-        dig_in_chunks: tuple[Chunk, Chunk] | None = None,
+        dig_in_chunks: tuple[Area, ...] = (),
     ):
         self.map = map
         self._store = store

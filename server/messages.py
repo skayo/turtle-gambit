@@ -11,6 +11,9 @@ type Place = tuple[int, int, int]
 type Chunk = tuple[int, int]
 """The x and z of a chunk, as F3 shows them, which count in steps of 16 blocks."""
 
+type Area = tuple[Chunk, Chunk]
+"""A rectangle of chunks, by its northwest and its southeast corner."""
+
 # In the game, x grows to the east, y up, and z to the south.
 AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
 

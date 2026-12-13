@@ -5,7 +5,7 @@ from typing import Annotated
 
 from msgspec import Meta, Struct, ValidationError, convert
 
-from server.messages import Chunk
+from server.messages import Area
 
 EXAMPLE = """\
 address = "https://turtles.example.com"
@@ -22,8 +22,8 @@ class Config(Struct, frozen=True):
     """What a browser on this computer opens. Nothing outside may reach it."""
     never_dig: tuple[Annotated[str, Meta(pattern=r"^#?[a-z0-9_.-]+:[a-z0-9_./-]+$")], ...] = ()
     """More blocks that no turtle digs, by name or by tag, such as "minecraft:bookshelf" or "#minecraft:logs"."""
-    dig_in_chunks: tuple[Chunk, Chunk] | None = None
-    """The only chunks that turtles dig in: the northwest and the southeast corner of a rectangle."""
+    dig_in_chunks: tuple[Area, ...] = ()
+    """The only chunks that turtles dig in. Without any here, they dig everywhere."""
 
 
 def home() -> Path:
