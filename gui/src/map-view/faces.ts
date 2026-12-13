@@ -1,16 +1,22 @@
-import { Color } from "three";
-import type { SeenWorld, Sight } from "../seen-world.ts";
+import { across, type BlockShapes, isFlush } from "../block-shapes.ts";
+import type { SeenWorld } from "../seen-world.ts";
 import {
-  boxFace,
+  CLEAR,
   DIRECTIONS,
   type Direction,
-  type Point,
-  type Tile,
+  opposite,
+  plainBox,
+  type Quad,
+  quadsOf,
+  sideOf,
   WHITE,
-  WHOLE_PICTURE,
+  WHOLE_BLOCK,
 } from "../shape.ts";
-import type { Textures } from "../textures.ts";
-import { type Block, type Position, plus, SIDES } from "../world.ts";
+import { type Position, plus } from "../world.ts";
+
+/** The kinds of face, in the order they're drawn. */
+export const KINDS = ["solid", "clear", "unseen"] as const;
+type Kind = (typeof KINDS)[number];
 
 /** What a mesh of faces needs, with four entries in a row for each face. */
 export type Faces = {
@@ -18,13 +24,9 @@ export type Faces = {
   uv: number[];
   tile: number[];
   color: number[];
-  /** The corners of every triangle, for the blocks and for the unseen walls. */
-  blocks: number[];
-  unseen: number[];
+  /** The corners of every triangle. */
+  triangles: Record<Kind, number[]>;
 };
-
-type Seen = Pick<SeenWorld, "blockAt">;
-type Paint = { tile: Tile; color: readonly number[] };
 
 /** How bright the game draws each side of a block. */
 const SHADE: Record<Direction, number> = {
@@ -37,87 +39,113 @@ const SHADE: Record<Direction, number> = {
 };
 const LIGHT_PAST_A_BLOCK = 0.2;
 
-const UNSEEN: Paint = { tile: WHITE, color: rgbOf("#08090b") };
+const [X, Y, Z] = [
+  { x: 1, y: 0, z: 0 },
+  { x: 0, y: 1, z: 0 },
+  { x: 0, y: 0, z: 1 },
+];
 
-const SIDES_OF_CUBE = DIRECTIONS.map((direction, i) => ({
-  direction,
-  toward: SIDES[i] as Position,
-  corners: boxFace(direction, [0, 0, 0], [1, 1, 1]),
+const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
+  ...quad,
+  color: [0.03, 0.035, 0.043] as const,
 }));
-type SideOfCube = (typeof SIDES_OF_CUBE)[number];
-
-/** A block shows a face only toward open space. */
-export function showsFace(block: Sight, beyond: Sight): block is Block {
-  return Boolean(block) && beyond === null;
-}
 
 /**
- * The faces that spectator mode shows of some cells, measured from an origin.
- * From inside the rock the near walls of a tunnel are gone and the far ones
- * aren't. Where no turtle has looked beyond open space, there's a dark wall.
+ * The faces that spectator mode shows. A block shows a face unless the block
+ * beside it hides it, and rock that no turtle has looked at counts as hiding
+ * it. So from inside the rock the near walls of a tunnel are gone and the far
+ * ones aren't.
  */
 export class FaceBuilder {
-  private readonly seen: Seen;
-  private readonly textures: Pick<Textures, "lookOf">;
+  private readonly seen: Pick<SeenWorld, "blockAt">;
+  private readonly shapes: BlockShapes;
 
-  constructor(seen: Seen, textures: Pick<Textures, "lookOf">) {
+  constructor(seen: Pick<SeenWorld, "blockAt">, shapes: BlockShapes) {
     this.seen = seen;
-    this.textures = textures;
+    this.shapes = shapes;
   }
 
+  /** The faces that show of the block in a cell. */
+  facesAt(cell: Position): readonly Quad[] {
+    const block = this.seen.blockAt(cell);
+    if (!block) return [];
+    const beside = DIRECTIONS.map((side) => {
+      const next = plus(cell, sideOf(side));
+      return {
+        next,
+        sight: this.seen.blockAt(next),
+        isWall: this.isSolid(next),
+      };
+    });
+    const isBuried = beside.every(({ isWall }) => isWall);
+    if (isBuried && this.shapes.isSolid(block)) return [];
+
+    return this.shapes.at(block, cell).quads.filter((quad) => {
+      const past =
+        quad.hiddenFrom && beside[DIRECTIONS.indexOf(quad.hiddenFrom)];
+      if (!past) return true;
+      const { next, sight, isWall } = past;
+      if (isWall) return false;
+      if (!sight) return true;
+      // Leaves show through each other, unlike glass.
+      const isOneBody = sight.name === block.name && !/leaves/.test(block.name);
+      return !this.shapes.at(sight, next).hides(quad, isOneBody);
+    });
+  }
+
+  /** A mesh of some cells, measured from an origin. */
   facesOf(cells: Iterable<Position>, origin: Position): Faces {
     const faces: Faces = {
       position: [],
       uv: [],
       tile: [],
       color: [],
-      blocks: [],
-      unseen: [],
+      triangles: { solid: [], clear: [], unseen: [] },
     };
     for (const cell of cells) {
-      const block = this.seen.blockAt(cell);
-      for (const side of SIDES_OF_CUBE) {
-        const next = plus(cell, side.toward);
-        const beyond = this.seen.blockAt(next);
-        if (showsFace(block, beyond)) {
-          const paint = this.paintOf(block, side.direction);
-          faces.blocks.push(...this.add(faces, origin, cell, side, paint));
-        } else if (block === null && beyond === undefined) {
-          const back = opposite(side);
-          faces.unseen.push(...this.add(faces, origin, next, back, UNSEEN));
-        }
+      for (const quad of this.facesAt(cell)) {
+        const kind = quad.tile[3] === CLEAR ? "clear" : "solid";
+        faces.triangles[kind].push(...this.add(faces, quad, cell, origin));
+      }
+      for (const [quad, next] of this.unseenWallsOf(cell)) {
+        faces.triangles.unseen.push(...this.add(faces, quad, next, origin));
       }
     }
     return faces;
   }
 
-  private paintOf(block: Block, direction: Direction): Paint {
-    const { tiles, color } = this.textures.lookOf(block.name);
-    const [top, side, bottom] = tiles;
-    const tile =
-      direction === "up" ? top : direction === "down" ? bottom : side;
-    return { tile, color: rgbOf(color) };
+  /** A dark wall wherever you could look past a cell to where no turtle has. */
+  private unseenWallsOf(cell: Position): [Quad, Position][] {
+    const block = this.seen.blockAt(cell);
+    return DIRECTIONS.flatMap((side): [Quad, Position][] => {
+      const next = plus(cell, sideOf(side));
+      if (this.seen.blockAt(next) !== undefined) return [];
+      if (block && this.shapes.at(block, cell).closes(side)) return [];
+      const wall = UNSEEN[DIRECTIONS.indexOf(opposite(side))];
+      return wall ? [[wall, next]] : [];
+    });
   }
 
   /** Adds one face and returns its two triangles. */
   private add(
     faces: Faces,
-    origin: Position,
+    quad: Quad,
     cell: Position,
-    side: SideOfCube,
-    { tile, color }: Paint,
+    origin: Position,
   ): number[] {
     const first = faces.position.length / 3;
-    const light = this.lightAtCorners(cell, side);
-    side.corners.forEach(([x, y, z], i) => {
+    const [column, row, width] = quad.tile;
+    const light = this.lightOn(quad, cell);
+    quad.corners.forEach(([x, y, z], i) => {
+      const bright = light[i] ?? 1;
       faces.position.push(
         cell.x - origin.x + x - 0.5,
         cell.y - origin.y + y - 0.5,
         cell.z - origin.z + z - 0.5,
       );
-      faces.uv.push(...(WHOLE_PICTURE[i] ?? []));
-      faces.tile.push(...tile);
-      faces.color.push(...color.map((c) => c * (light[i] ?? 1)));
+      faces.uv.push(...(quad.uv[i] ?? []));
+      faces.tile.push(column, row, width);
+      faces.color.push(...quad.color.map((channel) => channel * bright));
     });
 
     // Cut along the brighter diagonal, so a dark corner shades evenly.
@@ -126,53 +154,45 @@ export class FaceBuilder {
     return cut.map((corner) => first + corner);
   }
 
-  // The game's smooth lighting: a corner is as bright as the average of the four
-  // cells that meet there in front of the face. One of them is open.
-  private lightAtCorners(cell: Position, side: SideOfCube): number[] {
-    const front = plus(cell, side.toward);
-    return side.corners.map((corner) => {
-      const [one, other] = stepsAlong(side, corner);
-      const isOneSolid = this.isSolid(plus(front, one));
-      const isOtherSolid = this.isSolid(plus(front, other));
-      const isDiagonalSolid =
-        (isOneSolid && isOtherSolid) ||
-        this.isSolid(plus(plus(front, one), other));
-      const solid = [isOneSolid, isOtherSolid, isDiagonalSolid].filter(Boolean);
-      const dark = solid.length * (1 - LIGHT_PAST_A_BLOCK);
-      return SHADE[side.direction] * (1 - dark / 4);
+  // The game's smooth lighting: the corner of a cell is as bright as the average
+  // of the four cells that meet there in front of the face. One of them is open.
+  // A face smaller than a whole side takes its light from between the corners.
+  private lightOn(quad: Quad, cell: Position): number[] {
+    const { direction, corners } = quad;
+    const shade = quad.isEvenlyLit ? 1 : SHADE[direction];
+    if (quad.staysBright) return corners.map(() => shade);
+
+    const toward = sideOf(direction);
+    const front = isFlush(quad) ? plus(cell, toward) : cell;
+    const [one, other] = toward.x ? [Z, Y] : toward.y ? [X, Z] : [X, Y];
+    const lightAt = (a: number, b: number) => {
+      const isSolid = (p: number, q: number) =>
+        this.isSolid({
+          x: front.x + one.x * p + other.x * q,
+          y: front.y + one.y * p + other.y * q,
+          z: front.z + one.z * p + other.z * q,
+        });
+      const [beside, above] = [isSolid(a, 0), isSolid(0, b)];
+      const isCornerSolid = (beside && above) || isSolid(a, b);
+      const solid = Number(beside) + Number(above) + Number(isCornerSolid);
+      return shade * (1 - (solid * (1 - LIGHT_PAST_A_BLOCK)) / 4);
+    };
+    const [low, high] = [
+      [lightAt(-1, -1), lightAt(1, -1)],
+      [lightAt(-1, 1), lightAt(1, 1)],
+    ] as const;
+    return corners.map((corner) => {
+      const [u, v] = across(direction, corner);
+      return mix(mix(...low, u), mix(...high, u), v);
     });
   }
 
   private isSolid(cell: Position): boolean {
-    return this.seen.blockAt(cell) !== null;
+    const block = this.seen.blockAt(cell);
+    return block ? this.shapes.isSolid(block) : block === undefined;
   }
 }
 
-/** The two steps across a face that lead from its middle toward a corner. */
-function stepsAlong(
-  { toward }: SideOfCube,
-  [x, y, z]: Point,
-): [Position, Position] {
-  const across = [
-    { x: x * 2 - 1, y: 0, z: 0 },
-    { x: 0, y: y * 2 - 1, z: 0 },
-    { x: 0, y: 0, z: z * 2 - 1 },
-  ].filter(
-    (step) => !(step.x * toward.x + step.y * toward.y + step.z * toward.z),
-  );
-  return across as [Position, Position];
-}
-
-function opposite({ toward }: SideOfCube): SideOfCube {
-  const back = SIDES_OF_CUBE.find(
-    (side) =>
-      side.toward.x === -toward.x &&
-      side.toward.y === -toward.y &&
-      side.toward.z === -toward.z,
-  );
-  return back as SideOfCube;
-}
-
-function rgbOf(color: string): readonly number[] {
-  return new Color(color).convertLinearToSRGB().toArray();
+function mix(from: number, to: number, share: number): number {
+  return from + (to - from) * Math.min(Math.max(share, 0), 1);
 }

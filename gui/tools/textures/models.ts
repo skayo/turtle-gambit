@@ -1,152 +1,175 @@
 import {
-  boxFace,
+  type Box,
+  type BoxFace,
   DIRECTIONS,
   type Direction,
-  type Point,
-  type Quad,
-  WHOLE_PICTURE,
+  pieceOver,
+  plainBox,
+  WHOLE_BLOCK,
 } from "../../src/shape.ts";
+import { modelDrawnInCode } from "./drawn-in-code.ts";
 import { type Json, type Pack, withNamespace } from "./pack.ts";
 
-export type Face = { texture: string; isTinted: boolean };
-export type ModelQuad = Omit<Quad, "tile"> & Face;
-export type Faces = { top: Face; side: Face; bottom: Face };
+/** A block model, with each picture it uses listed once. */
+export type Model = { boxes: Box[]; textures: string[] };
 
-type Model = { textures: Record<string, Json>; elements: Json[] };
-
-/** The textures on a block's top, side, and bottom, as the game draws them. */
-export function facesOf(pack: Pack, block: string): Faces | undefined {
-  const id = firstModel(pack.blocks.get(block));
-  if (!id) return undefined;
-  const model = modelOf(pack, id);
-  const body = model.elements.toSorted((a, b) => volumeOf(b) - volumeOf(a))[0];
-
-  const onBody = (...directions: string[]): Face | undefined => {
-    for (const direction of directions) {
-      const face = body?.faces?.[direction];
-      const texture = textureOf(pack, model, face?.texture);
-      if (texture) return { texture, isTinted: face.tintindex !== undefined };
-    }
-  };
-  const side = onBody("north", "south", "west", "east") ?? anyFace(pack, model);
-  if (!side) return undefined;
-  return {
-    top: onBody("up") ?? side,
-    side,
-    bottom: onBody("down") ?? onBody("up") ?? side,
-  };
-}
-
-/** Every face of a block model, each with the part of a texture it shows. */
-export function quadsOf(pack: Pack, id: string): ModelQuad[] {
-  const model = modelOf(pack, id);
-  return model.elements.flatMap(({ from, to, faces }) =>
-    DIRECTIONS.flatMap((direction) => {
-      const face = faces?.[direction];
-      const texture = textureOf(pack, model, face?.texture);
-      if (!texture) return [];
-      const uv = face.uv ?? uvFrom(direction, from, to);
-      return {
-        direction,
-        corners: boxFace(direction, inBlocks(from), inBlocks(to)),
-        uv: cornersOn(uv, face.rotation ?? 0),
-        texture,
-        isTinted: face.tintindex !== undefined,
-      };
-    }),
-  );
+/** A block model as the game puts it together out of a file and its parents. */
+export function modelOf(pack: Pack, id: string): Model {
+  return modelDrawnInCode(id) ?? read(pack, { parent: id });
 }
 
 /** The flat pictures that make up an item's icon, or none if it's a block. */
 export function layersOf(pack: Pack, item: string): string[] {
-  const [namespace, path] = item.split(":");
-  const model = modelOf(pack, `${namespace}:item/${path}`);
+  const parent = item.replace(":", ":item/");
+  const textures = texturesOf(familyOf(pack, { parent }));
   const layers: string[] = [];
   for (let i = 0; ; i++) {
-    const texture = textureOf(pack, model, `#layer${i}`);
+    const texture = textureOf(pack, textures, `#layer${i}`);
     if (!texture) return layers;
     layers.push(texture);
   }
 }
 
-function firstModel(state: Json): string | undefined {
-  const choices = state?.multipart
-    ? state.multipart.map((part: Json) => part.apply)
-    : Object.values(state?.variants ?? {});
-  const [first] = [choices[0]].flat();
-  return first?.model && withNamespace(first.model);
+/** How far an item's model is turned from the usual view in an inventory. */
+export function guiTurnOf(pack: Pack, model: string): number {
+  const family = familyOf(pack, { parent: model });
+  const gui = family.find(({ display }) => display?.gui)?.display.gui;
+  const degrees = 225 - (gui?.rotation?.[1] ?? 225);
+  return (Math.round(degrees / 90) + 4) % 4;
 }
 
-function modelOf(pack: Pack, id: string): Model {
-  const model: Model = { textures: {}, elements: [] };
+function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
+  const family = familyOf(pack, json);
+  const named = texturesOf(family);
+  const elements = family.find((model) => model.elements?.length)?.elements;
+  const staysBright = family.some((model) => model.ambientocclusion === false);
+
+  const textures: string[] = [];
+  const numberOf = (name: Json): number | undefined => {
+    const texture = textureOf(pack, named, name);
+    if (!texture) return undefined;
+    if (!textures.includes(texture)) textures.push(texture);
+    return textures.indexOf(texture);
+  };
+  if (elements) {
+    const boxes = elements.map((e: Json) => boxOf(e, numberOf, staysBright));
+    return { boxes, textures };
+  }
+
+  const parts = partsOf(pack, family);
+  // A few mods' models name themselves.
+  const path = [...inside, json.parent];
+  const isNew = ({ parent }: Json) => !parent || !path.includes(parent);
+  const whole = joined(
+    parts.filter(isNew).map((part) => read(pack, part, path)),
+  );
+  if (whole.boxes.length > 0) return whole;
+
+  // A mod draws this one in code, so it's a cube in any picture it names.
+  const any = ["front", "side", "all", "texture", "particle"];
+  const picture = [...any, ...Object.keys(named)].find(
+    (name) => textureOf(pack, named, `#${name}`) !== undefined,
+  );
+  if (!picture) return { boxes: [], textures };
+  numberOf(`#${picture}`);
+  return { boxes: [plainBox(...WHOLE_BLOCK)], textures };
+}
+
+function boxOf(
+  element: Json,
+  numberOf: (texture: Json) => number | undefined,
+  staysBright: boolean,
+): Box {
+  const { from, to, rotation, shade } = element;
+  const box: Box = { from, to, faces: [] };
+  if (rotation?.angle) {
+    const { origin = [8, 8, 8], axis, angle, rescale } = rotation;
+    box.tilt = { origin, axis, angle, ...(rescale && { stretch: true }) };
+  }
+  if (shade === false) box.isEvenlyLit = true;
+  if (staysBright) box.staysBright = true;
+
+  box.faces = DIRECTIONS.flatMap((direction): BoxFace[] => {
+    const face = element.faces?.[direction];
+    const tile = face && numberOf(face.texture);
+    if (tile === undefined) return [];
+    const usual = pieceOver(direction, box);
+    const isUsual = usual.every((end, i) => end === (face.uv?.[i] ?? end));
+    const piece: number[] = isUsual ? [] : face.uv;
+    const hiddenFrom = DIRECTIONS.includes(face.cullface)
+      ? face.cullface
+      : null;
+    const quarters = ((face.rotation ?? 0) / 90) % 4;
+    const isTinted = (face.tintindex ?? -1) >= 0;
+    return [
+      [direction, tile, hiddenFrom as Direction, isTinted, quarters, ...piece],
+    ];
+  });
+  return box;
+}
+
+/** A model and its parents, the youngest first. */
+function familyOf(pack: Pack, json: Json): Json[] {
+  const family: Json[] = [json];
   const seen = new Set<string>();
-  for (let next: string | undefined = id; next && !seen.has(next); ) {
-    seen.add(next);
-    const json: Json = pack.models.get(next);
-    model.textures = { ...json?.textures, ...model.textures };
-    if (model.elements.length === 0) model.elements = json?.elements ?? [];
-    next = json?.parent && withNamespace(json.parent);
+  for (let parent = json.parent; parent; ) {
+    const id = withNamespace(parent);
+    if (seen.has(id)) break;
+    seen.add(id);
+    const model = pack.models.get(id);
+    if (!model) break;
+    family.push(model);
+    parent = model.parent;
   }
-  return model;
+  return family;
 }
 
-function anyFace(pack: Pack, model: Model): Face | undefined {
-  const keys = ["front", "side", "all", "texture", "particle"];
-  for (const key of [...keys, ...Object.keys(model.textures)]) {
-    const texture = textureOf(pack, model, `#${key}`);
-    if (texture) return { texture, isTinted: false };
-  }
+function texturesOf(family: readonly Json[]): Record<string, Json> {
+  return Object.assign({}, ...family.map((m) => m.textures).toReversed());
 }
 
-function textureOf(pack: Pack, model: Model, name: Json): string | undefined {
+/** The models that a mod's loader puts together into one, wherever it names them. */
+function partsOf(pack: Pack, family: readonly Json[]): Json[] {
+  for (const { loader, children, parent, textures, ...rest } of family) {
+    if (!loader) continue;
+    const parts = Object.values(children ?? rest).flatMap((part): Json[] => {
+      if (typeof part !== "string") return isModel(part) ? [part] : [];
+      return pack.models.has(withNamespace(part)) ? [{ parent: part }] : [];
+    });
+    if (parts.length > 0) return parts;
+  }
+  return [];
+}
+
+function isModel(part: Json): boolean {
+  return Boolean(part?.parent || part?.elements || part?.loader);
+}
+
+function joined(models: readonly Model[]): Model {
+  const textures = [...new Set(models.flatMap((model) => model.textures))];
+  const boxes = models.flatMap((model) =>
+    model.boxes.map((box) => ({
+      ...box,
+      faces: box.faces.map(([direction, tile, ...rest]): BoxFace => {
+        const texture = model.textures[tile] ?? "";
+        return [direction, textures.indexOf(texture), ...rest];
+      }),
+    })),
+  );
+  return { boxes, textures };
+}
+
+function textureOf(
+  pack: Pack,
+  textures: Record<string, Json>,
+  name: Json,
+): string | undefined {
   for (let hops = 0; typeof name === "string" && hops < 10; hops++) {
     if (!name.startsWith("#")) {
       const id = withNamespace(name);
       return pack.hasTexture(id) ? id : undefined;
     }
-    const next = model.textures[name.slice(1)];
+    const next = textures[name.slice(1)];
     name = next?.sprite ?? next;
   }
-}
-
-function inBlocks([x, y, z]: Point): Point {
-  return [x / 16, y / 16, z / 16];
-}
-
-// A face without its own piece of the picture shows the piece it would cover if
-// the picture were laid over that whole side of the block.
-function uvFrom(
-  direction: Direction,
-  [x0, y0, z0]: Point,
-  [x1, y1, z1]: Point,
-): number[] {
-  switch (direction) {
-    case "up":
-      return [x0, z0, x1, z1];
-    case "down":
-      return [x0, 16 - z1, x1, 16 - z0];
-    case "north":
-      return [16 - x1, 16 - y1, 16 - x0, 16 - y0];
-    case "south":
-      return [x0, 16 - y1, x1, 16 - y0];
-    case "west":
-      return [z0, 16 - y1, z1, 16 - y0];
-    case "east":
-      return [16 - z1, 16 - y1, 16 - z0, 16 - y0];
-  }
-}
-
-function cornersOn(
-  [left = 0, top = 0, right = 16, bottom = 16]: number[],
-  rotation: number,
-): Quad["uv"] {
-  const piece = WHOLE_PICTURE.map(
-    ([u, v]) => [(u ? right : left) / 16, (v ? bottom : top) / 16] as const,
-  );
-  const turns = rotation / 90;
-  return piece.map((_, i) => piece[(i + turns) % 4] ?? [0, 0]);
-}
-
-function volumeOf({ from = [0, 0, 0], to = [0, 0, 0] }: Json): number {
-  return (to[0] - from[0]) * (to[1] - from[1]) * (to[2] - from[2]);
 }

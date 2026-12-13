@@ -5,13 +5,15 @@ import { unzipSync } from "fflate";
 export type Json = any;
 
 const WANTED = /^assets\/[^/]+\/(blockstates|models|lang\/en_us\.json)/;
-const TEXTURE = /^assets\/([^/]+)\/textures\/(.+)\.png$/;
+const TEXTURE = /^assets\/([^/]+)\/textures\/(.+)\.png(\.mcmeta)?$/;
 
 /** What a Minecraft install's jars say about its blocks and items. */
 export class Pack {
   readonly blocks = new Map<string, Json>();
   readonly models = new Map<string, Json>();
   readonly names: Record<string, string> = {};
+  /** What a texture's own file says about it, such as how it's animated. */
+  readonly textureNotes = new Map<string, Json>();
   private readonly jarOfTexture = new Map<string, string>();
 
   constructor(jars: readonly string[]) {
@@ -41,14 +43,17 @@ export class Pack {
   private read(jar: string): void {
     const files = unzipSync(readFileSync(jar), {
       filter: ({ name }) => {
-        const texture = TEXTURE.exec(name);
-        if (texture) this.jarOfTexture.set(`${texture[1]}:${texture[2]}`, jar);
-        return name.endsWith(".json") && WANTED.test(name);
+        const [, namespace, path, notes] = TEXTURE.exec(name) ?? [];
+        if (path && !notes) this.jarOfTexture.set(`${namespace}:${path}`, jar);
+        return Boolean(notes) || (name.endsWith(".json") && WANTED.test(name));
       },
     });
     for (const [file, bytes] of Object.entries(files)) {
       const json = parse(bytes);
-      if (json) this.keep(file.slice(0, -".json".length).split("/"), json);
+      const [, namespace, texture] = TEXTURE.exec(file) ?? [];
+      if (!json) continue;
+      if (texture) this.textureNotes.set(`${namespace}:${texture}`, json);
+      else this.keep(file.slice(0, -".json".length).split("/"), json);
     }
   }
 

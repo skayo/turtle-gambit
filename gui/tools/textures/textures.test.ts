@@ -5,9 +5,27 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { zipSync } from "fflate";
 import { PNG } from "pngjs";
-import { facesOf, layersOf, quadsOf } from "./models.ts";
+import {
+  CLEAR,
+  HOLES,
+  OPAQUE,
+  plainBox,
+  quadsOf,
+  WHITE,
+  WHOLE_BLOCK,
+} from "../../src/shape.ts";
+import { rulesOf } from "./blockstates.ts";
+import { BLOCKS } from "./drawn-in-code.ts";
+import { layersOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
-import { decode, type Picture, toTile } from "./tile.ts";
+import {
+  decode,
+  firstPicture,
+  isGray,
+  type Picture,
+  seeThrough,
+  toTile,
+} from "./tile.ts";
 
 const ROCK = [80, 80, 85];
 const FLECK = [60, 220, 210];
@@ -37,7 +55,8 @@ function pngOf(
   const png = new PNG({ width, height });
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      png.data.set([...colorAt(x, y), 255], (y * width + x) * 4);
+      const [r = 0, g = 0, b = 0, opacity = 255] = colorAt(x, y);
+      png.data.set([r, g, b, opacity], (y * width + x) * 4);
     }
   }
   return PNG.sync.write(png);
@@ -47,28 +66,25 @@ function pixel({ width, data }: Picture, x: number, y: number): number[] {
   return [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
 }
 
-const face = (texture: string) => ({ texture, isTinted: false });
+const model = (name: string) => `assets/mod/models/block/${name}`;
 
-test("a block's faces come from its model and that model's parents", () => {
+test("a model takes its shape and its pictures from its parents", () => {
   const pack = packOf(
     {
-      "assets/mod/blockstates/oven": {
-        variants: { "facing=north": [{ model: "mod:block/oven", y: 90 }] },
-      },
-      "assets/mod/models/block/oven": {
+      [model("oven")]: {
         parent: "mod:block/box",
         textures: { lid: "mod:block/lid", front: "mod:block/door" },
       },
-      "assets/mod/models/block/box": {
+      [model("box")]: {
         textures: { front: "mod:block/missing" },
         elements: [
-          { from: [6, 16, 6], to: [8, 20, 8], faces: {} },
           {
             from: [0, 0, 0],
-            to: [16, 16, 16],
+            to: [16, 8, 16],
             faces: {
-              up: { texture: "#lid" },
-              north: { texture: "#front" },
+              up: { texture: "#lid", uv: [0, 0, 8, 8], rotation: 90 },
+              north: { texture: "#front", cullface: "north", tintindex: 0 },
+              south: { texture: "#nowhere" },
             },
           },
         ],
@@ -77,62 +93,116 @@ test("a block's faces come from its model and that model's parents", () => {
     ["block/lid", "block/door"],
   );
 
-  assert.deepEqual(facesOf(pack, "mod:oven"), {
-    top: face("mod:block/lid"),
-    side: face("mod:block/door"),
-    bottom: face("mod:block/lid"),
+  assert.deepEqual(modelOf(pack, "mod:block/oven"), {
+    textures: ["mod:block/lid", "mod:block/door"],
+    boxes: [
+      {
+        from: [0, 0, 0],
+        to: [16, 8, 16],
+        faces: [
+          ["up", 0, null, false, 1, 0, 0, 8, 8],
+          ["north", 1, "north", true, 0],
+        ],
+      },
+    ],
   });
 });
 
-test("a face shows its piece of the picture, turned as the model says", () => {
-  const side = (rotation?: number) => ({
-    "assets/mod/models/block/peg": {
-      textures: { wood: "mod:block/wood" },
-      elements: [
-        {
-          from: [4, 0, 4],
-          to: [12, 8, 12],
-          faces: { north: { texture: "#wood", rotation }, up: undefined },
-        },
-      ],
-    },
-  });
-  const uvOf = (rotation?: number) => {
-    const pack = packOf(side(rotation), ["block/wood"]);
-    const [quad, ...others] = quadsOf(pack, "mod:block/peg");
-    assert.deepEqual(others, []);
-    return quad?.uv;
-  };
-
-  const upright = [
-    [0.25, 0.5],
-    [0.25, 1],
-    [0.75, 1],
-    [0.75, 0.5],
-  ];
-  assert.deepEqual(uvOf(), upright);
-  assert.deepEqual(uvOf(90), [...upright.slice(1), upright[0]]);
-});
-
-test("a block with no shape of its own uses the picture it breaks into", () => {
+test("a block that only code can draw is a cube in the picture it breaks into", () => {
   const pack = packOf(
-    {
-      "assets/mod/blockstates/goo": { variants: { "": { model: "mod:goo" } } },
-      "assets/mod/models/goo": { textures: { particle: "mod:block/goo" } },
-    },
+    { [model("goo")]: { textures: { particle: "mod:block/goo" } } },
     ["block/goo"],
   );
 
-  assert.deepEqual(facesOf(pack, "mod:goo")?.side, face("mod:block/goo"));
+  assert.deepEqual(modelOf(pack, "mod:block/goo"), {
+    boxes: [plainBox(...WHOLE_BLOCK)],
+    textures: ["mod:block/goo"],
+  });
 });
 
-test("a block whose pictures are missing has no faces", () => {
-  const pack = packOf(
-    { "assets/mod/blockstates/lost": { variants: { "": { model: "gone" } } } },
-    [],
-  );
+test("a model whose pictures are missing has no shape", () => {
+  const pack = packOf({ [model("lost")]: { parent: "mod:block/gone" } }, []);
 
-  assert.equal(facesOf(pack, "mod:lost"), undefined);
+  assert.deepEqual(modelOf(pack, "mod:block/lost").boxes, []);
+});
+
+test("a model that a mod puts together is all of its parts", () => {
+  const part = (texture: string) => ({
+    textures: { all: texture },
+    elements: [
+      { from: [0, 0, 0], to: [4, 4, 4], faces: { up: { texture: "#all" } } },
+    ],
+  });
+  const pack = packOf(
+    {
+      [model("pipe")]: {
+        loader: "mod:pipe",
+        core: "mod:block/core",
+        ends: part("mod:block/end"),
+        self: "mod:block/pipe",
+        size: 3,
+      },
+      [model("core")]: part("mod:block/core"),
+    },
+    ["block/core", "block/end"],
+  );
+  const { boxes, textures } = modelOf(pack, "mod:block/pipe");
+
+  assert.deepEqual(textures, ["mod:block/core", "mod:block/end"]);
+  assert.deepEqual(
+    boxes.map(({ faces }) => faces[0]?.[1]),
+    [0, 1],
+  );
+});
+
+test("blocks of one kind share their rules", () => {
+  const lamp = (name: string) => ({
+    variants: {
+      "lit=false": { model: name, y: 270, uvlock: true },
+      "lit=true": [{ model: `mod:${name}_on`, weight: 2 }, { model: name }],
+    },
+  });
+  const red = rulesOf(lamp("red"));
+  const blue = rulesOf(lamp("blue"));
+
+  assert.deepEqual(red.models, ["minecraft:red", "mod:red_on"]);
+  assert.deepEqual(red.rules, blue.rules);
+  assert.deepEqual(red.rules, {
+    variants: [
+      {
+        state: "lit=false",
+        choices: [{ model: 0, y: 3, keepsPictureUpright: true }],
+      },
+      {
+        state: "lit=true",
+        choices: [{ model: 1, weight: 2 }, { model: 0 }],
+      },
+    ],
+  });
+});
+
+test("a chest's latch is on the side it faces", () => {
+  const pack = packOf({}, []);
+  const { rules, models } = rulesOf(BLOCKS["minecraft:chest"]);
+  assert.ok("variants" in rules);
+  for (const facing of ["north", "east", "south", "west"]) {
+    const { choices } =
+      rules.variants.find(
+        ({ state }) => state === `type=single,facing=${facing}`,
+      ) ?? assert.fail();
+    const [choice] = choices;
+    const { boxes } = modelOf(pack, models[choice?.model ?? -1] ?? "");
+    const [, , latch] = boxes;
+    const front = quadsOf(latch ? [latch] : [], [WHITE], choice);
+    const ends = front.flatMap(({ corners }) => corners);
+    const at = { north: 2, south: 2, east: 0, west: 0 }[facing] ?? 0;
+    const isHighEnd = facing === "south" || facing === "east";
+    const middle =
+      ends.reduce((sum, end) => sum + (end[at] ?? 0), 0) / ends.length;
+
+    assert.equal(middle > 0.5, isHighEnd);
+    assert.ok(Math.abs(middle - 0.5) > 0.4);
+  }
 });
 
 test("an item is the layers of its icon", () => {
@@ -154,16 +224,44 @@ test("a picture with stray bytes after its end still reads", () => {
 test("a tile is as sharp as its picture, up to the widest", () => {
   const widthOf = (size: number, widest?: number) =>
     toTile(decode(pngOf(size, size, () => ROCK)), widest).width;
+  const sizes = [8, 16, 32, 48, 64, 256];
 
   assert.deepEqual(
-    [8, 16, 32, 48, 64, 256].map((size) => widthOf(size)),
+    sizes.map((size) => widthOf(size)),
     [16, 16, 32, 32, 64, 64],
   );
   assert.equal(widthOf(64, 16), 16);
 });
 
-test("an animation's tile is its first frame", () => {
-  const frames = pngOf(16, 48, (_, y) => (y < 16 ? FLECK : ROCK));
+test("a file with many pictures is drawn as its first", () => {
+  const inFirst = (x: number, y: number) => x < 16 && y < 16;
+  const colorAt = (x: number, y: number) => (inFirst(x, y) ? FLECK : ROCK);
+  const frames = decode(pngOf(16, 48, colorAt));
+  const joined = decode(pngOf(80, 16, colorAt));
+  const fusion = { type: "connecting", layout: "pieced" };
 
-  assert.deepEqual(pixel(toTile(decode(frames)), 8, 15), FLECK);
+  for (const picture of [
+    firstPicture(frames, { animation: {} }),
+    firstPicture(joined, { fusion }),
+  ]) {
+    assert.deepEqual([picture.width, picture.height], [16, 16]);
+    assert.deepEqual(pixel(picture, 15, 15), FLECK);
+  }
+});
+
+test("a picture tells how much shows through it", () => {
+  const opacities = (opacityAt: (x: number) => number) =>
+    decode(pngOf(16, 16, (x) => [...ROCK, opacityAt(x)]));
+
+  assert.equal(seeThrough(opacities(() => 255)), OPAQUE);
+  assert.equal(seeThrough(opacities((x) => (x > 12 ? 0 : 255))), HOLES);
+  assert.equal(seeThrough(opacities(() => 120)), CLEAR);
+});
+
+test("only a gray picture is meant to be colored in", () => {
+  const colored = (color: number[]) => decode(pngOf(16, 16, () => color));
+
+  assert.equal(isGray(colored(ROCK)), true);
+  assert.equal(isGray(colored(FLECK)), false);
+  assert.equal(isGray(colored([...FLECK, 0])), true);
 });

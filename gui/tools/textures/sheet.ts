@@ -1,38 +1,39 @@
 import { PNG } from "pngjs";
-import type { Tile } from "../../src/shape.ts";
 import { blank, draw, type Picture, TILE_SIZE } from "./tile.ts";
 
 const ACROSS = 256;
 const WIDEST = 4;
 
 type Place = { x: number; y: number };
+/** Where a picture is, counted in 16 pixels. */
+type Spot = readonly [column: number, row: number, width: number];
 
 /** Many pictures on one sheet, at several sizes for drawing from farther away. */
 export class Sheet {
-  private readonly tiles = new Map<string, Tile>();
-  private readonly pictures: { tile: Tile; levels: Picture[] }[] = [];
+  private readonly spots = new Map<string, Spot>();
+  private readonly pictures: { spot: Spot; levels: Picture[] }[] = [];
   private readonly free = new Map<number, Place[]>();
   private widestTaken = 0;
 
-  /** The tile with this key, drawn the first time it's asked for. */
-  add(key: string, levels: () => Picture[]): Tile {
-    const known = this.tiles.get(key);
+  /** Where the picture with this key is, drawn the first time it's asked for. */
+  add(key: string, levels: () => Picture[]): Spot {
+    const known = this.spots.get(key);
     if (known) return known;
     const drawn = levels();
     const width = (drawn[0]?.width ?? TILE_SIZE) / TILE_SIZE;
     const { x, y } = this.place(width);
-    const tile = [x, y, width] as const;
-    this.tiles.set(key, tile);
-    this.pictures.push({ tile, levels: drawn });
-    return tile;
+    const spot = [x, y, width] as const;
+    this.spots.set(key, spot);
+    this.pictures.push({ spot, levels: drawn });
+    return spot;
   }
 
   png(level: number): Buffer {
     const size = TILE_SIZE >> level;
     const rows = Math.ceil(this.widestTaken / (ACROSS / WIDEST)) * WIDEST;
     const sheet = blank(ACROSS * size, rows * size);
-    for (const { tile, levels } of this.pictures) {
-      const [column, row] = tile;
+    for (const { spot, levels } of this.pictures) {
+      const [column, row] = spot;
       const picture = levels[level];
       if (picture) draw(sheet, picture, column * size, row * size);
     }

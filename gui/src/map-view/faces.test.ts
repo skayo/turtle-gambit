@@ -1,41 +1,64 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SeenWorld } from "../seen-world.ts";
-import { WHITE } from "../shape.ts";
-import { type Block, DOWN, type Position, plus, SIDES, UP } from "../world.ts";
+import { BlockShapes } from "../block-shapes.ts";
+import type { PackIndex } from "../pack-index.ts";
+import { SeenWorld, type Sight } from "../seen-world.ts";
+import { CLEAR, OPAQUE, plainBox, WHOLE_BLOCK } from "../shape.ts";
+import { DOWN, type Position, plus, SIDES, UP } from "../world.ts";
 import { FaceBuilder } from "./faces.ts";
 
 const HERE: Position = { x: 0, y: 0, z: 0 };
-const STONE: Block = { name: "stone", state: {} };
-const PLAIN = {
-  lookOf: () => ({
-    tiles: [WHITE, WHITE, WHITE] as const,
-    color: "#ffffff",
-  }),
+const block = (name: string) => ({ name, state: {} });
+const [STONE, GLASS, TORCH] = [block("stone"), block("glass"), block("torch")];
+
+const one = { variants: [{ state: "", choices: [{ model: 0 }] }] };
+const PACK: PackIndex = {
+  names: {},
+  items: {},
+  blockItems: {},
+  upgrades: {},
+  blocks: { stone: [0, 0], glass: [0, 1], torch: [0, 2] },
+  rules: [one],
+  models: [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+  ],
+  shapes: [[plainBox(...WHOLE_BLOCK)], [plainBox([7, 0, 7], [9, 10, 9])]],
+  tiles: [
+    [0, 0, 1, OPAQUE],
+    [1, 0, 1, CLEAR],
+  ],
 };
 
-function worldOf(cells: [Position, Block | null][]): SeenWorld {
+type Place = [Position, NonNullable<Sight> | null];
+
+function worldOf(cells: Place[]): SeenWorld {
   const seen = new SeenWorld();
-  for (const [position, block] of cells) seen.see(position, block);
+  for (const [position, sight] of cells) seen.see(position, sight);
   return seen;
 }
 
 function facesIn(seen: SeenWorld, cells: Position[]) {
-  return new FaceBuilder(seen, PLAIN).facesOf(cells, HERE);
+  const { triangles, ...mesh } = new FaceBuilder(
+    seen,
+    new BlockShapes(PACK),
+  ).facesOf(cells, HERE);
+  return { ...mesh, ...triangles };
 }
 
 /** How many faces a list of triangles draws. */
 const count = (triangles: number[]) => triangles.length / 6;
 
 function brightnessOf(seen: SeenWorld, cell: Position): number[] {
-  const { color, blocks } = facesIn(seen, [cell]);
-  assert.equal(count(blocks), 1);
+  const { color, solid } = facesIn(seen, [cell]);
+  assert.equal(count(solid), 1);
   return [0, 1, 2, 3].map((corner) => Number(color[corner * 3]?.toFixed(2)));
 }
 
 /** A floor of rock with open space over it, as wide as given. */
 function floor(width: number): SeenWorld {
-  const cells: [Position, Block | null][] = [];
+  const cells: Place[] = [];
   for (let x = -5; x <= 5; x++) {
     for (let z = -width; z <= width; z++) {
       cells.push([{ x, y: 0, z }, null], [{ x, y: -1, z }, STONE]);
@@ -50,10 +73,36 @@ test("a block shows only the sides that face open space", () => {
     [UP, null],
     [DOWN, STONE],
   ]);
-  const { blocks, unseen } = facesIn(seen, [HERE]);
+  const { solid, unseen } = facesIn(seen, [HERE]);
 
-  assert.equal(count(blocks), 1);
+  assert.equal(count(solid), 1);
   assert.equal(count(unseen), 0);
+});
+
+test("a block shows through glass, and glass only where nothing hides it", () => {
+  const seen = worldOf([
+    [HERE, STONE],
+    [UP, GLASS],
+    [plus(UP, UP), GLASS],
+  ]);
+
+  assert.equal(count(facesIn(seen, [HERE]).solid), 1);
+  assert.equal(count(facesIn(seen, [UP]).clear), 0);
+
+  seen.see(plus(UP, UP), null);
+  assert.equal(count(facesIn(seen, [UP]).clear), 1);
+});
+
+test("a block smaller than its space shows whole and hides nothing", () => {
+  const seen = worldOf([
+    [HERE, TORCH],
+    [DOWN, STONE],
+  ]);
+  const torch = facesIn(seen, [HERE]);
+
+  assert.equal(count(torch.solid), 5);
+  assert.equal(count(torch.unseen), 5);
+  assert.equal(count(facesIn(seen, [DOWN]).solid), 1);
 });
 
 test("open space has a wall wherever no turtle has looked", () => {
@@ -62,9 +111,9 @@ test("open space has a wall wherever no turtle has looked", () => {
     [UP, null],
     [DOWN, STONE],
   ]);
-  const { blocks, unseen } = facesIn(seen, [HERE]);
+  const { solid, unseen } = facesIn(seen, [HERE]);
 
-  assert.equal(count(blocks), 0);
+  assert.equal(count(solid), 0);
   assert.equal(count(unseen), 4);
 });
 
@@ -74,9 +123,9 @@ test("a block's face turns toward the open space it borders", () => {
       [HERE, STONE],
       [side, null],
     ]);
-    const { position, blocks } = facesIn(seen, [HERE]);
+    const { position, solid } = facesIn(seen, [HERE]);
 
-    assert.deepEqual(facingOf(blocks, position), plus(side, HERE));
+    assert.deepEqual(facingOf(solid, position), plus(side, HERE));
   }
 });
 
@@ -85,7 +134,7 @@ test("a wall nobody has looked at turns toward the open space it borders", () =>
     const others = SIDES.filter((other) => other !== side);
     const seen = worldOf([
       [HERE, null],
-      ...others.map((other): [Position, Block] => [other, STONE]),
+      ...others.map((other): Place => [other, STONE]),
     ]);
     const { position, unseen } = facesIn(seen, [HERE]);
 

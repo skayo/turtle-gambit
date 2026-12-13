@@ -2,7 +2,8 @@ import { LinearMipmapLinearFilter, NearestFilter, Texture } from "three";
 
 /**
  * GLSL that reads a tile off the block sheet, in `uniform sampler2D sheet`.
- * `at` goes from 0, 0 at the picture's top left to 1, 1.
+ * `at` goes from 0, 0 at the picture's top left to 1, 1. The sheet holds its
+ * colors multiplied by how opaque they are, and this divides them again.
  */
 export const PICTURE = /* glsl */ `
   uniform sampler2D sheet;
@@ -15,7 +16,8 @@ export const PICTURE = /* glsl */ `
     float margin = 0.5 * exp2(ceil(level)) / pixels;
     vec2 inside = clamp(at, margin, 1.0 - margin);
     vec2 tilesOnSheet = vec2(textureSize(sheet, 0)) / 16.0;
-    return textureLod(sheet, (tile.xy + inside * tile.z) / tilesOnSheet, level);
+    vec4 read = textureLod(sheet, (tile.xy + inside * tile.z) / tilesOnSheet, level);
+    return vec4(read.rgb / max(read.a, 0.001), read.a);
   }
 `;
 

@@ -52,7 +52,7 @@ export class MapView {
     this.seen = seen;
     this.textures = textures;
     const sheet = sheetTexture(textures.blockSheet);
-    this.faces = new BlockFaces(seen, textures, sheet);
+    this.faces = new BlockFaces(seen, textures.shapes, sheet);
     this.turtle = new TurtleFigure(textures, sheet);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(
@@ -214,9 +214,14 @@ export class MapView {
     const position = isOnBlock
       ? this.faces.blockAt(this.camera.position, this.toward(pointer))
       : undefined;
-    this.outline.around(position);
-
     const block = position && this.seen.blockAt(position);
+    if (block) {
+      const { quads } = this.textures.shapes.at(block, position);
+      this.outline.around(position, quads);
+    } else {
+      this.outline.hide();
+    }
+
     const { x, y, z } = position ?? {};
     const name = block
       ? `${this.textures.nameOf(block.name)} ${x} ${y} ${z}`

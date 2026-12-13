@@ -1,4 +1,5 @@
-import type { Vector3 } from "three";
+import { Ray, Vector3 } from "three";
+import type { Quad } from "../shape.ts";
 import type { Position } from "../world.ts";
 
 const AXES = ["x", "y", "z"] as const;
@@ -31,4 +32,22 @@ export function* cellsAlong(
     crossing.next += crossing.between;
     yield { ...cell };
   }
+}
+
+/** Whether a ray meets the front of a face of the block in a cell. */
+export function meets(
+  from: Vector3,
+  toward: Vector3,
+  { x, y, z }: Position,
+  { corners }: Quad,
+): boolean {
+  const lowCorner = new Vector3(x - 0.5, y - 0.5, z - 0.5);
+  const ray = new Ray(from.clone().sub(lowCorner), toward);
+  const [a, b, c, d] = corners.map((corner) => new Vector3(...corner));
+  if (!a || !b || !c || !d) return false;
+  const met = new Vector3();
+  return Boolean(
+    ray.intersectTriangle(a, b, c, true, met) ??
+      ray.intersectTriangle(a, c, d, true, met),
+  );
 }

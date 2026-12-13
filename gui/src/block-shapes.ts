@@ -1,0 +1,217 @@
+import { type Choice, choicesFor, pickAt } from "./block-rules.ts";
+import { colorOf } from "./colors.ts";
+import type { PackIndex } from "./pack-index.ts";
+import {
+  DIRECTIONS,
+  type Direction,
+  OPAQUE,
+  opposite,
+  type Point,
+  plainBox,
+  type Quad,
+  quadsOf,
+  sideOf,
+  type Turn,
+  WHITE,
+  WHOLE_BLOCK,
+} from "./shape.ts";
+import { tintOf } from "./tints.ts";
+import type { Block, Position } from "./world.ts";
+
+/** A block's parts, each a choice of models, and the shapes they've made. */
+type Look = { parts: Choice[][]; shapes: Map<string, Shape> };
+
+const ANYWHERE: Position = { x: 0, y: 0, z: 0 };
+
+/** The shape that each block has in the game, in its state and where it stands. */
+export class BlockShapes {
+  private readonly index: PackIndex;
+  private readonly looks = new Map<string, Look>();
+  private readonly lookOfBlock = new WeakMap<Block, Look>();
+
+  constructor(index: PackIndex) {
+    this.index = index;
+  }
+
+  /** The game varies some blocks by where they stand, such as turning stone. */
+  at(block: Block, position: Position): Shape {
+    const { parts, shapes } = this.lookOf(block);
+    const chance = chanceAt(position);
+    const picked = parts.map((choices) => pickAt(choices, chance));
+    const key = parts
+      .map((part, i) => part.indexOf(picked[i] as Choice))
+      .join();
+    const known = shapes.get(key);
+    if (known) return known;
+    const shape = new Shape(this.draw(block, picked));
+    shapes.set(key, shape);
+    return shape;
+  }
+
+  /** Whether a block fills its whole space and nothing shows through it. */
+  isSolid(block: Block): boolean {
+    const [shape] = this.lookOf(block).shapes.values();
+    return (shape ?? this.at(block, ANYWHERE)).isSolid;
+  }
+
+  /** An item's small block, turned as it lies in an inventory, if it has one. */
+  asItem(id: string): readonly Quad[] {
+    const block = { name: id, state: {} };
+    const [model = -1, y = 0] = this.index.blockItems[id] ?? [];
+    const own = this.model(model, { y }, tintOf(block));
+    return own.length > 0 ? own : this.at(block, ANYWHERE).quads;
+  }
+
+  /** What a turtle carries on one side, if that has a model of its own. */
+  asUpgrade(item: string, side: "left" | "right"): readonly Quad[] | undefined {
+    const models = this.index.upgrades[item];
+    return models && this.model(models[side]);
+  }
+
+  private lookOf(block: Block): Look {
+    const known = this.lookOfBlock.get(block);
+    if (known) return known;
+    const key = block.name + JSON.stringify(block.state);
+    const look = this.looks.get(key) ?? {
+      parts: this.partsOf(block),
+      shapes: new Map(),
+    };
+    this.looks.set(key, look);
+    this.lookOfBlock.set(block, look);
+    return look;
+  }
+
+  private partsOf({ name, state }: Block): Choice[][] {
+    const [rules = -1] = this.index.blocks[name] ?? [];
+    const own = this.index.rules[rules];
+    return own ? choicesFor(own, state).filter((part) => part.length > 0) : [];
+  }
+
+  private draw(block: Block, picked: readonly Choice[]): Quad[] {
+    const [, ...models] = this.index.blocks[block.name] ?? [];
+    const tint = tintOf(block);
+    const quads = picked.flatMap((choice) =>
+      this.model(models[choice.model] ?? -1, choice, tint),
+    );
+    return quads.length > 0 ? quads : plainCube(colorOf(block.name));
+  }
+
+  private model(model: number, turn?: Turn, tint?: Point): Quad[] {
+    const [shape = -1, ...tiles] = this.index.models[model] ?? [];
+    const pictures = tiles.map((tile) => this.index.tiles[tile] ?? WHITE);
+    return quadsOf(this.index.shapes[shape] ?? [], pictures, turn, tint);
+  }
+}
+
+/** A block's faces, and what they hide of the blocks beside it. */
+export class Shape {
+  readonly quads: readonly Quad[];
+  /** Nothing shows through it or past it. */
+  readonly isSolid: boolean;
+  private readonly covers: Record<Direction, Cover>;
+  private readonly opaqueCovers: Record<Direction, Cover>;
+
+  constructor(quads: readonly Quad[]) {
+    this.quads = quads;
+    const coversOf = (some: readonly Quad[]) =>
+      Object.fromEntries(
+        DIRECTIONS.map((side) => [side, new Cover(side, some)]),
+      ) as Record<Direction, Cover>;
+    this.covers = coversOf(quads);
+    this.opaqueCovers = coversOf(
+      quads.filter(({ tile }) => tile[3] === OPAQUE),
+    );
+    this.isSolid = DIRECTIONS.every((side) => this.closes(side));
+  }
+
+  /** Whether nothing shows past this side of the block. */
+  closes(side: Direction): boolean {
+    return this.opaqueCovers[side].isWhole;
+  }
+
+  /**
+   * Whether it hides a face of the block beside it. Two of the same block, such
+   * as glass, hide the faces between them even though they're see through.
+   */
+  hides(quad: Quad, isSameBlock: boolean): boolean {
+    if (!quad.hiddenFrom) return false;
+    const side = opposite(quad.hiddenFrom);
+    const cover = (isSameBlock ? this.covers : this.opaqueCovers)[side];
+    return cover.isWhole || (isFlush(quad) && cover.holds(areaOf(quad)));
+  }
+}
+
+/** Whether a face lies in the plane of the block's side that it faces. */
+export function isFlush({ direction, corners }: Quad): boolean {
+  const { x, y, z } = sideOf(direction);
+  const end = x + y + z > 0 ? 1 : 0;
+  const axis = x ? 0 : y ? 1 : 2;
+  return corners.every((corner) => Math.abs((corner[axis] ?? 0) - end) < 1e-3);
+}
+
+/** Where a point is across a side of a block, the same from either side of it. */
+export function across(side: Direction, [x, y, z]: Point): [number, number] {
+  const toward = sideOf(side);
+  return toward.x ? [z, y] : toward.y ? [x, z] : [x, y];
+}
+
+const CELLS = 16;
+type Area = { left: number; right: number; low: number; high: number };
+
+/** Which parts of one side of a block are covered, as 16 rows of 16 bits. */
+class Cover {
+  readonly isWhole: boolean;
+  private readonly rows = new Uint16Array(CELLS);
+
+  constructor(side: Direction, quads: readonly Quad[]) {
+    for (const quad of quads) {
+      if (quad.direction !== side || !isFlush(quad)) continue;
+      const { left, right, low, high } = areaOf(quad);
+      for (let row = low; row < high; row++) {
+        this.rows[row] = (this.rows[row] ?? 0) | bitsFrom(left, right);
+      }
+    }
+    this.isWhole = this.rows.every((bits) => bits === 0xffff);
+  }
+
+  holds({ left, right, low, high }: Area): boolean {
+    const bits = bitsFrom(left, right);
+    const isArea = bits > 0 && high > low;
+    const rows = this.rows.subarray(low, high);
+    return isArea && rows.every((covered) => (bits & ~covered) === 0);
+  }
+}
+
+/** The part of a side that a face covers, to the nearest sixteenth. */
+function areaOf({ direction, corners }: Quad): Area {
+  const points = corners.map((corner) => across(direction, corner));
+  const inCells = (ends: number[]) =>
+    ends.map((end) => Math.round(Math.min(Math.max(end, 0), 1) * CELLS));
+  const along = inCells(points.map(([end]) => end));
+  const up = inCells(points.map(([, end]) => end));
+  return {
+    left: Math.min(...along),
+    right: Math.max(...along),
+    low: Math.min(...up),
+    high: Math.max(...up),
+  };
+}
+
+function bitsFrom(start: number, end: number): number {
+  return end > start ? ((1 << end) - 1) & ~((1 << start) - 1) : 0;
+}
+
+/** For a block without a picture, or one that only a mod's code can draw. */
+function plainCube(color: Point): Quad[] {
+  const cube = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]);
+  return cube.map((quad) => ({ ...quad, color }));
+}
+
+/** A number from 0 to 1 that is always the same for the same place. */
+function chanceAt({ x, y, z }: Position): number {
+  let hash =
+    Math.imul(x, 3129871) ^ Math.imul(z, 116129781) ^ Math.imul(y, 668265263);
+  hash = Math.imul(hash ^ (hash >>> 15), 2246822519);
+  hash = Math.imul(hash ^ (hash >>> 13), 3266489917);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32;
+}

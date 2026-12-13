@@ -8,11 +8,10 @@ import {
   type Texture,
   Vector3,
 } from "three";
-import { DIRECTIONS, type Quad } from "../shape.ts";
+import { type Quad, sideOf } from "../shape.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { type Facing, type Position, SIDES } from "../world.ts";
-import { carriedItem } from "./carried-item.ts";
+import type { Facing } from "../world.ts";
 import { progressOf } from "./motion.ts";
 import { PICTURE } from "./sheet-picture.ts";
 
@@ -54,7 +53,9 @@ const fragmentShader = /* glsl */ `
   ${PICTURE}
 
   void main() {
-    gl_FragColor = vec4(picture(vTile, vAt).rgb * vColor, 1.0);
+    vec4 shown = picture(vTile, vAt);
+    if (shown.a < 0.5) discard;
+    gl_FragColor = vec4(shown.rgb * vColor, 1.0);
   }
 `;
 
@@ -109,21 +110,12 @@ export class TurtleFigure {
     return progress < 1;
   }
 
-  private dress({ isAdvanced, upgrades }: Turtle): void {
-    const look = JSON.stringify([isAdvanced, upgrades]);
+  private dress(turtle: Turtle): void {
+    const look = JSON.stringify([turtle.isAdvanced, turtle.upgrades]);
     if (look === this.look) return;
     this.look = look;
-
-    const carried = (["left", "right"] as const).flatMap((side) => {
-      const item = upgrades[side];
-      const picture = item && this.textures.pixelsOf(item);
-      return picture ? carriedItem(picture, side) : [];
-    });
     this.body.geometry.dispose();
-    this.body.geometry = geometryOf([
-      ...this.textures.turtleShape(isAdvanced),
-      ...carried,
-    ]);
+    this.body.geometry = geometryOf(this.textures.turtleOf(turtle));
   }
 }
 
@@ -139,8 +131,12 @@ function geometryOf(quads: readonly Quad[]): BufferGeometry {
     .map((end) => end - 0.5);
   const normal = atCorners(normalOf);
   const uv = quads.flatMap((quad) => quad.uv.flat());
-  const tile = atCorners((quad) => quad.tile);
-  const color = atCorners((quad) => quad.color ?? [1, 1, 1]);
+  const tile = atCorners(({ tile: [column, row, width] }) => [
+    column,
+    row,
+    width,
+  ]);
+  const color = atCorners((quad) => quad.color);
   const index = quads.flatMap((_, i) =>
     [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner),
   );
@@ -156,6 +152,6 @@ function geometryOf(quads: readonly Quad[]): BufferGeometry {
 }
 
 function normalOf({ direction }: Quad): readonly number[] {
-  const { x, y, z } = SIDES[DIRECTIONS.indexOf(direction)] as Position;
+  const { x, y, z } = sideOf(direction);
   return [x, y, z];
 }

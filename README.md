@@ -35,14 +35,14 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 It needs Node 26.13 or newer, and for now it shows a made up mine.
 In `gui/`, run `npm install`, then `npm run dev`, and open the address it prints.
 
-To see blocks as they look in the game, build their textures from a Minecraft install with the same mods, which takes about 10 seconds:
+To see blocks as they look in the game, build their shapes and textures from a Minecraft install with the same mods, which takes about 15 seconds:
 
 ```sh
 npm run textures -- path/to/1.21.1.jar path/to/mods
 ```
 
 The first path is the game's own jar, and the second is the folder of mods.
-Without the textures, blocks are flat colors.
+Without them, every block is a cube in a flat color.
 
 ## Where things are
 

@@ -22,7 +22,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
-  It shows a 3D map of every block seen, as it would look in Minecraft's spectator mode.
+  It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
   Where no turtle has looked, a tunnel has a dark wall that can be seen through.
   Clicking a turtle shows where it is, what it has done, what it holds, its status, and what it sees around it.

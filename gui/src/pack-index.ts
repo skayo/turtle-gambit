@@ -1,0 +1,25 @@
+import type { Rules } from "./block-rules.ts";
+import type { Box, Tile } from "./shape.ts";
+
+/**
+ * What `npm run textures` writes about the pack. Blocks share most of their
+ * rules, models, and shapes, so each of those is kept once in a list, and the
+ * rest names it by its number.
+ */
+export type PackIndex = {
+  /** The game's name for an item or block, where its ID doesn't spell it. */
+  names: Record<string, string>;
+  /** Each flat item's picture, on the sheet of items. */
+  items: Record<string, Tile>;
+  /** The model of each item that looks like a small block, and its quarters. */
+  blockItems: Record<string, readonly [model: number, quarters: number]>;
+  /** The models of what a turtle carries, apart from flat items. */
+  upgrades: Record<string, { left: number; right: number }>;
+  /** Each block's rules, and then the models that those number from 0. */
+  blocks: Record<string, readonly [rules: number, ...models: number[]]>;
+  rules: readonly Rules[];
+  /** A shape, and then the tiles that its faces number from 0. */
+  models: readonly (readonly [shape: number, ...tiles: number[]])[];
+  shapes: readonly (readonly Box[])[];
+  tiles: readonly Tile[];
+};

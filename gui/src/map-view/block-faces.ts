@@ -8,11 +8,11 @@ import {
   type Texture,
   Vector3,
 } from "three";
+import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
-import type { Textures } from "../textures.ts";
 import { keyOf, type Position, plus } from "../world.ts";
-import { FaceBuilder, type Faces, showsFace } from "./faces.ts";
-import { cellsAlong } from "./ray.ts";
+import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
+import { cellsAlong, meets } from "./ray.ts";
 import { PICTURE } from "./sheet-picture.ts";
 
 const SECTION = 16;
@@ -39,7 +39,7 @@ const vertexShader = /* glsl */ `
   }
 `;
 
-const blockShader = /* glsl */ `
+const solidShader = /* glsl */ `
   flat varying vec3 vTile;
   varying vec3 vColor;
   varying vec2 vAt;
@@ -47,7 +47,22 @@ const blockShader = /* glsl */ `
   ${PICTURE}
 
   void main() {
-    gl_FragColor = vec4(picture(vTile, vAt).rgb * vColor, 1.0);
+    vec4 shown = picture(vTile, vAt);
+    if (shown.a < 0.5) discard;
+    gl_FragColor = vec4(shown.rgb * vColor, 1.0);
+  }
+`;
+
+const clearShader = /* glsl */ `
+  flat varying vec3 vTile;
+  varying vec3 vColor;
+  varying vec2 vAt;
+
+  ${PICTURE}
+
+  void main() {
+    vec4 shown = picture(vTile, vAt);
+    gl_FragColor = vec4(shown.rgb * vColor, shown.a);
   }
 `;
 
@@ -60,6 +75,31 @@ const unseenShader = /* glsl */ `
   }
 `;
 
+/** What's seen in a section and right beside it, looked up once for each place. */
+class SightsAround {
+  private readonly seen: SeenWorld;
+  private readonly origin: Position;
+  private readonly sights: Sight[] = [];
+  private readonly isLookedUp = new Uint8Array((SECTION + 2) ** 3);
+
+  constructor(seen: SeenWorld, origin: Position) {
+    this.seen = seen;
+    this.origin = origin;
+  }
+
+  blockAt(position: Position): Sight {
+    const x = position.x - this.origin.x + 1;
+    const y = position.y - this.origin.y + 1;
+    const z = position.z - this.origin.z + 1;
+    const i = x + (SECTION + 2) * (y + (SECTION + 2) * z);
+    if (!this.isLookedUp[i]) {
+      this.isLookedUp[i] = 1;
+      this.sights[i] = this.seen.blockAt(position);
+    }
+    return this.sights[i];
+  }
+}
+
 /**
  * The blocks on the map as spectator mode draws them. Like the game, it keeps
  * one mesh for each section of 16 blocks, and makes it again when a block in or
@@ -69,25 +109,32 @@ export class BlockFaces {
   readonly object = new Group();
 
   private readonly seen: SeenWorld;
-  private readonly builder: FaceBuilder;
+  private readonly shapes: BlockShapes;
   private readonly materials: ShaderMaterial[];
   private readonly sections = new Map<string, Section>();
   private readonly outdated = new Set<Section>();
 
-  constructor(seen: SeenWorld, textures: Textures, sheet: Texture) {
+  constructor(seen: SeenWorld, shapes: BlockShapes, sheet: Texture) {
     this.seen = seen;
-    this.builder = new FaceBuilder(seen, textures);
+    this.shapes = shapes;
+    const uniforms = { sheet: { value: sheet } };
+    const isSeenThrough = { transparent: true, depthWrite: false };
     this.materials = [
       new ShaderMaterial({
-        uniforms: { sheet: { value: sheet } },
+        uniforms,
         vertexShader,
-        fragmentShader: blockShader,
+        fragmentShader: solidShader,
+      }),
+      new ShaderMaterial({
+        uniforms,
+        vertexShader,
+        fragmentShader: clearShader,
+        ...isSeenThrough,
       }),
       new ShaderMaterial({
         vertexShader,
         fragmentShader: unseenShader,
-        transparent: true,
-        depthWrite: false,
+        ...isSeenThrough,
       }),
     ];
   }
@@ -110,19 +157,20 @@ export class BlockFaces {
   refresh(): void {
     for (const section of this.outdated) {
       const { origin, cells, mesh } = section;
+      const around = new SightsAround(this.seen, origin);
+      const builder = new FaceBuilder(around, this.shapes);
       mesh.geometry.dispose();
-      mesh.geometry = geometryOf(this.builder.facesOf(cells.values(), origin));
+      mesh.geometry = geometryOf(builder.facesOf(cells.values(), origin));
     }
     this.outdated.clear();
   }
 
   /** The block whose face a ray from the eye meets first. */
   blockAt(eye: Vector3, toward: Vector3): Position | undefined {
-    let last: Sight;
+    const builder = new FaceBuilder(this.seen, this.shapes);
     for (const cell of cellsAlong(eye, toward, REACH)) {
-      const block = this.seen.blockAt(cell);
-      if (showsFace(block, last)) return cell;
-      last = block;
+      const faces = builder.facesAt(cell);
+      if (faces.some((quad) => meets(eye, toward, cell, quad))) return cell;
     }
   }
 
@@ -146,15 +194,19 @@ function originOf({ x, y, z }: Position): Position {
   return { x: floor(x), y: floor(y), z: floor(z) };
 }
 
-function geometryOf({ position, uv, tile, color, blocks, unseen }: Faces) {
+function geometryOf({ position, uv, tile, color, triangles }: Faces) {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   geometry.setAttribute("tile", new Float32BufferAttribute(tile, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
-  geometry.setIndex([...blocks, ...unseen]);
-  geometry.addGroup(0, blocks.length, 0);
-  geometry.addGroup(blocks.length, unseen.length, 1);
+  geometry.setIndex(KINDS.flatMap((kind) => triangles[kind]));
+  let start = 0;
+  KINDS.forEach((kind, material) => {
+    const { length } = triangles[kind];
+    if (length > 0) geometry.addGroup(start, length, material);
+    start += length;
+  });
   const middle = SECTION / 2;
   geometry.boundingSphere = new Sphere(
     new Vector3(middle, middle, middle),
