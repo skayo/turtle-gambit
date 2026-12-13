@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Vector3 } from "three";
+import { type Mesh, Vector3 } from "three";
 import { BlockShapes } from "../block-shapes.ts";
 import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld } from "../seen-world.ts";
 import { CLEAR, plainBox, WHOLE_BLOCK } from "../shape.ts";
 import type { Position } from "../world.ts";
 import { BlockFaces } from "./block-faces.ts";
+import { FaceBuilder } from "./faces.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 
 const PACK: PackIndex = {
@@ -30,6 +31,37 @@ function emptyMap(): { seen: SeenWorld; faces: BlockFaces } {
   const pictures = new SheetPictures([], []);
   return { seen, faces: new BlockFaces(seen, shapes, pictures) };
 }
+
+test("a mesh holds the faces of its own blocks, also beside other meshes", () => {
+  const { seen, faces } = emptyMap();
+  const cells: Position[] = [];
+  let seed = 1;
+  for (let x = 14; x < 18; x++)
+    for (let y = 60; y < 84; y++)
+      for (let z = 14; z < 34; z++) {
+        seed = (seed * 48271) % 2147483647; // as good as random
+        const kind = seed % 5;
+        if (kind === 0) continue; // where no turtle has looked
+        const cell = { x, y, z };
+        cells.push(cell);
+        seen.see(cell, kind === 1 ? STONE : null);
+        faces.changed(cell);
+      }
+
+  faces.refresh();
+
+  const builder = new FaceBuilder(seen, new BlockShapes(PACK));
+  for (const { position: origin, geometry } of faces.object
+    .children as Mesh[]) {
+    const isIn = (cell: Position) =>
+      (["x", "y", "z"] as const).every(
+        (axis) => Math.floor((cell[axis] - origin[axis]) / 16) === 0,
+      );
+    const { color } = builder.facesOf(cells.filter(isIn), origin);
+    const { array } = geometry.getAttribute("color");
+    assert.deepEqual(array, new Float32Array(color));
+  }
+});
 
 test("the pointer looks through a tunnel's ceiling and finds its floor", () => {
   const { seen, faces } = emptyMap();

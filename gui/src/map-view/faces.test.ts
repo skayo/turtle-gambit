@@ -178,6 +178,20 @@ test("the rock over a tunnel through a hill doesn't hide what's in it", () => {
   assert.equal(count(facesIn(seen, ceiling).solid), 1);
 });
 
+test("a block outdoors is bright on the sides where no turtle has looked", () => {
+  const open = { ...HERE, y: SEA_LEVEL };
+  const under = plus(open, DOWN);
+  const seen = worldOf([
+    [open, null],
+    [under, STONE],
+  ]);
+
+  const { color } = facesIn(seen, under);
+
+  const north = color.slice(2 * 4 * 3, 3 * 4 * 3);
+  assert.deepEqual(new Set(north), new Set([0.8]));
+});
+
 test("where no turtle has looked darkens a tunnel's floor, and not the ground", () => {
   const brightUnder = (y: number) => {
     const open = { ...HERE, y };

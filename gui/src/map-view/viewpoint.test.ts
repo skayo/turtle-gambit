@@ -207,11 +207,9 @@ test("a hidden turtle is shown from the nearest side that nothing hides", () => 
   view.advance(START, 1500);
 
   const after = view.camera.position.clone().sub(START);
-  const turned = before.clone().applyAxisAngle(new Vector3(0, 1, 0), -1);
+  const turned = before.applyAxisAngle(new Vector3(0, 1, 0), -Math.PI / 4);
   assert.deepEqual(shownAt(view, START), [720, 450]);
-  assert.ok(after.x < 0);
-  assert.ok(Math.abs(after.y - before.y) < 1e-6, "from as high as before");
-  assert.ok(after.angleTo(turned) < before.angleTo(turned));
+  assert.ok(after.distanceTo(turned) < 1e-6);
 });
 
 test("a turtle that's hidden from all around is shown from where the view was", () => {
