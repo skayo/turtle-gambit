@@ -30,6 +30,7 @@ Each is one command, and returns once the turtle is done.
 - **A call that fails** raises `CommandFailed`.
   Unless the script catches it, the job fails there for that reason, and `docs/design.md` says what happens then.
   Some kinds of it are worth catching:
+  - `PlaceTaken` for a trip by `go_to` to a place where something is that the turtle does not dig
   - `Blocked` for a move into something
   - `CannotDig` for a block that no turtle digs or that nothing can break
   - `InventoryFull` for a dig without an empty slot
@@ -68,9 +69,14 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 
 ## Digging
 
+In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down the shaft nearest to the turtle's home, and digs nothing on the way there.
+`go_home` comes back up that shaft, and digs through gravel that fell into the way.
+`docs/jobs.md` says how to write a mine down.
+
 - `dig_step(turtle, "up")` takes one step up, down, or forward, and digs what is in the way, even when gravel keeps falling into the gap.
 - `go_to(turtle, x, y, z, dig=True)` goes straight through whatever it may dig, and around the rest.
-  Use it underground only, since above ground it would cut through trees and buildings.
+  Outside of a mine, use it underground only, since it would cut through trees and buildings.
+- `base.mine_around(place, ...)` from `server` is the mine that holds these places, and fails the job if there is none.
 - `tunnel(turtle, length)` digs straight ahead and comes home.
 - `vein(turtle)` digs the ore that touches the turtle and all ore that touches that, and comes back to where it started.
   It follows ore from face to face only.

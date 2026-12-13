@@ -52,6 +52,7 @@ NEVER_DIG = {
     "#minecraft:cauldrons",  # no peripheral either
     "xycraft_machines:extractor",  # no peripheral to a turtle at its side
     "#minecraft:incorrect_for_diamond_tool",  # a diamond pickaxe breaks these and gets nothing
+    "minecraft:bedrock",  # nothing breaks it
 }
 # These may be dug although a tag above covers them, unless the config file names them.
 MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes its drive along
@@ -237,17 +238,23 @@ class Turtle:
         if side not in self._last_seen or time.monotonic() - self._last_looked > LOOK_LASTS:
             await self._ask(Command(0, "status", [], (side,)), limit)
         block = self._last_seen.get(side)
-        where = "" if self.state.position is None else f" at {written(self.state.position.beside(side))}"
+        place = None if self.state.position is None else self.state.position.beside(side)
         if block is None:
-            raise NothingToDig(f"there is nothing to dig{where}")
-        if block.is_listed(self._never_dig) and block.name not in MAY_DIG - self._never_dig:
-            raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
-        if "minecraft:mineable/pickaxe" in block.tags and not self.carries("pickaxe"):
-            raise CannotDig(f"turtle {self.state.id} has no pickaxe, and would break {block.name}{where} for nothing")
-        if self.state.position is not None and not self._may_dig_in(chunk_of(self.state.position.beside(side))):
-            raise CannotDig(f"no turtle digs{where}, since `dig_in_chunks` in the config file leaves that chunk out")
+            raise NothingToDig(f"there is nothing to dig{_at(place)}")
+        if (reason := self.why_not_dig(block, place)) is not None:
+            raise CannotDig(reason)
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
+
+    def why_not_dig(self, block: Block, place: Place | None) -> str | None:
+        """What the dig rules have against digging such a block, or digging at a place, or None if they allow it."""
+        if block.is_listed(self._never_dig) and block.name not in MAY_DIG - self._never_dig:
+            return f"no turtle digs {block.name}, and there is one{_at(place)}"
+        if "minecraft:mineable/pickaxe" in block.tags and not self.carries("pickaxe"):
+            return f"turtle {self.state.id} has no pickaxe, and would break {block.name}{_at(place)} for nothing"
+        if place is not None and not self._may_dig_in(chunk_of(place)):
+            return f"no turtle digs{_at(place)}, since `dig_in_chunks` in the config file leaves that chunk out"
+        return None
 
     def _may_dig_in(self, chunk: Chunk) -> bool:
         return not self._dig_in_chunks or any(
@@ -353,6 +360,10 @@ class Turtle:
                 await self.command("select", [slot])
                 await self.command("refuel", [])
         await self.set_position(position)
+
+
+def _at(place: Place | None) -> str:
+    return "" if place is None else f" at {written(place)}"
 
 
 def _is_move(action: str) -> TypeIs[Move]:

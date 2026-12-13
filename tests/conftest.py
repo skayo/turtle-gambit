@@ -133,6 +133,9 @@ class ControlServer:
     def write_goal(self, name: str, text: str) -> None:
         (self.home / f"goals/{name}.py").write_text(text)
 
+    def write_base(self, text: str) -> None:
+        (self.home / "base.toml").write_text(text)
+
     async def wait_for(self, pattern: str, seconds: float = 10) -> str:
         """Returns the first line of `turtles list` that matches."""
         async with asyncio.timeout(seconds):

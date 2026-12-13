@@ -27,6 +27,9 @@ FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for
 GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
 
+# Stands for what is at a place where no turtle has looked.
+UNSEEN = Block("unseen")
+
 type Script = Callable[..., object]
 
 type Box = tuple[Place, Place]
@@ -52,6 +55,10 @@ class ScriptFailed(Exception):
 
 class NoWay(ScriptFailed):
     """What `go_to` raises when no way leads to the place."""
+
+
+class PlaceTaken(NoWay):
+    """What `go_to` raises when something is right at the place that the turtle does not dig, such as a chest."""
 
 
 class NoTool(ScriptFailed):
@@ -112,6 +119,15 @@ class Turtle:
     def count(self, item: str) -> int:
         """How many of an item it holds."""
         return sum(stack.count for stack in self.slots if stack and stack.name == item)
+
+    def may_dig(self, block: Block) -> bool:
+        """Whether the dig rules let this turtle dig such a block."""
+        return self._turtle.why_not_dig(block, None) is None
+
+    def has_to_dig(self, place: Place) -> bool:
+        """Whether something is left to dig at a place, as far as the map knows. The dig rules can rule that out."""
+        block = self.map.at(place) or UNSEEN
+        return not block.is_open and self._turtle.why_not_dig(block, place) is None
 
     def must_carry(self, tool: str) -> None:
         """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""

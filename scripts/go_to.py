@@ -1,12 +1,14 @@
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from functools import partial
 
 from scripts.dig_step import INSPECT, Digs, dig_step
+from server import base
+from server.base import Stop
 from server.fleet import CannotDig, TooLittleFuel
-from server.messages import Block, Place, written
-from server.script import Blocked, NoWay, Turtle
+from server.messages import Place, written
+from server.script import Blocked, NoWay, PlaceTaken, Turtle
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
 
@@ -16,22 +18,46 @@ def go_to(
     """Goes to a place around whatever is in the way. With None for y, any height there will do.
 
     Without looking it is faster, and it learns of a block only by bumping into it.
-    With digging, it goes straight through the blocks it may dig, unless an open way is at most twice as long. With
-    `digs`, a script picks those blocks, such as leaves.
+    With `dig`, it goes straight through the blocks it may dig, unless an open way is at most twice as long. Into a mine
+    that `base.toml` names and out of it, it takes the shaft nearest to its home, and digs nowhere else on the way.
+    With `digs`, a script picks the blocks to go through, such as leaves.
     """
-    if dig and digs is None:
-        digs = _any_block
     with nullcontext() if look else turtle.not_looking():
-        _travel(turtle, (x, y, z), digs)
+        if not dig or digs is not None or y is None:
+            return _travel(turtle, (x, y, z), digs)
+        *stops, last = _stops_on_the_way(turtle, (x, y, z))
+        for stop in stops:
+            # Another turtle can be right there, and then this one goes on from where it got.
+            with suppress(PlaceTaken):
+                _travel(turtle, stop.goal, turtle.may_dig if stop.digs else None)
+        _travel(turtle, last.goal, turtle.may_dig if last.digs else None)
 
 
-def _any_block(block: Block) -> bool:
-    return True
+def _stops_on_the_way(turtle: Turtle, goal: Place) -> list[Stop]:
+    """Refuses a trip through a shaft that takes too much fuel before the turtle goes down there for nothing."""
+    here, home = turtle.position.place, turtle.home.place
+    known = base.load()
+    stops = known.stops(here, goal, home)
+    if len(stops) > 1 and goal != home:
+        needed = _least_moves(here, stops) + _least_moves(goal, known.stops(goal, home, home))
+        if needed > turtle.fuel:
+            raise TooLittleFuel(_too_far(turtle, goal, needed))
+    return stops
+
+
+def _least_moves(here: Place, stops: list[Stop]) -> int:
+    moves = 0
+    for (x, y, z), _ in stops:
+        there = x, here[1] if y is None else y, z
+        moves += distance(here, there)
+        here = there
+    return moves
 
 
 def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
     if _is_at(turtle.position.place, goal):
         return
+    x, y, z = goal
     started = time.time()
     obstructed: set[Place] = set()
 
@@ -63,7 +89,8 @@ def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
         if steps_left > 0 and too_little_fuel is None:
             way = find()
             if way is None:
-                raise NoWay(_why_there_is_no_way(turtle, goal, digs))
+                is_taken = y is not None and is_open((x, y, z)) is False
+                raise (PlaceTaken if is_taken else NoWay)(_why_there_is_no_way(turtle, goal, digs))
         else:
             # Only a way that the map knows will do now. The fuel rule always lets a turtle go home on the one that takes
             # the least fuel, since that is the way the rule counts.
@@ -105,7 +132,8 @@ def _follow(
 
 def _refuse_if_too_far(turtle: Turtle, goal: Goal, way: list[Step], is_open: IsOpen) -> None:
     home = turtle.home.place
-    if goal == home:
+    # The fuel rule checks each step by itself, and a script that digs takes thousands of single ones.
+    if goal == home or _moves(way) <= 1:
         return
     there = turtle.position
     for step in way:
@@ -113,9 +141,11 @@ def _refuse_if_too_far(turtle: Turtle, goal: Goal, way: list[Step], is_open: IsO
     way_home = find_way(there, home, is_open)
     needed = _moves(way) + (distance(there.place, home) if way_home is None else _moves(way_home))
     if needed > turtle.fuel:
-        raise TooLittleFuel(
-            f"going to {_named(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
-        )
+        raise TooLittleFuel(_too_far(turtle, goal, needed))
+
+
+def _too_far(turtle: Turtle, goal: Goal, needed: int) -> str:
+    return f"going to {_named(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
 
 
 def _moves(way: list[Step]) -> int:
