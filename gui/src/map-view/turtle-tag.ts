@@ -9,14 +9,15 @@ const BETWEEN_NAMES_PX = 8;
 type Side = "left" | "right" | "up" | "down";
 
 /**
- * A turtle's name, which opens its screen, and its status unless it's at work.
- * It's over the turtle, or at the edge of the view while the turtle is out of
- * sight, where it leads back to it.
+ * A turtle's name and height, and its status unless it's at work. A click on it
+ * opens its screen. It's over the turtle, or at the edge of the view while the
+ * turtle is out of sight, where it leads back to it.
  */
 export class TurtleTag {
   readonly element = document.createElement("button");
 
-  private readonly nameLine = document.createElement("span");
+  private readonly nameText = document.createElement("span");
+  private readonly heightText = document.createElement("span");
   private readonly statusLine = document.createElement("span");
   private isOpen = false;
   private side: Side | undefined;
@@ -25,8 +26,10 @@ export class TurtleTag {
     this.element.type = "button";
     this.element.className = "turtle-tag";
     this.element.tabIndex = -1; // the list leads to every turtle by keyboard
+    this.nameText.className = "name";
+    this.heightText.className = "height";
     const lines = document.createElement("span");
-    lines.append(this.nameLine, this.statusLine);
+    lines.append(this.nameText, " ", this.heightText, this.statusLine);
     this.element.append(lines);
     this.element.addEventListener("click", () => {
       if (this.side) onGoBack();
@@ -35,11 +38,12 @@ export class TurtleTag {
   }
 
   get name(): string {
-    return this.nameLine.textContent ?? "";
+    return this.nameText.textContent ?? "";
   }
 
-  show(name: string, { brief, isTrouble }: Status): void {
-    this.nameLine.textContent = name;
+  show(name: string, height: string, { brief, isTrouble }: Status): void {
+    this.nameText.textContent = name;
+    this.heightText.textContent = height;
     this.statusLine.textContent = brief;
     this.statusLine.className = isTrouble ? "status trouble" : "status";
     this.describe();

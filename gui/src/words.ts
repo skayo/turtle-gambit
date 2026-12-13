@@ -19,6 +19,10 @@ export function nameOf({ id }: Pick<Turtle, "id">): string {
   return `Turtle ${id}`;
 }
 
+export function heightOf({ position }: Pick<Turtle, "position">): string {
+  return `y ${position.y}`;
+}
+
 type Known = Pick<Fleet, "isLost" | "turtles" | "unplaced">;
 
 const LOST = "The control server isn't answering. Trying again...";

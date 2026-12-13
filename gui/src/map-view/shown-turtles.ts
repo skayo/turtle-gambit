@@ -1,7 +1,7 @@
 import { type Frustum, Group } from "three";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { nameOf, statusOf } from "../words.ts";
+import { heightOf, nameOf, statusOf } from "../words.ts";
 import type { SheetPictures } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 import { TurtleTag } from "./turtle-tag.ts";
@@ -41,7 +41,8 @@ export class ShownTurtles {
   show(turtle: Turtle, now: number): ShownTurtle {
     const shown = this.shown.get(turtle.id) ?? this.add(turtle.id);
     shown.figure.moveTo(turtle, now);
-    shown.tag.show(nameOf(turtle), statusOf(turtle, new Date()));
+    const status = statusOf(turtle, new Date());
+    shown.tag.show(nameOf(turtle), heightOf(turtle), status);
     return shown;
   }
 
