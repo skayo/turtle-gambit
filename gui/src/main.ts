@@ -33,7 +33,7 @@ window.addEventListener("resize", makeRoom);
 playStripMine(receive);
 
 function makeRoom(): void {
-  map.keepClear(panel.width);
+  map.keepClear(panel.cover);
 }
 
 function receive(update: Update): void {

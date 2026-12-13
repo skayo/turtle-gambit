@@ -42,9 +42,11 @@ body {
   outline-offset: var(--px);
 }
 
+/* Clipped, since a page that only hides what's outside still scrolls to it. */
 #map {
   position: absolute;
   inset: 0;
+  overflow: clip;
 }
 
 #map canvas {
@@ -55,6 +57,9 @@ body {
   position: absolute;
   top: 0;
   left: 0;
+  display: flex;
+  gap: calc(3 * var(--px));
+  align-items: center;
   padding: 0 var(--px);
   border: 0;
   background: rgb(0 0 0 / 50%);
@@ -62,12 +67,53 @@ body {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
-  transform: translate(-50%, -100%);
 }
 
 .turtle-tag:hover,
 .turtle-tag[aria-expanded="true"] {
   background: #000;
+}
+
+.turtle-tag[data-toward]::before {
+  width: calc(7 * var(--px));
+  height: calc(7 * var(--px));
+  background: url("./frames/arrow.svg") center / auto 100% no-repeat;
+  content: "";
+}
+
+.turtle-tag[data-toward="right"]::before {
+  order: 1;
+}
+
+.turtle-tag[data-toward="down"]::before {
+  rotate: 90deg;
+}
+
+.turtle-tag[data-toward="left"]::before {
+  rotate: 180deg;
+}
+
+.turtle-tag[data-toward="up"]::before {
+  rotate: 270deg;
+}
+
+/* A line of text is too thin to hit, so more than the line counts. */
+.turtle-tag::after,
+.terminal .close::after {
+  position: absolute;
+  inset: calc(-4 * var(--px));
+  content: "";
+}
+
+/* As high over the bottom as the game says how to get off a horse. */
+.hint {
+  position: absolute;
+  margin: 0;
+  text-shadow: var(--ink-shadow);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% calc(-72 * var(--px));
 }
 
 #tooltip,
@@ -212,13 +258,6 @@ body {
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-
-/* A row of the terminal is too thin to hit, so more than the row counts. */
-.terminal .close::after {
-  position: absolute;
-  inset: calc(-4 * var(--px));
-  content: "";
 }
 
 .terminal .close:hover {

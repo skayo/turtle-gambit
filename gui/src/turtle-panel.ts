@@ -53,11 +53,9 @@ export class TurtlePanel {
     this.requestFrame();
   }
 
-  /** How much of the page's right side the open panel takes up. */
-  get width(): number {
-    const { left, right } = this.panel.getBoundingClientRect();
-    const isBesideMap = left > window.innerWidth / 4;
-    return this.isOpen && isBesideMap ? right - left : 0;
+  /** The part of the page that the open panel covers. */
+  get cover(): DOMRect | undefined {
+    return this.isOpen ? this.panel.getBoundingClientRect() : undefined;
   }
 
   private get isOpen(): boolean {
