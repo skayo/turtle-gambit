@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import json
 import os
 import re
 import shutil
@@ -38,18 +37,17 @@ class Page:
     everything: News
     """What it heard first."""
 
-    def __init__(self, lines: aiohttp.StreamReader):
-        self._lines = lines
+    def __init__(self, socket: aiohttp.ClientWebSocketResponse):
+        self._socket = socket
 
-    async def read(self) -> tuple[str, News]:
-        event, data, _ = [(await self._lines.readline()).decode().strip() for _ in range(3)]
-        return event.removeprefix("event: "), json.loads(data.removeprefix("data: "))
+    async def read(self) -> News:
+        return await self._socket.receive_json()
 
     async def wait_for(self, **state: Any) -> News:
         """Returns the first news of a turtle in this state."""
         async with asyncio.timeout(10):
             while True:
-                _, news = await self.read()
+                news = await self.read()
                 for turtle in news["turtles"]:
                     if all(turtle[name] == value for name, value in state.items()):
                         return news
@@ -105,10 +103,9 @@ class ControlServer:
 
     @contextlib.asynccontextmanager
     async def open_page(self) -> AsyncGenerator[Page]:
-        async with aiohttp.ClientSession(read_bufsize=2**24) as client, client.get(f"{self.page}/live") as live:
-            page = Page(live.content)
-            event, page.everything = await page.read()
-            assert event == "everything"
+        async with aiohttp.ClientSession() as client, client.ws_connect(f"{self.page}/live", max_msg_size=0) as live:
+            page = Page(live)
+            page.everything = await page.read()
             yield page
 
     def write_script(self, name: str, text: str) -> None:

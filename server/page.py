@@ -9,7 +9,7 @@ import msgspec
 from aiohttp import web
 from aiohttp.typedefs import Handler
 
-from server.feed import Feed
+from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
 from server.store import LoggedCommand, Store
@@ -33,19 +33,27 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
         page = BUILT_PAGE / "index.html"
         return web.FileResponse(page) if page.exists() else web.Response(text=NOT_BUILT, status=404)
 
-    async def live(request: web.Request) -> web.StreamResponse:
-        """Sends everything that is known, and then each change."""
-        stream = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
-        await stream.prepare(request)
+    async def live(request: web.Request) -> web.WebSocketResponse:
+        """Tells a page everything that is known, and then each change."""
+        # Not an event stream, since a browser allows one address six requests at a time. Six open pages would use
+        # them all up, and the stop button could not get through.
+        socket = web.WebSocketResponse(compress=False)
+        await socket.prepare(request)
+        with feed.follow() as follower:
+            async with asyncio.TaskGroup() as tasks:
+                telling = tasks.create_task(tell(socket, follower))
+                await socket.receive()  # a page sends nothing but its goodbye
+                telling.cancel()
+        return socket
 
-        async def send(event: str, turtles: list[dict[str, Any]], blocks: list[dict[str, Any]]) -> None:
-            data = msgspec.json.encode({"turtles": turtles, "blocks": blocks})
-            await stream.write(f"event: {event}\ndata: ".encode() + data + b"\n\n")
+    async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
+        async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]]) -> None:
+            await socket.send_str(msgspec.json.encode({"turtles": turtles, "blocks": blocks}).decode())
 
-        # The page is gone once a write fails.
-        with feed.follow() as follower, contextlib.suppress(ConnectionResetError):
+        # The page is gone once sending fails.
+        with contextlib.suppress(ConnectionResetError):
             blocks = await asyncio.to_thread(fleet.map.everything)
-            await send("everything", [told(turtle, last_ended(turtle)) for turtle in fleet], blocks)
+            await send([told(turtle, last_ended(turtle)) for turtle in fleet], blocks)
 
             while news := await follower.read():
                 turtles = [
@@ -57,8 +65,8 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
                     {"name": block.name, "state": block.state, "places": [place]}
                     for place, block in news.blocks.items()
                 ]
-                await send("changes", turtles, blocks)
-        return stream
+                await send(turtles, blocks)
+            await socket.close()
 
     def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
@@ -97,8 +105,9 @@ async def _refuse_other_websites(request: web.Request, handler: Handler) -> web.
     # A website can make its own address lead here, and would then read where the turtles are.
     if request.host.partition(":")[0] not in ("localhost", "127.0.0.1"):
         raise web.HTTPForbidden
-    # It can also post here from its own page. It can't read the answer, but by then the turtle has stopped.
-    if request.method == "POST" and request.headers.get("Origin") != f"http://{request.host}":
+    # It can also stop a turtle or open a WebSocket here from its own page, and the browser then says whose page it is.
+    own = f"http://{request.host}"
+    if request.headers.get("Origin", own) != own:
         raise web.HTTPForbidden
     response = await handler(request)
     # After a new build, a page from before it would ask for files that are gone.

@@ -22,7 +22,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles.
   It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
-  Any website open on that computer could stop a turtle through this port, so the control server takes that only from the GUI itself.
+  Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.

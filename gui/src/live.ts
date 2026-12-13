@@ -50,21 +50,14 @@ type ToldTurtle = {
 /** Hears from the control server everything it knows, and then each change. */
 export function follow(receive: (update: Update) => void): void {
   const turtles = new OneTurtle();
-  const server = new EventSource("/live");
-  const hear = (event: MessageEvent<string>) => {
-    for (const update of turtles.updatesFrom(JSON.parse(event.data))) {
-      receive(update);
-    }
-  };
-  server.addEventListener("everything", (event) => {
-    receive({ kind: "start" });
-    hear(event);
+  const server = new WebSocket(`ws://${location.host}/live`);
+  const start = () => receive({ kind: "start" });
+  server.addEventListener("message", start, { once: true });
+  server.addEventListener("message", ({ data }: MessageEvent<string>) => {
+    for (const update of turtles.updatesFrom(JSON.parse(data))) receive(update);
   });
-  server.addEventListener("changes", hear);
-  server.addEventListener("error", () => {
+  server.addEventListener("close", () => {
     receive({ kind: "lost" });
-    // The browser tries again by itself, unless something else answered.
-    if (server.readyState !== EventSource.CLOSED) return;
     setTimeout(() => follow(receive), RETRY_MS);
   });
 }

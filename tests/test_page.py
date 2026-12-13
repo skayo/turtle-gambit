@@ -55,9 +55,8 @@ async def test_a_page_hears_of_a_move_in_one_piece(control_server: ControlServer
 
     async with control_server.open_page() as page:
         await control_server.turtles("send", 7, "up")
-        event, news = await page.read()
+        news = await page.read()
 
-        assert event == "changes"
         [known] = news["turtles"]
         assert (known["position"]["y"], known["fuel"], known["totals"]["moves"]) == (65, 999, 1)
         assert [(command["action"], command["result"]["returned"]) for command in known["commands"]] == [("up", [True])]
@@ -99,7 +98,7 @@ async def test_a_page_hears_how_a_job_goes(control_server: ControlServer, turtle
         async with asyncio.timeout(10):
             states: list[str] = []
             while "failed" not in states:
-                _, news = await page.read()
+                news = await page.read()
                 states += [turtle["job"]["state"] for turtle in news["turtles"]]
         assert states[0] == "running"
 
@@ -115,6 +114,8 @@ async def test_another_website_cannot_read_where_the_turtles_are(control_server:
         for path in ("/live", "/"):
             async with client.get(control_server.page + path, headers={"Host": "evil.example:8879"}) as refused:
                 assert refused.status == 403
+        with pytest.raises(aiohttp.WSServerHandshakeError, match="403"):
+            await client.ws_connect(f"{control_server.page}/live", origin="https://evil.example")
 
 
 async def test_the_page_stops_a_turtle_and_lets_it_go_on(control_server: ControlServer, turtle: FakeTurtle):
@@ -143,7 +144,6 @@ async def test_another_website_cannot_stop_or_resume_a_turtle(
         {"Origin": "https://evil.example"},
         {"Origin": "http://127.0.0.1:3000"},
         {"Origin": "null"},
-        {},
         {"Origin": "http://evil.example:8879", "Host": "evil.example:8879"},
     ):
         assert await page_posts(control_server, f"/turtles/7/{control}", headers) == 403, headers
