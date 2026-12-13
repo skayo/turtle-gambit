@@ -217,6 +217,32 @@ test("an Ender Storage chest has the shape of a chest and its own picture", () =
   assert.deepEqual(textures, ["enderstorage:enderchest"]);
 });
 
+test("a disk drive turns with its state, and is the mod's own model", () => {
+  const { models } = rulesOf(BLOCKS["refinedstorage:disk_drive"]);
+
+  assert.deepEqual(
+    [...new Set(models)],
+    ["refinedstorage:block/disk_drive/base"],
+  );
+});
+
+test("a gold barrel is an oak one with gold around it", () => {
+  const { models } = rulesOf(BLOCKS["sophisticatedstorage:gold_barrel"]);
+  const { boxes, textures } = modelOf(packOf({}, []), models[0] ?? "");
+  const pictureOf = (box: number, side: string) =>
+    textures[boxes[box]?.faces.find(([name]) => name === side)?.[1] ?? -1];
+
+  assert.equal(pictureOf(0, "up"), "sophisticatedstorage:block/oak_barrel_top");
+  assert.equal(
+    pictureOf(1, "up"),
+    "sophisticatedstorage:block/gold_barrel_top",
+  );
+  assert.equal(
+    pictureOf(1, "north"),
+    "sophisticatedstorage:block/gold_barrel_side",
+  );
+});
+
 test("an item is the layers of its icon", () => {
   const layers = { layer0: "mod:item/flask", layer1: "mod:item/liquid" };
   const pack = packOf(

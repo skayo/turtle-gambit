@@ -1,4 +1,10 @@
-import type { Box, Direction, Point } from "../../src/shape.ts";
+import {
+  type Box,
+  type Direction,
+  type Point,
+  plainBox,
+  WHOLE_BLOCK,
+} from "../../src/shape.ts";
 import type { Model } from "./models.ts";
 import type { Json } from "./pack.ts";
 
@@ -41,6 +47,20 @@ const FACING_OF_SHULKER_BOX = {
   west: { x: 270, y: 270 },
   east: { x: 270, y: 90 },
 };
+const TURNS = {
+  north: {},
+  east: { y: 90 },
+  south: { y: 180 },
+  west: { y: 270 },
+};
+const FACING_OF_BARREL = {
+  up: {},
+  down: { x: 180 },
+  north: { x: 90 },
+  east: { x: 90, y: 90 },
+  south: { x: 90, y: 180 },
+  west: { x: 90, y: 270 },
+};
 
 /** The blockstate of each of these blocks, as a model file's would be. */
 export const BLOCKS: Record<string, Json> = {
@@ -58,6 +78,21 @@ export const BLOCKS: Record<string, Json> = {
       shulkerBox(`shulker_${color}`),
     ]),
   ),
+  // The mod puts the disks into this model, and turns it, in code.
+  "refinedstorage:disk_drive": {
+    variants: Object.fromEntries(
+      Object.entries(TURNS).map(([direction, turn]) => [
+        `direction=${direction}`,
+        { model: "refinedstorage:block/disk_drive/base", ...turn },
+      ]),
+    ),
+  },
+  ...Object.fromEntries(
+    ["", "copper_", "iron_", "gold_", "diamond_", "netherite_"].map((tier) => [
+      `sophisticatedstorage:${tier}barrel`,
+      sophisticatedBarrel(tier),
+    ]),
+  ),
 };
 
 /** The models those blockstates name. */
@@ -72,6 +107,9 @@ export function modelDrawnInCode(id: string): Model | undefined {
       return unfolded(RIGHT_HALF, sheet);
     case "shulker_box":
       return unfolded(SHULKER_BOX, sheet);
+    case "barrel":
+      // Its state doesn't say which wood it is made of.
+      return wrapped(["oak_barrel", ...(sheet === "barrel" ? [] : [sheet])]);
   }
 }
 
@@ -99,6 +137,32 @@ function shulkerBox(sheet: string): Json {
     ],
   );
   return { variants: Object.fromEntries(variants) };
+}
+
+function sophisticatedBarrel(tier: string): Json {
+  const variants = Object.entries(FACING_OF_BARREL).map(([facing, turn]) => [
+    `facing=${facing}`,
+    { model: `code:barrel/${tier}barrel`, ...turn },
+  ]);
+  return { variants: Object.fromEntries(variants) };
+}
+
+/** Whole blocks on top of each other, such as a barrel and its metal trim. */
+function wrapped(layers: readonly string[]): Model {
+  const sides = ["bottom", "top", "side"];
+  return {
+    boxes: layers.map((_, layer) => {
+      const box = plainBox(...WHOLE_BLOCK);
+      box.faces = box.faces.map(([direction, , ...rest]) => {
+        const side = { down: 0, up: 1 }[direction as string] ?? 2;
+        return [direction, layer * sides.length + side, ...rest];
+      });
+      return box;
+    }),
+    textures: layers.flatMap((name) =>
+      sides.map((side) => `sophisticatedstorage:block/${name}_${side}`),
+    ),
+  };
 }
 
 function unfolded(parts: readonly Part[], sheet: string): Model {
