@@ -18,9 +18,11 @@ from server.placing import building_order, is_door
 from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
 from server.script import NoWay, ScriptFailed, Turtle
 
-# One slot stays empty, since a dig takes one.
+# One slot stays empty, since a dig takes one, and each kind of block that is dug away fills another.
 SLOTS_TO_FILL = 15
+SLOTS_TO_FILL_BEFORE_DIGGING = 13
 A_STACK = 64
+MOST_DIGS = 3
 
 
 def build(turtle: Turtle, plan: str, x: int, y: int, z: int, without: tuple[str, ...] = (), dig: bool = False) -> str:
@@ -59,10 +61,10 @@ def _place_all(turtle: Turtle, plan: Plan, dig: bool) -> None:
     order = building_order(plan, lambda place: turtle.map.is_open(place) is False)
     if not dig:
         _refuse_if_in_the_way(turtle, plan)
-    else:
-        _clear(turtle, plan)
     if _lacks(turtle, plan, _left(turtle, plan, order)):
         _stock_up(turtle, plan, order)
+    if dig:
+        _clear(turtle, plan)
 
     doors = [place for place in order if is_door(plan[place])]
     others = [place for place in order if not is_door(plan[place])]
@@ -92,11 +94,19 @@ def _place(turtle: Turtle, plan: Plan, place: Place, dig: bool) -> None:
         if step is not None:
             strip(turtle, "placeDown" if step == "down" else "place")
         return
-    if _is_in_the_way(turtle, plan, place):
-        if not dig:
-            _refuse_if_in_the_way(turtle, plan)
-        _dig(turtle, place)
-    place_block(turtle, place, plan[place])
+    # Kelp can grow back before the turtle gets there, and later the blocks around this place could be in its way.
+    for _ in range(MOST_DIGS):
+        if _is_in_the_way(turtle, plan, place):
+            if not dig:
+                _refuse_if_in_the_way(turtle, plan)
+            _dig(turtle, place)
+        digs = _is_kelp if dig else None
+        if place_block(turtle, place, plan[place], digs) or not _is_in_the_way(turtle, plan, place):
+            return
+
+
+def _is_kelp(block: Block) -> bool:
+    return block.name in ("minecraft:kelp", "minecraft:kelp_plant")
 
 
 def _with_a_trip_home(do: Callable[[], None], go_home_first: Callable[[], None]) -> None:
@@ -128,6 +138,7 @@ def _stock_up(turtle: Turtle, plan: Plan, order: list[Place]) -> None:
     if missing:
         raise ScriptFailed(f"the storage at home lacks {_counted(missing)}")
 
+    slots_to_fill = SLOTS_TO_FILL_BEFORE_DIGGING if _in_the_way(turtle, plan) else SLOTS_TO_FILL
     load: Counter[str] = Counter()
     if _has_logs_to_strip(plan, left):
         axe = next((name for name in AXES if stored[name]), None)
@@ -136,7 +147,7 @@ def _stock_up(turtle: Turtle, plan: Plan, order: list[Place]) -> None:
         load[axe] = 1
     for place in left:
         more = load + _needed(plan, [place])
-        if sum(ceil(count / A_STACK) for count in more.values()) > SLOTS_TO_FILL:
+        if sum(ceil(count / A_STACK) for count in more.values()) > slots_to_fill:
             break
         load = more
     for item, count in load.items():
