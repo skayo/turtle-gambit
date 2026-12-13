@@ -15,7 +15,7 @@ Read the doc for the moment you are in, before you act:
 - When you doubt a fact in `docs/`, or a doc points there, read its source in `research/`.
   Those notes are dated and never updated.
 
-The facts in `docs/` were read from source code and config on 2026-12-12, and none has been tested in the game.
+The facts in `docs/` were read from source code and config on 2026-12-12, and only those that say so have been tested in the game.
 The design depends on each fact marked **untested**, so test it in the game before you build on it.
 
 When you edit a doc, keep it to facts about the system: what it does, what limits it, and the reason for each choice.

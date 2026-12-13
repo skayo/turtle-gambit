@@ -2,6 +2,22 @@
 
 Turtle programs run on the Minecraft server, so that machine opens the WebSocket, and the control server needs an address that machine can reach.
 
+## The address
+
+A Cloudflare tunnel gives the control server one address that never changes.
+On the Mac, `cloudflared` runs the tunnel as the launch agent `com.cloudflare.cloudflared`, which starts at login and restarts after a crash.
+The address is down while the Mac sleeps.
+
+- `~/.cloudflared/config.yml` on the Mac holds the address and the port it leads to.
+  After changing it, run `launchctl kickstart -k gui/$(id -u)/com.cloudflare.cloudflared`.
+- The repo is public, so the address and the tunnel's token stay out of it.
+- The control server listens on that port at 127.0.0.1.
+  The tunnel makes everything on that port public, so serve only what turtles need there.
+- Cloudflare answers 502 when the tunnel is up and nothing listens on the port.
+- A turtle in the game connected through the tunnel on 2026-12-12, so Cloudflare accepts the handshake CC: Tweaked sends.
+- Cloudflare drops a socket after 125 seconds of silence, timed that day with the turtle and from the Mac.
+  A message from either side or a ping from the control server restarts the count.
+
 ## What CC: Tweaked allows
 
 - `http.websocket({ url = url, headers = { ... }, timeout = 30 })` returns a socket with `send`, `receive([timeout])`, and `close`.
