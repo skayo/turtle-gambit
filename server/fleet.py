@@ -33,6 +33,8 @@ INSPECTIONS: dict[str, Side] = {"inspect": "front", "inspectUp": "up", "inspectD
 NEVER_DIG = {
     "#turtle-gambit:peripheral",  # turtles, computers, and whatever holds items, fluids, or energy
     "#c:chests",  # some are no peripheral, such as an ender chest
+    "#minecraft:cauldrons",  # no peripheral either
+    "xycraft_machines:extractor",  # no peripheral to a turtle at its side
     "#minecraft:incorrect_for_diamond_tool",  # a diamond pickaxe breaks these and gets nothing
 }
 

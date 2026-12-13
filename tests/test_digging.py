@@ -41,6 +41,8 @@ async def test_a_dug_block_ends_up_in_the_turtle_and_leaves_the_map(
         CHEST,
         block("computercraft:turtle_normal", "turtle-gambit:peripheral"),
         block("minecraft:ender_chest", "c:chests", "c:chests/ender"),
+        block("minecraft:lava_cauldron", "minecraft:cauldrons"),
+        block("xycraft_machines:extractor", "minecraft:mineable/pickaxe"),
         block("allthemodium:allthemodium_ore", "c:ores/allthemodium", "minecraft:incorrect_for_diamond_tool"),
     ],
     ids=lambda kept: kept["name"],

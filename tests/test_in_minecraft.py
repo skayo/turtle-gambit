@@ -125,6 +125,8 @@ async def test_a_turtle_leaves_containers_and_computers_alone(control_server: Co
         "minecraft:furnace",
         "minecraft:red_shulker_box",
         "minecraft:hopper",
+        "minecraft:cauldron",
+        "minecraft:lava_cauldron",
         "computercraft:turtle_advanced",
         "computercraft:computer_normal",
     ):
