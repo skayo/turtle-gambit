@@ -14,15 +14,20 @@ import { rockAt } from "./rock.ts";
 
 export type Step = { ticks: number; updates: Update[] };
 
-const HOME: Position = { x: 1200, y: -53, z: -870 };
-const CHEST = plus(HOME, AHEAD.south);
+/** A turtle at its home, and the time there. */
+export type Miner = { id: number; home: Position; clock: () => Date };
+
 const BRANCH_LENGTH = 24;
 const BRANCH_SPACING = 3;
 const BRANCH_PAIRS = 16;
 const SCAN_RADIUS = 8;
 const STACK_SIZE = 64;
 
-const JOB: Job = { script: "strip_mine", state: "running", problem: null };
+export const JOB: Job = {
+  script: "strip_mine",
+  state: "running",
+  problem: null,
+};
 
 const LEFT_IN_PLACE = /redstone|lapis|lead/;
 
@@ -52,11 +57,8 @@ const DROPS: Record<string, Stack> = {
 };
 
 /** What the control server would report while a turtle strip mines made up rock. */
-export function* stripMine(
-  hasScanner: boolean,
-  clock: () => Date,
-): Generator<Step> {
-  const turtle = new PretendTurtle(HOME, "south", clock);
+export function* stripMine(miner: Miner, hasScanner: boolean): Generator<Step> {
+  const turtle = new PretendTurtle(miner);
   yield turtle.inspect();
   yield turtle.turnRight();
   yield turtle.turnRight();
@@ -85,18 +87,19 @@ class PretendTurtle {
   private readonly dug = new Set<string>();
   private readonly slots: (Stack | null)[] = Array(16).fill(null);
   private position: Position;
-  private facing: Facing;
+  private facing: Facing = "south";
   private fuel = 3000;
   private isDone = false;
   private readonly totals: Totals = { moves: 0, dug: 0, placed: 0 };
   private commandsDone = 0;
-  private readonly clock: () => Date;
+  private readonly miner: Miner;
+  private readonly chest: Position;
 
-  constructor(position: Position, facing: Facing, clock: () => Date) {
-    this.position = position;
-    this.facing = facing;
-    this.clock = clock;
-    this.dug.add(keyOf(position));
+  constructor(miner: Miner) {
+    this.miner = miner;
+    this.position = miner.home;
+    this.chest = plus(miner.home, AHEAD.south);
+    this.dug.add(keyOf(miner.home));
     this.slots[15] = { name: "minecraft:coal", count: 37 };
   }
 
@@ -188,7 +191,7 @@ class PretendTurtle {
   }
 
   private blockAt(position: Position): string | null {
-    if (keyOf(position) === keyOf(CHEST)) return "minecraft:chest";
+    if (keyOf(position) === keyOf(this.chest)) return "minecraft:chest";
     return this.dug.has(keyOf(position)) ? null : rockAt(position);
   }
 
@@ -211,21 +214,22 @@ class PretendTurtle {
     returned: unknown[] = [true],
   ): Update {
     const id = ++this.commandsDone;
-    const sent = this.clock();
+    const sent = this.miner.clock();
     return {
       kind: "command",
-      by: 1,
+      by: this.miner.id,
       command: { id, sent, action, arguments: args, returned, failure: null },
     };
   }
 
   private state(): Turtle {
     const { position, facing, fuel, slots, totals } = this;
+    const { id, home } = this.miner;
     return {
-      id: 1,
+      id,
       position,
       facing,
-      home: HOME,
+      home,
       fuel,
       online: true,
       lastSeen: new Date(),

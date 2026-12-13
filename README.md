@@ -57,7 +57,7 @@ Without it, every block is a cube in a flat color, and text is in a font of the 
 Start the control server again after the first build.
 
 To work on the page itself, use `npm run dev`, which follows the control server on the same computer.
-At `/?sample`, the page it serves plays a made up mine instead.
+At `/?sample`, the page it serves plays a made up mine instead, with one turtle or three.
 
 ## Where things are
 
