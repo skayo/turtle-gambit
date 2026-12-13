@@ -53,19 +53,25 @@ function worldOf(cells: Place[]): SeenWorld {
   return seen;
 }
 
-function facesIn(seen: SeenWorld, cells: Position[]) {
-  const { triangles, ...mesh } = new FaceBuilder(
-    seen,
-    new BlockShapes(PACK),
-  ).facesOf(cells, HERE);
-  return { ...mesh, ...triangles };
+/** The faces of a cell, with the dark walls around it apart. */
+function facesIn(seen: SeenWorld, cell: Position) {
+  const builder = new FaceBuilder(seen, new BlockShapes(PACK));
+  const { triangles, ...mesh } = builder.facesOf([cell], HERE);
+  const { solid, clear } = triangles;
+  const ownEnd = solid.length - 6 * builder.unseenWallsOf(cell).length;
+  return {
+    ...mesh,
+    clear,
+    solid: solid.slice(0, ownEnd),
+    unseen: solid.slice(ownEnd),
+  };
 }
 
 /** How many faces a list of triangles draws. */
 const count = (triangles: number[]) => triangles.length / 6;
 
 function brightnessOf(seen: SeenWorld, cell: Position): number[] {
-  const { color, solid } = facesIn(seen, [cell]);
+  const { color, solid } = facesIn(seen, cell);
   assert.equal(count(solid), 1);
   return [0, 1, 2, 3].map((corner) => Number(color[corner * 3]?.toFixed(2)));
 }
@@ -87,7 +93,7 @@ test("a block shows only the sides that face open space", () => {
     [UP, null],
     [DOWN, STONE],
   ]);
-  const { solid, unseen } = facesIn(seen, [HERE]);
+  const { solid, unseen } = facesIn(seen, HERE);
 
   assert.equal(count(solid), 1);
   assert.equal(count(unseen), 0);
@@ -100,11 +106,11 @@ test("a block shows through glass, and glass only where nothing hides it", () =>
     [plus(UP, UP), GLASS],
   ]);
 
-  assert.equal(count(facesIn(seen, [HERE]).solid), 1);
-  assert.equal(count(facesIn(seen, [UP]).clear), 0);
+  assert.equal(count(facesIn(seen, HERE).solid), 1);
+  assert.equal(count(facesIn(seen, UP).clear), 0);
 
   seen.see(plus(UP, UP), null);
-  assert.equal(count(facesIn(seen, [UP]).clear), 1);
+  assert.equal(count(facesIn(seen, UP).clear), 1);
 });
 
 test("a block smaller than its space shows whole and hides nothing", () => {
@@ -112,11 +118,11 @@ test("a block smaller than its space shows whole and hides nothing", () => {
     [HERE, TORCH],
     [DOWN, STONE],
   ]);
-  const torch = facesIn(seen, [HERE]);
+  const torch = facesIn(seen, HERE);
 
   assert.equal(count(torch.solid), 5);
   assert.equal(count(torch.unseen), 5);
-  assert.equal(count(facesIn(seen, [DOWN]).solid), 1);
+  assert.equal(count(facesIn(seen, DOWN).solid), 1);
 });
 
 test("open space has a wall wherever no turtle has looked", () => {
@@ -125,7 +131,7 @@ test("open space has a wall wherever no turtle has looked", () => {
     [UP, null],
     [DOWN, STONE],
   ]);
-  const { solid, unseen } = facesIn(seen, [HERE]);
+  const { solid, unseen } = facesIn(seen, HERE);
 
   assert.equal(count(solid), 0);
   assert.equal(count(unseen), 4);
@@ -136,7 +142,7 @@ test("outdoors, open air goes on where no turtle has looked", () => {
     const here = { ...HERE, y };
     const seen = worldOf([[here, null]]);
     if (over !== undefined) seen.see(plus(here, UP), over);
-    return count(facesIn(seen, [here]).unseen);
+    return count(facesIn(seen, here).unseen);
   };
 
   assert.equal(wallsAt(SEA_LEVEL, undefined), 0);
@@ -154,7 +160,7 @@ test("a block outdoors shows every side, and one in rock only the open ones", ()
       [open, null],
       [under, STONE],
     ]);
-    return count(facesIn(seen, [under]).solid);
+    return count(facesIn(seen, under).solid);
   };
 
   assert.equal(sidesUnder(SEA_LEVEL), 6);
@@ -169,7 +175,7 @@ test("the rock over a tunnel through a hill doesn't hide what's in it", () => {
     [ceiling, STONE],
   ]);
 
-  assert.equal(count(facesIn(seen, [ceiling]).solid), 1);
+  assert.equal(count(facesIn(seen, ceiling).solid), 1);
 });
 
 test("where no turtle has looked darkens a tunnel's floor, and not the ground", () => {
@@ -192,7 +198,7 @@ test("a block's face turns toward the open space it borders", () => {
       [HERE, STONE],
       [side, null],
     ]);
-    const { position, solid } = facesIn(seen, [HERE]);
+    const { position, solid } = facesIn(seen, HERE);
 
     assert.deepEqual(facingOf(solid, position), plus(side, HERE));
   }
@@ -205,7 +211,7 @@ test("a wall nobody has looked at turns toward the open space it borders", () =>
       [HERE, null],
       ...others.map((other): Place => [other, STONE]),
     ]);
-    const { position, unseen } = facesIn(seen, [HERE]);
+    const { position, unseen } = facesIn(seen, HERE);
 
     assert.equal(count(unseen), 1);
     assert.deepEqual(facingOf(unseen, position), plus(minus(HERE, side), HERE));
@@ -222,8 +228,8 @@ test("a pool shows its surface and what's under it, and no sides", () => {
   ]);
 
   // The surface shows from below too.
-  assert.equal(count(facesIn(seen, [HERE]).clear), 2);
-  assert.equal(count(facesIn(seen, [DOWN]).solid), 1);
+  assert.equal(count(facesIn(seen, HERE).clear), 2);
+  assert.equal(count(facesIn(seen, DOWN).solid), 1);
 });
 
 test("water leans toward open space, and not toward where no turtle looked", () => {
@@ -233,7 +239,7 @@ test("water leans toward open space, and not toward where no turtle looked", () 
       [UP, null],
     ];
     if (beside !== undefined) cells.push([{ x: 1, y: 0, z: 0 }, beside]);
-    const { position, clear } = facesIn(worldOf(cells), [HERE]);
+    const { position, clear } = facesIn(worldOf(cells), HERE);
     const top = clear.slice(0, 6).map((corner) => position[corner * 3 + 1]);
     return new Set(top).size === 1;
   };
@@ -245,9 +251,7 @@ test("water leans toward open space, and not toward where no turtle looked", () 
 
 test("a block that stands in water shows with the water around it", () => {
   const sides = SIDES.map((side): Place => [side, null]);
-  const { solid, clear } = facesIn(worldOf([[HERE, WET_SLAB], ...sides]), [
-    HERE,
-  ]);
+  const { solid, clear } = facesIn(worldOf([[HERE, WET_SLAB], ...sides]), HERE);
 
   assert.equal(count(solid), 6);
   // The slab covers the water's bottom, and the other 5 faces show both ways.

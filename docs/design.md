@@ -28,7 +28,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
   They are signs, beds, banners, heads, and blocks from some mods, such as Sophisticated Storage's chests and barrels, Modern Industrialization's machines, and many cables and pipes.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
-  Where no turtle has looked, a tunnel has a dark wall that can be seen through, and that never darkens a turtle.
+  Where no turtle has looked, a tunnel has a solid dark wall.
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.

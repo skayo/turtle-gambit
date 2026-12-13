@@ -15,7 +15,6 @@ import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
 import { cellsAlong, meets } from "./ray.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
-import { SKIPS_TURTLE } from "./turtle-mark.ts";
 
 const SECTION = 16;
 // A face's light depends on the place in front of it, and on what's over that.
@@ -72,15 +71,6 @@ const clearShader = /* glsl */ `
   }
 `;
 
-// See through, so that a wall nobody has looked at never hides what was seen.
-const unseenShader = /* glsl */ `
-  varying vec3 vColor;
-
-  void main() {
-    gl_FragColor = vec4(vColor, 0.65);
-  }
-`;
-
 /** What's seen in a section and just around it, looked up once for each place. */
 class SightsAround {
   private readonly seen: Pick<SeenWorld, "blockAt">;
@@ -127,7 +117,6 @@ export class BlockFaces {
   ) {
     this.seen = seen;
     this.shapes = shapes;
-    const isSeenThrough = { transparent: true, depthWrite: false };
     this.materials = [
       new ShaderMaterial({
         uniforms,
@@ -138,13 +127,8 @@ export class BlockFaces {
         uniforms,
         vertexShader,
         fragmentShader: clearShader,
-        ...isSeenThrough,
-      }),
-      new ShaderMaterial({
-        vertexShader,
-        fragmentShader: unseenShader,
-        ...isSeenThrough,
-        ...SKIPS_TURTLE,
+        transparent: true,
+        depthWrite: false,
       }),
     ];
   }
@@ -188,25 +172,18 @@ export class BlockFaces {
     return moving;
   }
 
-  /**
-   * The first block that a ray from the eye meets, or the place behind the first
-   * dark wall. It's the wall if no block is behind it, or if another wall stands
-   * between them, since a block hardly shows through two.
-   */
+  /** The first block that a ray from the eye meets, or place behind a dark wall. */
   pointedAt(eye: Vector3, toward: Vector3): Position | undefined {
     const builder = new FaceBuilder(this.seen, this.shapes);
-    let unseen: Position | undefined;
     for (const cell of cellsAlong(eye, toward, REACH)) {
       const faces = builder.facesAt(cell);
       if (faces.some((quad) => meets(eye, toward, cell, quad))) return cell;
 
       const walls = builder.unseenWallsOf(cell);
       const wall = walls.find(([quad, next]) => meets(eye, toward, next, quad));
-      if (!wall) continue;
-      if (unseen) return unseen;
-      unseen = wall[1];
+      if (wall) return wall[1];
     }
-    return unseen;
+    return undefined;
   }
 
   /** All the faces of what's at a position, hidden ones too. */

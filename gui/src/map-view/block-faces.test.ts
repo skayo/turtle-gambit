@@ -35,22 +35,29 @@ test("the pointer looks through a tunnel's ceiling and finds its floor", () => {
   assert.equal(faces.pointedAt(above, new Vector3(0, 1, 0)), undefined);
 });
 
-test("the pointer finds a block through one dark wall, and not through two", () => {
+test("the pointer finds whatever shows first, a block or a dark wall", () => {
   const { seen, faces } = emptyMap();
   const at = (x: number): Position => ({ ...TUNNEL, x });
   const pointedAt = () =>
     faces.pointedAt(new Vector3(890, -53, 40), new Vector3(1, 0, 0));
 
+  seen.see(at(903), null);
+  seen.see(at(904), STONE);
+  assert.deepEqual(pointedAt(), at(904));
+
   seen.see(at(900), null);
   assert.deepEqual(pointedAt(), at(901));
   assert.equal(faces.wholeAt(at(901)).length, 6);
+});
 
-  seen.see(at(904), STONE);
-  seen.see(at(903), null);
-  assert.deepEqual(pointedAt(), at(904));
+test("a wall right at the eye doesn't show, and the pointer looks past it", () => {
+  const { seen, faces } = emptyMap();
+  const at = (x: number): Position => ({ ...TUNNEL, x });
+  seen.see(at(890), STONE);
+  seen.see(at(891), null);
+  seen.see(at(900), null);
 
-  seen.see(at(904), null);
-  seen.see(at(908), STONE);
-  seen.see(at(907), null);
-  assert.deepEqual(pointedAt(), at(901));
+  const eye = new Vector3(899.5, -53, 40);
+
+  assert.deepEqual(faces.pointedAt(eye, new Vector3(-1, 0, 0)), at(890));
 });

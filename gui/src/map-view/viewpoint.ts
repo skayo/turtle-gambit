@@ -2,6 +2,7 @@ import { Box3, Frustum, MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Position } from "../world.ts";
 import { progressOf } from "./motion.ts";
+import { NEAREST } from "./ray.ts";
 
 export type Size = { width: number; height: number };
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -34,7 +35,7 @@ const HALVINGS_A_SECOND = 2.5;
  * it away, and then stays put until it's sent back, or to another turtle.
  */
 export class Viewpoint {
-  readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 100_000);
+  readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAREST, 100_000);
 
   private readonly controls: OrbitControls;
   private readonly onLetGo: () => void;

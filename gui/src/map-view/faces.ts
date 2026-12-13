@@ -17,7 +17,7 @@ import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 
 /** The kinds of face, in the order they're drawn. */
-export const KINDS = ["solid", "clear", "unseen"] as const;
+export const KINDS = ["solid", "clear"] as const;
 type Kind = (typeof KINDS)[number];
 
 /** What a mesh of faces needs, with four entries in a row for each face. */
@@ -51,7 +51,7 @@ const [X, Y, Z] = [
 
 const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
   ...quad,
-  color: [0.03, 0.035, 0.043] as const,
+  color: [0.19, 0.21, 0.25] as const,
 }));
 
 /**
@@ -121,7 +121,7 @@ export class FaceBuilder {
       uv: [],
       tile: [],
       color: [],
-      triangles: { solid: [], clear: [], unseen: [] },
+      triangles: { solid: [], clear: [] },
       moving: new Set(),
     };
     for (const cell of cells) {
@@ -130,7 +130,7 @@ export class FaceBuilder {
         faces.triangles[kind].push(...this.add(faces, quad, cell, origin));
       }
       for (const [quad, next] of this.unseenWallsOf(cell)) {
-        faces.triangles.unseen.push(...this.add(faces, quad, next, origin));
+        faces.triangles.solid.push(...this.add(faces, quad, next, origin));
       }
     }
     return faces;
