@@ -205,6 +205,18 @@ test("a chest's latch is on the side it faces", () => {
   }
 });
 
+test("an Ender Storage chest has the shape of a chest and its own picture", () => {
+  const pack = packOf({}, []);
+  const shapeOf = (block: string) => {
+    const { models } = rulesOf(BLOCKS[block]);
+    return modelOf(pack, models[0] ?? "");
+  };
+  const { boxes, textures } = shapeOf("enderstorage:ender_chest");
+
+  assert.deepEqual(boxes, shapeOf("minecraft:ender_chest").boxes);
+  assert.deepEqual(textures, ["enderstorage:enderchest"]);
+});
+
 test("an item is the layers of its icon", () => {
   const layers = { layer0: "mod:item/flask", layer1: "mod:item/liquid" };
   const pack = packOf(

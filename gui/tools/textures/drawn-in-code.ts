@@ -47,6 +47,10 @@ export const BLOCKS: Record<string, Json> = {
   "minecraft:chest": chest("normal", "normal_left", "normal_right"),
   "minecraft:trapped_chest": chest("trapped", "trapped_left", "trapped_right"),
   "minecraft:ender_chest": chest("ender"),
+  // Its state doesn't say which way it faces.
+  "enderstorage:ender_chest": {
+    variants: { "": { model: "code:single/enderstorage:enderchest" } },
+  },
   "minecraft:shulker_box": shulkerBox("shulker"),
   ...Object.fromEntries(
     COLORS.split(" ").map((color) => [
@@ -58,16 +62,16 @@ export const BLOCKS: Record<string, Json> = {
 
 /** The models those blockstates name. */
 export function modelDrawnInCode(id: string): Model | undefined {
-  const [shape, sheet] = id.replace("code:", "").split("/");
+  const [, shape, sheet = ""] = id.match(/^code:(\w+)\/(.+)$/) ?? [];
   switch (shape) {
     case "single":
-      return unfolded(SINGLE_CHEST, `chest/${sheet}`);
+      return unfolded(SINGLE_CHEST, sheet);
     case "left":
-      return unfolded(LEFT_HALF, `chest/${sheet}`);
+      return unfolded(LEFT_HALF, sheet);
     case "right":
-      return unfolded(RIGHT_HALF, `chest/${sheet}`);
+      return unfolded(RIGHT_HALF, sheet);
     case "shulker_box":
-      return unfolded(SHULKER_BOX, `shulker/${sheet}`);
+      return unfolded(SHULKER_BOX, sheet);
   }
 }
 
@@ -76,13 +80,13 @@ function chest(single: string, left = single, right = single): Json {
   const variants = Object.entries(halves).flatMap(([type, sheet]) =>
     Object.entries(CHEST_TURNS).map(([facing, y]) => [
       `type=${type},facing=${facing}`,
-      { model: `code:${type}/${sheet}`, y },
+      { model: `code:${type}/minecraft:entity/chest/${sheet}`, y },
     ]),
   );
   // An ender chest has no type, so it needs the facing alone.
   const alone = Object.entries(CHEST_TURNS).map(([facing, y]) => [
     `facing=${facing}`,
-    { model: `code:single/${single}`, y },
+    { model: `code:single/minecraft:entity/chest/${single}`, y },
   ]);
   return { variants: Object.fromEntries([...variants, ...alone]) };
 }
@@ -91,7 +95,7 @@ function shulkerBox(sheet: string): Json {
   const variants = Object.entries(FACING_OF_SHULKER_BOX).map(
     ([facing, turn]) => [
       `facing=${facing}`,
-      { model: `code:shulker_box/${sheet}`, ...turn },
+      { model: `code:shulker_box/minecraft:entity/shulker/${sheet}`, ...turn },
     ],
   );
   return { variants: Object.fromEntries(variants) };
@@ -100,7 +104,7 @@ function shulkerBox(sheet: string): Json {
 function unfolded(parts: readonly Part[], sheet: string): Model {
   return {
     boxes: parts.map(folded),
-    textures: [`minecraft:entity/${sheet}`],
+    textures: [sheet],
   };
 }
 
