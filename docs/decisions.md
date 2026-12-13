@@ -65,6 +65,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - Every turtle refuels with lava from a cauldron at its own home, so that coming home is all it takes.
 - One Refined Storage system holds everything, so that turtles and people find any item in it by its name, and it grows by adding drives.
 - Lava powers that system for now, since there is already a source of it that never runs out.
+- A plan is the structure file that the mod Create saves, so that designs made in the game, downloaded ones, and later ones from the GUI share one format.
 
 ## Rejected
 

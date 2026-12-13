@@ -8,10 +8,13 @@ import sqlite3
 import tempfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
+from itertools import product
 from pathlib import Path
 
 import pytest
 
+from server.messages import Block, written
+from server.plan import Plan, write_plan
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
 from tests.test_goals import goal_says
@@ -616,6 +619,78 @@ async def test_a_turtle_without_a_storage_says_what_is_missing(control_server: C
     minecraft.run("setblock 8 -60 10 minecraft:chest")
     off = await control_server.turtles("run", 7, "put_away", "--wait")
     assert off.text.endswith("the wired modem beside the turtle is off, and a right click turns it on")
+
+
+def house() -> Plan:
+    """A house with most of the ways that blocks turn, hang, and hold on to each other."""
+
+    def block(name: str, **state: object) -> Block:
+        return Block(f"minecraft:{name}", state)
+
+    plan: Plan = {(x, 0, z): block("spruce_planks") for x in range(7) for z in range(7)}
+    for x, z in product(range(7), range(7)):
+        for y in (1, 2, 3):
+            if x in (0, 6) and z in (0, 6):
+                plan[x, y, z] = block("spruce_log", axis="y")
+            elif x in (0, 6) or z in (0, 6):
+                plan[x, y, z] = block("cobblestone")
+        plan[x, 4, z] = block("stripped_spruce_log", axis="x" if z % 2 else "z")
+        plan[x, 5, z] = block("oak_slab", type="double" if x == z else "bottom")
+    for x in range(7):
+        plan[x, 5, 0] = block("spruce_stairs", facing="south", half="bottom")
+        plan[x, 5, 6] = block("spruce_stairs", facing="north", half="bottom")
+    for half, y in (("lower", 1), ("upper", 2)):
+        plan[3, y, 6] = block("oak_door", half=half, facing="north", open=False)
+    for part, x in (("foot", 1), ("head", 2)):
+        plan[x, 1, 1] = block("white_bed", part=part, facing="east")
+    for z in (2, 3, 4):
+        plan[0, 2, z] = block("glass_pane", north=True, south=True)
+    plan[5, 1, 1] = block("furnace", facing="south")
+    plan[5, 1, 2] = block("barrel", facing="west")
+    plan[5, 2, 3] = block("wall_torch", facing="west")
+    plan[5, 1, 4] = block("spruce_fence", east=True)
+    plan[5, 2, 4] = block("lantern", hanging=False)
+    plan[3, 3, 3] = block("lantern", hanging=True)
+    plan[1, 3, 1] = block("spruce_trapdoor", facing="east", half="top", open=False)
+    plan[4, 2, 1] = block("stone_button", face="wall", facing="south")
+    return plan
+
+
+async def test_a_turtle_builds_a_house_from_a_plan_as_the_game_itself_does(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_storage(minecraft, 8, -60, 9)
+    write_plan(control_server.home / "plans/house.nbt", house())
+    write_plan(minecraft.folder / "world/generated/minecraft/structures/house.nbt", house())
+    assert minecraft.run("place template minecraft:house 30 -60 30").startswith("Loaded template")
+
+    items = Counter(block.name for block in house().values())
+    items.update({"minecraft:oak_slab": 5, "minecraft:torch": 1, "minecraft:coal": 64})
+    items.update({"minecraft:oak_door": -1, "minecraft:white_bed": -1, "minecraft:wall_torch": -1})
+    stacks = [(item, min(64, count - given)) for item, count in items.items() for given in range(0, count, 64)]
+    for slot, (item, count) in enumerate(stacks):
+        minecraft.run(f"item replace block 7 -60 9 container.{slot} with {item} {count}")
+
+    # A mound where two of its walls go.
+    minecraft.run("fill 14 -60 2 14 -58 4 minecraft:dirt")
+    minecraft.run("fill 15 -60 2 17 -60 2 minecraft:dirt")
+    minecraft.run("tick rate 1000")
+    built = await control_server.turtles("run", 7, "build", "house", 14, -60, 2, "dig=true", "--wait")
+    assert built.text.endswith(f"{len(house())} blocks are in place"), built.text
+    # The game's own copy of the house stands 16 blocks to the east and 28 to the south.
+    wrong = [
+        (block, place)
+        for (x, y, z), block in house().items()
+        for place in [(14 + x, -60 + y, 2 + z)]
+        if not minecraft.run(f"execute if blocks {f'{30 + x} {-60 + y} {30 + z} ' * 2}{written(place)} all").startswith(
+            "Test passed"
+        )
+    ]
+    assert not wrong
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+    assert_map_matches(control_server, minecraft)
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 
 async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server: ControlServer, minecraft: Minecraft):

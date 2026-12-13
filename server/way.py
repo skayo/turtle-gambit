@@ -6,7 +6,7 @@ from functools import cache
 from itertools import count
 from typing import Literal
 
-from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Place, Position
+from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Move, Place, Position
 
 type Step = Literal["forward", "up", "down", "turnLeft", "turnRight"]
 type IsOpen = Callable[[Place], bool | None]
@@ -49,6 +49,24 @@ def find_nearest(
         lambda pose: _steps_from(pose, may_enter),
         lambda pose: 0 if is_there(Position(*pose[0], pose[1])) else 1,
     )
+
+
+def find_way_to_face(start: Position, goal: Position, may_enter: Callable[[Place], bool]) -> list[Move] | None:
+    """The quickest way to a place that ends facing the way that the goal does, or None if none was found.
+
+    It also goes backward, where a turtle sees nothing, so it is for short ways through places that the map knows.
+    """
+
+    def following(pose: Pose) -> Iterator[tuple[int, Move, Pose]]:
+        yield from _steps_from(pose, may_enter)
+        behind = Position(*pose[0], pose[1]).after("back").place
+        if may_enter(behind):
+            yield 1, "back", (behind, pose[1])
+
+    def least_left(pose: Pose) -> int:
+        return distance(pose[0], goal.place) + _quarters(pose[1], goal.facing)
+
+    return _search((start.place, start.facing), following, least_left)
 
 
 def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:

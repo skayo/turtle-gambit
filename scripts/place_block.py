@@ -1,0 +1,154 @@
+from collections.abc import Iterator
+from contextlib import suppress
+from itertools import islice
+
+from scripts.go_to import go_to
+from scripts.turn_to import turn_to
+from server.fleet import TooLittleFuel
+from server.messages import AHEAD, Block, Place, Position
+from server.placing import Way, ways_to_place
+from server.plan import items_for
+from server.script import Blocked, CannotPlace, NoWay, ScriptFailed, Turtle
+from server.way import distance, fewest_moves, find_way_to_face
+
+# After as many ways to place a block have failed, another one rarely works.
+MOST_TRIES = 4
+
+PLACE = {"place": Turtle.place, "placeUp": Turtle.placeUp, "placeDown": Turtle.placeDown}
+
+# No turtle digs these, so one that stood in as a prop would stay.
+HOLDS_ITEMS = ("barrel", "dispenser", "dropper", "shulker_box")
+# More than the moves it takes to put a prop down, place the block, and take the prop away.
+FUEL_FOR_A_PROP = 20
+
+
+def place_block(turtle: Turtle, place: Place, block: Block) -> bool:
+    """Places a block that the turtle holds, in the state that it should have if there is a way, such as a log on its side.
+
+    Returns whether there is a block now, which the map then has as it came out.
+    """
+    x, y, z = place
+    if block.state.get("type") == "double":
+        there = turtle.map.at(place)
+        has_a_half = there is not None and there.name == block.name
+        from_above = Way((x, y + 1, z), turtle.position.facing, "placeDown")
+        return (has_a_half or place_block(turtle, place, Block(block.name, {"type": "bottom"}))) and _take(
+            turtle, from_above, block
+        )
+
+    is_placed = _take_one_of(turtle, _ways(turtle, place, block), block)
+    if is_placed is None and turtle.map.at((x, y - 1, z)) is None and leads_home(turtle, place):
+        # How the block comes out can depend on what is below it, and the turtle sees that from here.
+        with suppress(NoWay):
+            go_to(turtle, *place)
+        is_placed = _take_one_of(turtle, _ways(turtle, place, block), block)
+    if is_placed is None:
+        is_placed = _place_with_a_prop(turtle, place, block)
+    if is_placed is None:
+        # Nothing gives it the right state, so any way has to do.
+        is_placed = _take_one_of(turtle, _ways(turtle, place, Block(block.name)), block)
+    return is_placed or False
+
+
+def leads_home(turtle: Turtle, start: Place, without: Place | None = None) -> bool:
+    """Whether the turtle can get home from a place, and so also there, once there is a block at `without`.
+
+    It goes by the map alone, since `go_to` would try every wall of a closed room before it gives up.
+    """
+
+    def is_open(place: Place) -> bool:
+        return place != without and turtle.map.is_open(place) is not False
+
+    return is_open(start) and fewest_moves(start, turtle.home.place, is_open) is not None
+
+
+def _ways(turtle: Turtle, place: Place, block: Block, prop: Place | None = None) -> Iterator[Way]:
+    """The ways that give a block its state and don't shut the turtle in, the easiest first."""
+    is_open = turtle.map.is_open
+    # Beside a place where no turtle has looked, only a way that works with and without a block there will do.
+    ways = set(ways_to_place(place, block, lambda beside: beside == prop or is_open(beside) is False))
+    ways &= set(ways_to_place(place, block, lambda beside: beside == prop or is_open(beside) is not True))
+    here = turtle.position
+
+    def effort(way: Way) -> tuple[bool, int, bool, str]:
+        # From below comes last, since under a floor the turtle is in the sea or on its way around the whole build.
+        return way.action == "placeUp", distance(way.stand, here.place), way.facing != here.facing, way.facing
+
+    for way in sorted(ways, key=effort):
+        if leads_home(turtle, way.stand, without=place):
+            yield way
+
+
+def _take_one_of(turtle: Turtle, ways: Iterator[Way], block: Block) -> bool | None:
+    """Returns whether one of the ways worked, or None if there was none."""
+    is_placed = None
+    for way in islice(ways, MOST_TRIES):
+        is_placed = _take(turtle, way, block)
+        if is_placed:
+            break
+    return is_placed
+
+
+def _take(turtle: Turtle, way: Way, block: Block) -> bool:
+    with suppress(NoWay, CannotPlace):
+        _stand(turtle, way)
+        _select(turtle, block)
+        PLACE[way.action](turtle)
+        return True
+    return False
+
+
+def _stand(turtle: Turtle, way: Way) -> None:
+    """Goes to where the way starts, also backward, since a turtle backs away from each log of a row that it lays."""
+    goal = Position(*way.stand, way.facing)
+    steps = find_way_to_face(turtle.position, goal, lambda place: turtle.map.is_open(place) is not False)
+    with turtle.not_looking(), suppress(Blocked):
+        for step in steps or []:
+            turtle.move(step)
+    # Unless something was in the way that the map did not know, the turtle is there by now.
+    go_to(turtle, *way.stand, look=False)
+    turn_to(turtle, way.facing)
+
+
+def _place_with_a_prop(turtle: Turtle, place: Place, block: Block) -> bool | None:
+    """Puts another one behind the place for as long as it takes. Returns whether that worked, or None if it can't.
+
+    On a floor, the first log of a row stands on end unless there is something behind it.
+    """
+    item = items_for(block)[0]
+    held = sum(stack.count for stack in turtle.slots if stack and stack.name == item)
+    if held < 2 or None not in turtle.slots or item.endswith(HOLDS_ITEMS):
+        return None
+    if turtle.fuel < distance(place, turtle.home.place) + FUEL_FOR_A_PROP:
+        raise TooLittleFuel(f"with {turtle.fuel} fuel, the turtle could have to leave a prop behind")
+
+    x, y, z = place
+    for ahead_x, _, ahead_z in AHEAD.values():
+        prop, above_it = (x + ahead_x, y, z + ahead_z), (x + ahead_x, y + 1, z + ahead_z)
+        way = next((way for way in _ways(turtle, place, block, prop) if way.action == "place"), None)
+        if way is None or not leads_home(turtle, place) or not leads_home(turtle, above_it):
+            continue
+        try:
+            _stand(turtle, way)
+            turtle.forward()
+            needs_prop = turtle.map.is_open(prop) is not False
+            if needs_prop:
+                _select(turtle, block)
+                turtle.place()
+        except NoWay, Blocked, CannotPlace:
+            continue
+        turtle.back()
+        is_placed = _take(turtle, way, block)
+        if needs_prop:
+            go_to(turtle, *above_it, look=False)
+            turtle.digDown()
+        return is_placed
+    return None
+
+
+def _select(turtle: Turtle, block: Block) -> None:
+    [item, *_] = items_for(block)
+    for slot, stack in enumerate(turtle.slots, 1):
+        if stack and stack.name == item:
+            return turtle.select(slot)
+    raise ScriptFailed(f"the turtle has no {item} left")

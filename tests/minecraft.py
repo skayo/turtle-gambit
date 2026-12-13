@@ -41,7 +41,7 @@ class Minecraft:
     """A private Minecraft server on this computer, with CC: Tweaked as its only mod and nobody in it."""
 
     def __init__(self, folder: Path):
-        self._folder = folder
+        self.folder = folder
         self._rcon_port = free_port()
         (folder / "config").mkdir()
         (folder / "config/computercraft-server.toml").write_text(MOD_CONFIG)
@@ -53,12 +53,12 @@ class Minecraft:
         java = shutil.which("java")
         assert java is not None
         [arguments] = INSTALL.glob("libraries/net/neoforged/neoforge/*/unix_args.txt")
-        with (self._folder / "console.log").open("ab") as log:
+        with (self.folder / "console.log").open("ab") as log:
             self._process = await asyncio.create_subprocess_exec(
-                java, "-Xmx2G", f"@{arguments}", "nogui", cwd=self._folder, stdout=log, stderr=log
+                java, "-Xmx2G", f"@{arguments}", "nogui", cwd=self.folder, stdout=log, stderr=log
             )
         while True:
-            assert self._process.returncode is None, (self._folder / "console.log").read_text()[-2000:]
+            assert self._process.returncode is None, (self.folder / "console.log").read_text()[-2000:]
             try:
                 self._console = _Console(self._rcon_port)
                 return
@@ -80,7 +80,7 @@ class Minecraft:
         self, id: int, x: int, y: int, z: int, types: str, tool: str = "diamond_pickaxe", scans: bool = False
     ) -> None:
         """Puts down a turtle that is on and has a tool, with a line already typed into it."""
-        files = self._folder / f"world/computercraft/computer/{id}"
+        files = self.folder / f"world/computercraft/computer/{id}"
         files.mkdir(parents=True)
         (files / "startup.lua").write_text(f'shell.run("{types}")')
         scanner = 'LeftUpgrade:{id:"advancedperipherals:geoscanner_turtle"},' if scans else ""

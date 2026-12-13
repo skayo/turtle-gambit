@@ -1,8 +1,8 @@
 import random
 from collections import deque
 
-from server.messages import Place, Position
-from server.way import Step, fewest_moves, find_way
+from server.messages import Facing, Move, Place, Position
+from server.way import Step, fewest_moves, find_way, find_way_to_face
 
 START = Position(0, 64, 0, "north")
 
@@ -75,6 +75,20 @@ def test_a_known_way_is_taken_over_a_guess_unless_it_is_twice_as_long():
         position = position.after(step)
         assert short.get(position.place) is True
     assert len(find_way(START, goal, long.get) or []) == 6
+
+
+def test_a_turtle_backs_up_where_that_is_quicker_than_turning_around():
+    def way_to(x: int, z: int, facing: Facing) -> list[Move] | None:
+        return find_way_to_face(START, Position(x, 64, z, facing), lambda place: place != (0, 64, 2))
+
+    assert way_to(0, 1, "north") == ["back"]
+    assert way_to(0, -1, "north") == ["forward"]
+    assert way_to(-1, 0, "east") == ["turnRight", "back"]
+    # A block behind it is gone around.
+    around = way_to(0, 3, "north")
+    assert around is not None
+    assert len(around) == 5
+    assert way_to(0, 2, "north") is None
 
 
 def test_fuel_is_counted_along_known_places_only():

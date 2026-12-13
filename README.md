@@ -10,8 +10,9 @@ It also strip mines an area for hours, on the coal it finds, and brings the rest
 Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
 It sets up another turtle, which then joins the fleet by itself.
 A turtle with an axe goes around its trees, cuts down those that have grown, and plants the next ones.
+Another builds a house or a floor from a plan, with blocks from the storage.
 A web page shows every turtle on a 3D map of what they have seen, and can stop and resume each of them.
-Building, crafting, and turtles that make turtles are still to be built.
+Crafting, and turtles that make turtles, are still to be built.
 
 ## Running it
 
@@ -39,6 +40,9 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    Then have one mine an area at several heights and bring everything there, with `uv run turtles goal mine_levels X1 Z1 X2 Z2 "[48,42,36]" SHAFT_X SHAFT_Z`.
 8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
    [`docs/replication.md`](docs/replication.md) says what the first turtle has to carry for that.
+
+9. Build a plan with `uv run turtles run ID build NAME X Y Z`, where the plan is a file that the mod Create saved.
+   [`docs/scripts.md`](docs/scripts.md) says where it goes, under "Building".
 
 `uv run turtles --help` lists the other commands.
 

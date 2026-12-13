@@ -105,6 +105,34 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
   Gravel often falls into a tunnel behind a turtle, and one without an empty slot could not dig its way back.
 
+## Building
+
+`build(turtle, plan, x, y, z)` builds a plan, such as a house, and comes home.
+The corner of the plan with the lowest x, y, and z goes to that place.
+
+A plan is the structure file that the mod Create saves from its item Schematic and Quill, and its name ends in `.nbt`.
+Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `turtles run 7 build house 120 64 -40`.
+`write_plan` in `server/plan.py` writes one from blocks that a program lists.
+**Untested:** a design from createmod.com.
+
+- The turtle takes the blocks out of the storage at home, as `docs/storage.md` describes, and comes back for more.
+  It needs no storage if it holds them all.
+  If any are missing, the job fails before the first block is placed, and says how many of which.
+- `without='["minecraft:water"]'` leaves blocks out, such as those that a turtle has no item for.
+- It digs nothing, and says what is in the way.
+  With `dig=true`, it digs away what stands where a block goes, and leaves the rest, such as dirt that would fill a room.
+- What a chest holds and entities, such as item frames, are not built.
+- At the end, the job tells which blocks came out different from the plan, for a person to change.
+  A turtle can't open a trapdoor, for example.
+- Started again, it places what the map does not have yet, and tells how many blocks it did not look at again.
+- It builds upward by layers, and puts the doors in last, since it can't open them.
+- On the private Minecraft server, a deck of 345 blocks, most of them lying logs, took about 10 minutes and 720 fuel.
+
+`fill(turtle, block, x1, y1, z1, x2, y2, z2)` does the same for a line, a wall, or a floor of one kind of block.
+
+In a script, `build_blocks(turtle, {(x, y, z): Block("minecraft:stone")})` builds whatever the script lists.
+`place_block(turtle, (x, y, z), Block("minecraft:spruce_log", {"axis": "x"}))` places a single block that the turtle holds, so that it comes out in that state if there is a way.
+
 ## Felling trees
 
 `fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one.

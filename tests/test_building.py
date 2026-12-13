@@ -1,0 +1,215 @@
+"""Plans, the order to build them in, and the scripts that build, on a pretend turtle that places blocks."""
+
+from itertools import product
+from typing import Any
+
+from server.fleet import PLACINGS
+from server.messages import Block, Place
+from server.placing import building_order, ways_to_place
+from server.plan import Plan, write_plan
+from tests.conftest import Command, ControlServer, FakeTurtle
+from tests.test_digging import block as seen
+from tests.test_storage import HOME, Network, at_home, carries, chest, failure_of, run, stack
+
+__all__ = ["at_home"]
+
+
+def block(name: str, **state: object) -> Block:
+    return Block(f"minecraft:{name}", state)
+
+
+class Site(Network):
+    """The storage at home, for a turtle that can place what it holds."""
+
+    def __call__(self, command: Command) -> dict[str, Any] | None:
+        if command["action"] not in PLACINGS or self._turtle.position is None:
+            return super().__call__(command)
+        place = self._turtle.position.beside(PLACINGS[command["action"]])
+        held = self._turtle.slots[self._selected]
+        assert held
+        there = self._turtle.blocks.get(place)
+        is_slab = held["name"].endswith("_slab")
+        if there and (there["name"] != held["name"] or there["state"] != {"type": "bottom"}):
+            return {"returned": [False, "Cannot place block here"]}
+        state = {"type": "double" if there else "bottom"} if is_slab else {}
+        self._turtle.blocks[place] = seen(held["name"]) | {"state": state}
+        count = held["count"] - 1
+        self._turtle.slots[self._selected] = held | {"count": count} if count else None
+        return {"returned": [True]}
+
+
+def built(turtle: FakeTurtle) -> dict[Place, str]:
+    return {place: block["name"].removeprefix("minecraft:") for place, block in turtle.blocks.items()}
+
+
+async def test_a_turtle_builds_a_wall_and_comes_home(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = site = Site(turtle, {"minecraft:chest_0": chest(stack("stone", 20), stack("coal", 64))})
+    told = await run(control_server, "fill", "stone", 5, 64, -3, 5, 66, 0)
+    assert told == "12 blocks are in place"
+    assert built(turtle) == {(5, y, z): "stone" for y in (64, 65, 66) for z in range(-3, 1)}
+    assert turtle.position == HOME
+    assert site.held()["minecraft:stone"] == 8
+
+    # Started again for a longer wall, it places only what is missing.
+    await run(control_server, "fill", "stone", 5, 64, -5, 5, 66, 0)
+    assert len(built(turtle)) == 18
+    assert site.held()["minecraft:stone"] == 2
+
+
+async def test_a_turtle_comes_back_for_what_it_could_not_carry(control_server: ControlServer, turtle: FakeTurtle):
+    kinds = [f"rock_{number}" for number in range(20)]
+    turtle.answers = Site(turtle, {"minecraft:chest_0": chest(*(stack(kind, 1) for kind in kinds))})
+    turtle.fuel = 5000
+    plan = {(x, 0, 0): block(kind) for x, kind in enumerate(kinds)}
+    write_plan(control_server.home / "plans/row.nbt", plan)
+    assert await run(control_server, "build", "row", -10, 64, -4) == "20 blocks are in place"
+    assert built(turtle) == {(x - 10, 64, -4): kind for x, kind in enumerate(kinds)}
+
+
+async def test_a_turtle_that_lacks_blocks_says_which_before_it_begins(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.answers = Site(turtle, {"minecraft:chest_0": chest(stack("stone", 20))})
+    turtle.fuel = 5000
+    write_plan(
+        control_server.home / "plans/hut.nbt",
+        {(0, 0, 0): block("stone"), (1, 0, 0): block("oak_slab", type="double"), (2, 0, 0): block("lantern")},
+    )
+    lacking = "the storage at home lacks 2 minecraft:oak_slab, 1 minecraft:lantern"
+    assert await failure_of(control_server, "build", "hut", 3, 64, -4) == lacking
+    assert f"needs help: {lacking}" in (await control_server.turtles("list")).text
+    assert turtle.blocks == {}
+
+    left_out = '["minecraft:oak_slab", "minecraft:lantern"]'
+    assert await run(control_server, "build", "hut", 3, 64, -4, f"without={left_out}") == "1 blocks are in place"
+
+
+async def test_a_turtle_that_holds_all_it_needs_takes_no_storage(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = site = Site(turtle, {})
+    site.modem_is_on = False
+    carries(turtle, stack("stone", 3))
+    assert await run(control_server, "fill", "stone", 3, 64, -4, 5, 64, -4) == "3 blocks are in place"
+    assert await failure_of(control_server, "fill", "stone", 3, 64, -4, 8, 64, -4) == (
+        "the turtle still needs 3 minecraft:stone, and "
+        "the wired modem beside the turtle is off, and a right click turns it on"
+    )
+
+
+async def test_a_turtle_digs_what_is_in_the_way_only_when_told_to(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Site(turtle, {})
+    carries(turtle, stack("stone", 9))
+    # Nobody has looked there yet, so the turtle finds the dirt only once it is at work.
+    turtle.blocks |= {(4, y, -4): seen("minecraft:dirt") for y in (64, 65, 66)}
+    wall = "fill", "stone", 3, 64, -4, 5, 66, -4
+    refused = await failure_of(control_server, *wall)
+    assert (
+        refused == "in the way of the plan: 3 minecraft:dirt (one at 4 66 -4). With dig=true, the turtle digs it away"
+    )
+    assert turtle.position == HOME
+    assert {built(turtle)[4, y, -4] for y in (64, 65, 66)} == {"dirt"}
+
+    assert (await run(control_server, *wall, "dig=true")).startswith("9 blocks are in place")
+    assert list(built(turtle).values()) == ["stone"] * 9
+
+
+async def test_a_turtle_looks_whether_a_block_is_still_in_the_way(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Site(turtle, {})
+    carries(turtle, stack("stone", 2))
+    turtle.blocks[3, 64, -4] = seen("minecraft:dirt")
+    assert "in the way" in await failure_of(control_server, "fill", "stone", 3, 64, -4, 4, 64, -4)
+    del turtle.blocks[3, 64, -4]
+    assert (await run(control_server, "fill", "stone", 3, 64, -4, 4, 64, -4)).startswith("2 blocks are in place")
+
+
+async def test_a_turtle_finishes_a_double_slab_that_is_half_there(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = site = Site(turtle, {"minecraft:chest_0": chest(stack("oak_slab", 5))})
+    turtle.fuel = 5000
+    slabs: Plan = {(x, 0, 0): block("oak_slab", type="double") for x in (0, 1)}
+    write_plan(control_server.home / "plans/slabs.nbt", slabs)
+    assert await run(control_server, "build", "slabs", 3, 64, -4) == "2 blocks are in place"
+    assert site.held()["minecraft:oak_slab"] == 1
+
+    turtle.blocks[3, 64, -4]["state"] = {"type": "bottom"}
+    await run(control_server, "go_to", 3, 65, -4)  # from where the turtle sees it
+    site.containers["minecraft:chest_0"] = chest(stack("oak_slab", 2))
+    await run(control_server, "build", "slabs", 3, 64, -4)
+    assert {block["state"]["type"] for block in turtle.blocks.values()} == {"double"}
+
+
+async def test_a_plan_that_cannot_be_read_says_why(control_server: ControlServer):
+    plans = control_server.home / "plans"
+    write_plan(plans / "hut.nbt", {(0, 0, 0): block("stone")})
+    (plans / "torn.nbt").write_bytes((plans / "hut.nbt").read_bytes()[:40])
+    unknown = await failure_of(control_server, "build", "hat", 3, 64, -4)
+    assert unknown == f"there is no plan called hat in {plans}, which has hut, torn"
+    assert f"{plans / 'torn.nbt'} is not a structure file" in await failure_of(
+        control_server, "build", "torn", 3, 64, -4
+    )
+
+
+def blocks_without_a_way(plan: Plan) -> list[Place]:
+    """Those that a turtle could not place in their right state when it is their turn."""
+    standing: set[Place] = set()
+    without: list[Place] = []
+    for place in building_order(plan, lambda _: False):
+        if not any(ways_to_place(place, plan[place], standing.__contains__)):
+            without.append(place)
+        standing.add(place)
+    assert standing == plan.keys()
+    return without
+
+
+def test_every_log_of_a_woven_floor_can_be_laid_in_its_turn():
+    floor: Plan = {(x, 0, z): block("spruce_log", axis="xz"[(x + z) % 2]) for x, z in product(range(16), range(16))}
+    assert blocks_without_a_way(floor) == []
+
+
+def test_only_the_first_log_of_each_row_on_a_floor_has_nothing_behind_it():
+    floor: Plan = {(x, 0, z): block("stone") for x, z in product(range(8), range(5))}
+    logs: Plan = {(x, 1, z): block("spruce_log", axis="x") for x, z in product(range(8), range(5))}
+    assert len(blocks_without_a_way(floor | logs)) == 5
+
+
+def test_a_room_is_furnished_before_its_roof_and_its_door_comes_last():
+    room: Plan = {(x, y, z): block("stone") for x, y, z in product(range(5), range(4), range(5))}
+    for x, y, z in product((1, 2, 3), (1, 2), (1, 2, 3)):
+        del room[x, y, z]
+    room[2, 1, 4] = block("oak_door", half="lower", facing="north")
+    room[2, 2, 4] = block("oak_door", half="upper", facing="north")
+    room[1, 1, 1] = block("furnace", facing="south")
+    room[2, 2, 2] = block("lantern", hanging=True)
+    assert blocks_without_a_way({place: there for place, there in room.items() if place != (2, 2, 4)}) == []
+    order = building_order(room, lambda _: False)
+    assert order[-3:] == [(2, 2, 2), (2, 1, 4), (2, 2, 4)]
+
+
+def ways(block: Block, *there: Place) -> set[tuple[str, str]]:
+    """What a turtle can do to place a block at 0 0 0, and which way it faces for that."""
+    return {(way.action, way.facing) for way in ways_to_place((0, 0, 0), block, there.__contains__)}
+
+
+def test_a_block_that_turns_is_placed_from_where_it_comes_out_right():
+    floor, east_wall = (0, -1, 0), (1, 0, 0)
+    log = block("spruce_log", axis="x")
+    assert ways(log) == {("place", "east"), ("place", "west")}
+    assert ways(log, floor) == set()
+    assert ways(log, floor, east_wall) == {("place", "east")}
+
+    # In the open, the turtle looks back over its shoulder, so stairs face the other way than beside a wall.
+    stairs = block("spruce_stairs", facing="east", half="bottom")
+    assert ways(stairs) == {("place", "west"), ("placeUp", "east")}
+    assert ways(stairs, floor) == {("place", "east"), ("placeUp", "east"), ("placeDown", "east")}
+
+
+def test_a_torch_beside_a_wall_is_placed_so_that_it_stands_or_hangs_as_planned():
+    floor, east_wall = (0, -1, 0), (1, 0, 0)
+    assert ("place", "east") not in ways(block("torch"), floor, east_wall)
+    assert ("placeDown", "north") in ways(block("torch"), floor, east_wall)
+    assert ways(block("wall_torch", facing="west"), floor, east_wall) == {("place", "east")}
+    assert ways(block("torch")) == set()
+
+
+def test_a_sign_stands_turned_the_way_the_turtle_looks():
+    assert {facing for _, facing in ways(block("oak_sign", rotation=4), (0, -1, 0))} == {"east"}
+    assert {facing for _, facing in ways(block("skeleton_skull", rotation=4), (0, -1, 0))} == {"west"}
+    assert ways(block("oak_sign", rotation=5), (0, -1, 0)) == set()
