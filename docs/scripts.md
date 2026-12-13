@@ -37,13 +37,15 @@ Each is one command, and returns once the turtle is done.
 
 Call `go_to` and `go_home` to get anywhere without digging.
 They go around what is in the way, refuse a trip that takes too much fuel, and give up when no way leads to the place.
+Before giving up, they go and see whether the blocks on the map are still there.
 
 ## The map
 
 - `turtle.map.at((x, y, z))` is the block last seen there, which is `minecraft:air` for open space, or `None` where no turtle has looked.
+  Someone can have changed it since.
 - After a move, the blocks in front, above, and below are already on the map, so read them there instead of calling `inspect`, which takes another command.
 - `with turtle.not_looking():` skips that look.
-  On the private Minecraft server, a move then took 0.4 seconds instead of 0.55, and the map learned only where the turtle went.
+  On the pack's server, a trip of 12 moves then took 4.9 seconds instead of 7.8, and the map learned only where the turtle went.
 
 ## Changing and testing one
 

@@ -1,3 +1,4 @@
+import time
 from contextlib import nullcontext
 
 from server.fleet import TooLittleFuel
@@ -16,12 +17,20 @@ def go_to(turtle: Turtle, x: int, y: int, z: int, look: bool = True) -> None:
 
 
 def _travel(turtle: Turtle, goal: Place) -> None:
+    started = time.time()
     obstructed: set[Place] = set()
 
     def is_open(place: Place) -> bool | None:
         return False if place in obstructed else turtle.map.is_open(place)
 
-    first_way = find_way(turtle.position, goal, is_open) or []
+    def may_be_open(place: Place) -> bool | None:
+        return False if place in obstructed else turtle.map.is_open(place, blocks_since=started)
+
+    def find() -> list[Step] | None:
+        # With no other way left, the turtle goes to see whether the blocks on the map are still there.
+        return find_way(turtle.position, goal, is_open) or find_way(turtle.position, goal, may_be_open)
+
+    first_way = find() or []
     _refuse_if_too_far(turtle, goal, first_way, is_open)
     # Without a limit, a place that no way leads to would keep the turtle searching until its fuel ran low.
     steps_left = 4 * len(first_way) + 100
@@ -29,25 +38,24 @@ def _travel(turtle: Turtle, goal: Place) -> None:
     too_little_fuel: TooLittleFuel | None = None
     while turtle.position.place != goal:
         # The fuel rule always lets a turtle go home on the least fuel, since that is the way the rule counts.
-        find = find_way if too_little_fuel is None else find_way_on_least_fuel
-        way = find(turtle.position, goal, is_open)
+        way = find() if too_little_fuel is None else find_way_on_least_fuel(turtle.position, goal, is_open)
         if way is None:
             raise too_little_fuel or ScriptFailed(_why_there_is_no_way(turtle, goal))
         if steps_left <= 0:
             raise ScriptFailed(f"gave up on finding a way to {_written(goal)}")
         try:
-            steps_left -= _follow(turtle, way, is_open, obstructed)
+            steps_left -= _follow(turtle, way, may_be_open, obstructed)
         except TooLittleFuel as refusal:
             if too_little_fuel is not None:
                 raise
             too_little_fuel = refusal
 
 
-def _follow(turtle: Turtle, way: list[Step], is_open: IsOpen, obstructed: set[Place]) -> int:
+def _follow(turtle: Turtle, way: list[Step], may_be_open: IsOpen, obstructed: set[Place]) -> int:
     """Takes the steps until one turns out to be blocked, and returns how many it tried."""
     for tried, step in enumerate(way):
         place = turtle.position.after(step).place
-        if is_open(place) is False:
+        if may_be_open(place) is False:
             return tried
         try:
             turtle.move(step)

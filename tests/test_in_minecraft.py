@@ -110,9 +110,13 @@ async def test_a_turtle_goes_around_a_wall_and_home_and_is_faster_without_lookin
     not_looking = await run(control_server, "go_to", 8, -60, 0, "look=false")
     assert not_looking < 0.8 * looking
 
+    # The map still has the wall, so the turtle has to go and see that it is gone.
+    minecraft.run("fill 2 -60 4 14 -56 4 minecraft:air")
+    await run(control_server, "go_to", 8, -60, 4)
+
     refused = await control_server.turtles("run", 7, "go_to", 8, -60, -1000, "--wait")
     assert re.search(r"going to 8 -60 -1000 and then home takes 20\d\d fuel, and the turtle has 9\d\d$", refused.text)
-    assert minecraft.turtle_is_at(7, 8, -60, 0, "north")
+    assert minecraft.turtle_is_at(7, 8, -60, 4, "south")
 
 
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):

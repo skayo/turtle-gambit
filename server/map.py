@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -14,6 +15,7 @@ CREATE TABLE IF NOT EXISTS map (
     z INTEGER NOT NULL,
     block TEXT NOT NULL,
     state TEXT NOT NULL,
+    seen REAL NOT NULL,
     PRIMARY KEY (x, z, y)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS blocks (
@@ -39,17 +41,21 @@ class Map:
 
     def at(self, place: Place) -> Block | None:
         """The block there, which is AIR for open space, or None where no turtle has looked."""
-        with self._lock:
-            row = self._db.execute("SELECT block, state FROM map WHERE x = ? AND y = ? AND z = ?", place).fetchone()
-        if row is None:
-            return None
-        name, state = row
-        return Block(name, msgspec.json.decode(state), self._tags[name])
+        found = self._find(place)
+        return None if found is None else found[0]
 
-    def is_open(self, place: Place) -> bool | None:
-        """Whether a turtle can move there, or None where no turtle has looked."""
-        block = self.at(place)
-        return None if block is None else block.is_open
+    def is_open(self, place: Place, blocks_since: float = 0) -> bool | None:
+        """Whether a turtle can move there, or None where no turtle has looked.
+
+        A block last seen before `blocks_since` counts as not looked at, since it can be gone by now.
+        """
+        found = self._find(place)
+        if found is None:
+            return None
+        block, seen = found
+        if block.is_open:
+            return True
+        return False if seen >= blocks_since else None
 
     def see(self, place: Place, block: Block) -> None:
         with self._lock:
@@ -60,9 +66,19 @@ class Map:
                     "INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (block.name, _encode(block.tags))
                 )
             self._db.execute(
-                "INSERT OR REPLACE INTO map (x, y, z, block, state) VALUES (?, ?, ?, ?, ?)",
-                (*place, block.name, _encode(block.state)),
+                "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)",
+                (*place, block.name, _encode(block.state), time.time()),
             )
+
+    def _find(self, place: Place) -> tuple[Block, float] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT block, state, seen FROM map WHERE x = ? AND y = ? AND z = ?", place
+            ).fetchone()
+        if row is None:
+            return None
+        name, state, seen = row
+        return Block(name, msgspec.json.decode(state), self._tags[name]), seen
 
 
 def _encode(values: Mapping[str, object]) -> str:

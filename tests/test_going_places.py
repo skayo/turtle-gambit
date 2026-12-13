@@ -40,6 +40,21 @@ async def test_a_wall_is_found_without_looking_too(control_server: ControlServer
     assert not any("look" in command for command in turtle.seen)
 
 
+@pytest.mark.parametrize("look", ["look=true", "look=false"])
+async def test_a_block_that_is_gone_is_in_the_way_no_longer(
+    control_server: ControlServer, turtle: FakeTurtle, look: str
+):
+    turtle.blocks[0, 64, -1] = STONE
+    await control_server.turtles("send", 7, "inspect")
+    blocked = await control_server.turtles("run", 7, "go_to", 0, 64, -1, look, "--wait")
+    assert blocked.text.endswith("the turtle cannot go to 0 64 -1, where there is minecraft:stone")
+
+    del turtle.blocks[0, 64, -1]
+    there = await control_server.turtles("run", 7, "go_to", 0, 64, -1, look, "--wait")
+    assert there.exit_code == 0, there.text
+    assert turtle.position == Position(0, 64, -1, "north")
+
+
 async def test_a_turtle_goes_around_what_is_not_a_block(control_server: ControlServer, turtle: FakeTurtle):
     def obey(command: dict[str, Any]) -> dict[str, Any] | None:
         at_the_mob = turtle.position == Position(0, 64, 0, "north") and command["action"] == "forward"
@@ -51,25 +66,12 @@ async def test_a_turtle_goes_around_what_is_not_a_block(control_server: ControlS
     assert (await control_server.turtles("block", 0, 64, -1)).text == "minecraft:air"
 
 
-@pytest.mark.parametrize(
-    ("goal", "problem"),
-    [
-        ((0, 63, 0), "the turtle cannot go to 0 63 0, where there is minecraft:stone"),
-        ((0, 60, 0), "no way leads to 0 60 0 without digging"),
-    ],
-)
-async def test_a_job_that_fails_parks_the_turtle_and_says_why(
-    control_server: ControlServer, turtle: FakeTurtle, goal: Place, problem: str
-):
-    # The turtle stands on a floor, and the second goal is a closed room under it.
-    turtle.blocks |= {(x, 63, z): STONE for x in range(-40, 41) for z in range(-40, 41)}
-    await control_server.turtles("send", 7, "inspectDown")
-    if goal == (0, 60, 0):
-        for place in [(1, 60, 0), (-1, 60, 0), (0, 61, 0), (0, 59, 0), (0, 60, 1), (0, 60, -1)]:
-            turtle.blocks[place] = STONE
-            await see(control_server, turtle, place)
-
-    failed = await control_server.turtles("run", 7, "go_to", *goal, "--wait")
+async def test_a_trip_that_fails_parks_the_turtle_and_says_why(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks |= {
+        place: STONE for place in [(0, 65, 0), (0, 63, 0), (1, 64, 0), (-1, 64, 0), (0, 64, 1), (0, 64, -1)]
+    }
+    failed = await control_server.turtles("run", 7, "go_to", 0, 64, -5, "--wait")
+    problem = "no way leads to 0 64 -5 without digging"
     assert failed.exit_code == 1
     assert failed.text.endswith(problem)
     assert f"needs help: {problem}" in (await control_server.turtles("list")).text
@@ -85,14 +87,6 @@ async def test_a_turtle_gives_up_on_a_place_inside_rock(control_server: ControlS
     failed = await control_server.turtles("run", 7, "go_to", 0, 60, -20, "--wait")
     assert failed.text.endswith("gave up on finding a way to 0 60 -20")
     assert turtle.fuel > 750
-
-
-async def see(control_server: ControlServer, turtle: FakeTurtle, place: Place) -> None:
-    """Has the turtle stand above a place and look down, as if it had been carried there."""
-    x, y, z = place
-    await control_server.turtles("position", 7, x, y + 1, z, "north")
-    await control_server.turtles("send", 7, "inspectDown")
-    await control_server.turtles("position", 7, 0, 64, 0, "north")
 
 
 async def test_a_trip_that_leaves_too_little_fuel_to_get_home_is_refused(
