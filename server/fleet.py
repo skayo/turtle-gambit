@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any, TypeIs
 
 import msgspec
@@ -9,7 +9,7 @@ from aiohttp.web import WebSocketResponse
 
 from server.connection import CommandFailed, Connection
 from server.map import Map
-from server.messages import AIR, Block, Command, Move, Place, Position, Result, Side
+from server.messages import AIR, Block, Command, Move, Place, Position, Result, Side, written
 from server.store import LoggedCommand, State, Store
 from server.way import distance, fewest_moves
 
@@ -24,12 +24,21 @@ MOVES: dict[Move, tuple[Side, ...]] = {
     "turnLeft": ("front",),
     "turnRight": ("front",),
 }
+DIGS: dict[str, Side] = {"dig": "front", "digUp": "up", "digDown": "down"}
 INSPECTIONS: dict[str, Side] = {"inspect": "front", "inspectUp": "up", "inspectDown": "down"}
+
+# The blocks no turtle digs, by name or by tag, and `never_dig` in the config file adds more.
+NEVER_DIG = {
+    "#turtle-gambit:peripheral",  # turtles, computers, and whatever holds items, fluids, or energy
+    "#c:chests",  # some are no peripheral, such as an ender chest
+    "#minecraft:incorrect_for_diamond_tool",  # a diamond pickaxe breaks these and gets nothing
+}
 
 # All in seconds.
 DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
 STATUS_INTERVAL = 30.0  # Cloudflare drops a connection after 125 of silence, and a turtle hangs up after 90
 STATUS_LIMIT = 10.0
+LOOK_LASTS = 1.0  # a dig looks at its block again if the turtle last looked longer ago than this
 
 
 class TurtleStopped(CommandFailed):
@@ -40,11 +49,20 @@ class TooLittleFuel(CommandFailed):
     """The move was never sent, because it would leave too little fuel to get home."""
 
 
+class CannotDig(CommandFailed):
+    """The block is one that no turtle digs, or one that the game keeps from breaking."""
+
+
+class InventoryFull(CommandFailed):
+    """The dig was never sent, because what it drops could fall on the ground."""
+
+
 class Turtle:
-    def __init__(self, state: State, store: Store, map: Map):
+    def __init__(self, state: State, store: Store, map: Map, never_dig: set[str]):
         self.state = state
         self._store = store
         self._map = map
+        self._never_dig = never_dig
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
         self._resumed = asyncio.Event()
@@ -52,6 +70,8 @@ class Turtle:
             self._resumed.set()
         self._most_moves_home: int | None = None
         """The way home takes no more moves than this, or nobody has counted them yet."""
+        self._last_seen: dict[Side, Block | None] = {}
+        self._last_looked = 0.0
 
     @property
     def online(self) -> bool:
@@ -63,12 +83,11 @@ class Turtle:
     ) -> list[Any]:
         """Returns what the turtle's function returned. Commands wait in line, and the limit starts when this one is sent.
 
-        After a move, the turtle looks around for the map unless `look` is off.
+        After a move or a dig, the turtle looks at what that brought into view, unless `look` is off.
         """
         async with self._line:
-            await self._check(action)
-            sides = MOVES[action] if look and _is_move(action) else ()
-            return await self._send(action, arguments, limit, sides)
+            await self._check(action, limit)
+            return await self._send(action, arguments, limit, _brought_into_view(action) if look else ())
 
     async def set_position(self, position: Position) -> None:
         async with self._line:
@@ -125,11 +144,17 @@ class Turtle:
         if self._connection is not None:
             self._connection.hang_up()
 
-    async def _check(self, action: str) -> None:
+    async def _check(self, action: str, limit: float) -> None:
         """Every command passes this before it is sent."""
+        self._refuse_if_stopped()
         if _is_move(action):
             await self._check_move(action)
-        # This comes last, since someone can stop the turtle while the map is searched.
+        elif action in DIGS:
+            await self._check_dig(DIGS[action], limit)
+        # Someone can stop the turtle while the map is searched or the turtle looks.
+        self._refuse_if_stopped()
+
+    def _refuse_if_stopped(self) -> None:
         if self.state.stopped:
             raise TurtleStopped(f"turtle {self.state.id} is stopped")
 
@@ -155,6 +180,18 @@ class Turtle:
                 f"and it needs {moves_home} to get home from there"
             )
 
+    async def _check_dig(self, side: Side, limit: float) -> None:
+        if side not in self._last_seen or time.monotonic() - self._last_looked > LOOK_LASTS:
+            await self._ask(Command(0, "status", [], (side,)), limit)
+        block = self._last_seen.get(side)
+        where = "" if self.state.position is None else f" at {written(self.state.position.beside(side))}"
+        if block is None:
+            raise CommandFailed(f"there is nothing to dig{where}")
+        if block.is_listed(self._never_dig):
+            raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
+        if None not in self.state.slots:
+            raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
+
     async def _moves_between(self, start: Place, goal: Place) -> int:
         """Along places known to be open, or in a straight line if those don't connect the two."""
         known = await asyncio.to_thread(fewest_moves, start, goal, self._map.is_open)
@@ -169,7 +206,7 @@ class Turtle:
         except CommandFailed as failure:
             self._store.log_failure(id, str(failure))
             raise
-        self._store.log_result(id, msgspec.structs.replace(result, seen={}))
+        self._store.log_result(id, msgspec.structs.replace(result, seen={}, slots=[]))
         if result.error is not None:
             raise CommandFailed(result.error)
         return result.returned or []
@@ -184,8 +221,10 @@ class Turtle:
             raise
         self._now_at(result.position)
         self.state.fuel = result.fuel
+        self.state.slots = result.slots
         self.state.last_seen = time.time()
         self._store.save(self.state)
+        self._last_seen, self._last_looked = result.seen, time.monotonic()
         self._add_to_map(command.action, result)
         return result
 
@@ -202,6 +241,8 @@ class Turtle:
         if result.position is None:
             return
         self._see(result.position.place, AIR)
+        if action in DIGS and result.returned == [True]:
+            self._see(result.position.beside(DIGS[action]), AIR)
         for side, block in result.seen.items():
             self._see(result.position.beside(side), block or AIR)
         if action in INSPECTIONS and result.returned is not None:
@@ -222,11 +263,18 @@ def _is_move(action: str) -> TypeIs[Move]:
     return action in MOVES
 
 
+def _brought_into_view(action: str) -> tuple[Side, ...]:
+    if _is_move(action):
+        return MOVES[action]
+    return (DIGS[action],) if action in DIGS else ()
+
+
 class Fleet:
-    def __init__(self, store: Store, map: Map):
+    def __init__(self, store: Store, map: Map, never_dig: Iterable[str]):
         self.map = map
         self._store = store
-        self._turtles = {state.id: Turtle(state, store, map) for state in store.states()}
+        self._never_dig = NEVER_DIG.union(never_dig)
+        self._turtles = {state.id: self._turtle(state) for state in store.states()}
 
     def __iter__(self) -> Iterator[Turtle]:
         return iter(self._turtles.values())
@@ -237,5 +285,8 @@ class Fleet:
     def admit(self, id: int) -> Turtle:
         """Returns the turtle with this ID, which joins the fleet if it is new."""
         if id not in self._turtles:
-            self._turtles[id] = Turtle(State(id), self._store, self.map)
+            self._turtles[id] = self._turtle(State(id))
         return self._turtles[id]
+
+    def _turtle(self, state: State) -> Turtle:
+        return Turtle(state, self._store, self.map, self._never_dig)

@@ -2,7 +2,7 @@ import time
 from contextlib import nullcontext
 
 from server.fleet import TooLittleFuel
-from server.messages import Place, Position
+from server.messages import Place, Position, written
 from server.script import Blocked, ScriptFailed, Turtle
 from server.way import IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
@@ -42,7 +42,7 @@ def _travel(turtle: Turtle, goal: Place) -> None:
         if way is None:
             raise too_little_fuel or ScriptFailed(_why_there_is_no_way(turtle, goal))
         if steps_left <= 0:
-            raise ScriptFailed(f"gave up on finding a way to {_written(goal)}")
+            raise ScriptFailed(f"gave up on finding a way to {written(goal)}")
         try:
             steps_left -= _follow(turtle, way, may_be_open, obstructed)
         except TooLittleFuel as refusal:
@@ -76,7 +76,7 @@ def _refuse_if_too_far(turtle: Turtle, goal: Place, way: list[Step], is_open: Is
     needed = _moves(way) + (distance(goal, home) if way_home is None else _moves(way_home))
     if needed > turtle.fuel:
         raise ScriptFailed(
-            f"going to {_written(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
+            f"going to {written(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
         )
 
 
@@ -87,9 +87,5 @@ def _moves(way: list[Step]) -> int:
 def _why_there_is_no_way(turtle: Turtle, goal: Place) -> str:
     block = turtle.map.at(goal)
     if block is not None and not block.is_open:
-        return f"the turtle cannot go to {_written(goal)}, where there is {block.name}"
-    return f"no way leads to {_written(goal)} without digging"
-
-
-def _written(place: Place) -> str:
-    return " ".join(map(str, place))
+        return f"the turtle cannot go to {written(goal)}, where there is {block.name}"
+    return f"no way leads to {written(goal)} without digging"

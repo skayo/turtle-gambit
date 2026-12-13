@@ -14,6 +14,7 @@ import msgspec
 import scripts
 from server import config, fleet
 from server.connection import CommandFailed
+from server.fleet import CannotDig
 from server.map import Map
 from server.messages import AIR, Block, Move, Position, failure_in
 
@@ -85,6 +86,15 @@ class Turtle:
             kind = Blocked if reason == "Movement obstructed" else CommandFailed
             raise kind(f"{move} failed: {reason}")
 
+    def dig(self) -> None:
+        self._dig("dig")
+
+    def digUp(self) -> None:
+        self._dig("digUp")
+
+    def digDown(self) -> None:
+        self._dig("digDown")
+
     def detect(self) -> bool:
         return self._command("detect", False)[0]
 
@@ -105,12 +115,18 @@ class Turtle:
 
     @contextmanager
     def not_looking(self) -> Generator[None]:
-        """Within this, the turtle does not look around after a move, which is faster and teaches the map less."""
+        """Within this, the turtle does not look after a move or a dig, which is faster and teaches the map less."""
         before, self._looks_around = self._looks_around, False
         try:
             yield
         finally:
             self._looks_around = before
+
+    def _dig(self, action: str) -> None:
+        reason = failure_in(self._command(action, self._looks_around))
+        if reason is not None:
+            kind = CannotDig if reason.startswith("Cannot break") else CommandFailed
+            raise kind(f"{action} failed: {reason}")
 
     def _inspect(self, action: str) -> Block:
         found, block = self._command(action, False)

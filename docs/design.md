@@ -2,9 +2,9 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the fuel rule, and scripts that run as jobs.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, and scripts that run as jobs.
 The GUI is started: it shows a made up mine and is not connected to the control server.
-Not built yet: goals, the dig rules, and everything that keeps track of an inventory.
+Not built yet: goals, and everything that empties or sorts an inventory.
 
 ## The modules
 
@@ -54,7 +54,7 @@ Each job's script has a thread of its own, so one that never returns holds up no
 - **The log**: every command and its result.
 
 The GUI and the command line tool read all three.
-After every move, a turtle looks at the blocks in front, above, and below, and after every turn at the one in front.
+After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after every dig at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.
 
@@ -64,7 +64,10 @@ The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
 It has three parts:
 
-- **The dig rules** name the blocks no turtle breaks, such as chests and other turtles.
+- **The dig rules** have a turtle look at a block right before it digs it, and refuse two kinds of dig:
+  - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
+    `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
+  - One by a turtle without an empty slot, since what the block drops could fall on the ground.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
   If the map knows no such way, the rule counts the straight distance.

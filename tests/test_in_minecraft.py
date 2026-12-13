@@ -86,6 +86,42 @@ async def test_the_map_matches_what_stands_around_a_turtle(control_server: Contr
     assert await block(7, -60, 7) == "no turtle has looked there"
 
 
+async def test_a_turtle_digs_stone_and_ore_and_keeps_what_they_drop(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.run("setblock 8 -60 7 minecraft:stone")
+    minecraft.run("setblock 8 -59 8 minecraft:deepslate_diamond_ore")
+    assert '"c:ores": true' in (await control_server.turtles("send", 7, "inspectUp")).text
+
+    for dig in ("dig", "digUp"):
+        dug = await control_server.turtles("send", 7, dig)
+        assert dug.exit_code == 0, dug.text
+    assert minecraft.is_block("minecraft:air", 8, -60, 7)
+    assert minecraft.is_block("minecraft:air", 8, -59, 8)
+    held = (await control_server.turtles("show", 7)).text.splitlines()[1]
+    assert held == "holds 1 minecraft:cobblestone, 1 minecraft:diamond, 14 slots empty"
+
+
+async def test_a_turtle_leaves_containers_and_computers_alone(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    for kept in (
+        "minecraft:chest",
+        "minecraft:ender_chest",
+        "minecraft:barrel",
+        "minecraft:furnace",
+        "minecraft:red_shulker_box",
+        "minecraft:hopper",
+        "computercraft:turtle_advanced",
+        "computercraft:computer_normal",
+    ):
+        minecraft.run(f"setblock 8 -60 7 {kept}")
+        await asyncio.sleep(1)  # until then, a dig goes by what it saw a moment ago
+        refused = await control_server.turtles("send", 7, "dig")
+        assert refused.text == f"no turtle digs {kept}, and there is one at 8 -60 7"
+        assert minecraft.is_block(kept, 8, -60, 7)
+
+
 async def run(control_server: ControlServer, *arguments: object) -> float:
     """Runs a script on turtle 7 until it is done, and returns how many seconds it took."""
     ran = await control_server.turtles("run", 7, *arguments, "--wait")

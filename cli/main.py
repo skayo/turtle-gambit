@@ -3,6 +3,7 @@ import json
 import socket
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 from http.client import HTTPConnection
 from typing import Any
@@ -114,6 +115,8 @@ def _list(asked: argparse.Namespace) -> int:
 def _show(asked: argparse.Namespace) -> int:
     turtle = _request("GET", f"/turtles/{asked.id}")
     print(f"{_described(turtle)}, {_home_of(turtle)}")
+    if turtle["slots"]:
+        print(_held(turtle["slots"]))
     if turtle["job"]:
         print(_job(turtle["job"]))
     for command in turtle["last_commands"]:
@@ -230,6 +233,15 @@ def _call(job: dict[str, Any]) -> str:
 
 def _home_of(turtle: dict[str, Any]) -> str:
     return f"home {_spot(turtle['home'])}" if turtle["home"] else "no home yet"
+
+
+def _held(slots: list[dict[str, Any] | None]) -> str:
+    counts: Counter[str] = Counter()
+    for stack in slots:
+        if stack is not None:
+            counts[stack["name"]] += stack["count"]
+    items = ", ".join(f"{count} {name}" for name, count in counts.most_common()) or "nothing"
+    return f"holds {items}, {slots.count(None)} slots empty"
 
 
 def _spot(position: dict[str, Any]) -> str:

@@ -30,7 +30,7 @@ The turtle program needs none, since the control server sends nothing while the 
 - The inventory is 16 slots, laid out 4 by 4.
 - There are two upgrade slots.
   `turtle.equipLeft()` and `turtle.equipRight()` swap an upgrade with the item in the selected slot, while the program runs.
-- A diamond pickaxe breaks every block that can be broken.
+- A diamond pickaxe breaks every block that can be broken, but gets nothing from one that needs a better pickaxe.
 
 ## Speed
 
@@ -62,11 +62,23 @@ The turtle program needs none, since the control server sends nothing while the 
 
 ## Digging
 
-- Drops go into the inventory, and what does not fit falls on the ground.
+- Drops go into the inventory, and what does not fit falls on the ground behind the turtle.
 - `turtle.dig()` breaks another turtle, a computer, or a chest like any other block.
-  Inspect a block before digging it, and leave every block named `computercraft:turtle_*` alone.
+  The dig rules in `docs/design.md` keep the fleet from doing so.
 - A broken turtle becomes an item that keeps its ID, label, fuel, and upgrades, while its inventory spills out.
   So one turtle can pick another up and carry it.
+- A block that needs a better pickaxe than the turtle's breaks without dropping anything.
+  For a diamond pickaxe, such a block has the tag `minecraft:incorrect_for_diamond_tool`.
+  In the pack's files 67 blocks have it, among them the ores of allthemodium and mithril.
+- Digging water or lava fails with "Nothing to dig here", and digging bedrock with "Cannot break unbreakable block".
+
+## Telling blocks apart
+
+- Every ore of the game itself has the tag `c:ores` in what `turtle.inspect()` returns.
+  In the pack's files, so do the other mods' ores, except a few that only have one below it, such as `c:ores/allthemodium`.
+- A block is a peripheral to a turtle beside it if it is a turtle or a computer, or if it holds items, fluids, or energy.
+  That goes for a chest, a furnace, and a hopper, and not for an ender chest.
+  `turtle.inspect()` does not tell, so the turtle program asks `peripheral.isPresent` and adds the tag `turtle-gambit:peripheral`.
 
 ## Sensing and position
 

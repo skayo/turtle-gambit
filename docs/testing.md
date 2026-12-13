@@ -37,7 +37,7 @@ The turtle's clock runs faster too, so one that gets no commands hangs up after 
 `tests/minecraft.py` starts the private server, places turtles, and runs console commands.
 These commands stand in for a player:
 
-- `setblock X Y Z computercraft:turtle_normal[facing=north]{ComputerId:7,Fuel:1000,On:1b}` places a turtle that is on.
+- `setblock X Y Z computercraft:turtle_normal[facing=north]{ComputerId:7,Fuel:1000,On:1b,RightUpgrade:{id:"minecraft:diamond_pickaxe"}}` places a turtle that is on and has a pickaxe.
   Its files are in `world/computercraft/computer/7`.
 - `forceload add X Z X Z` runs the chunks in that area, and `gamerule spawnChunkRadius 0` lets the ones around the spawn unload.
 - `computercraft dump` lists every turtle that runs and where it stands.

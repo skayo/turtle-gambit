@@ -1,8 +1,9 @@
 import os
 import tomllib
 from pathlib import Path
+from typing import Annotated
 
-from msgspec import Struct, ValidationError, convert
+from msgspec import Meta, Struct, ValidationError, convert
 
 EXAMPLE = """\
 address = "https://turtles.example.com"
@@ -15,6 +16,8 @@ class Config(Struct, frozen=True):
     """What turtles connect to. A tunnel leads from here to `port`."""
     token: str
     port: int = 8878
+    never_dig: tuple[Annotated[str, Meta(pattern=r"^#?[a-z0-9_.-]+:[a-z0-9_./-]+$")], ...] = ()
+    """More blocks that no turtle digs, by name or by tag, such as "minecraft:bookshelf" or "#minecraft:logs"."""
 
 
 def home() -> Path:

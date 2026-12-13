@@ -21,6 +21,8 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    token = "a long random string"
    ```
 
+   `never_dig = ["minecraft:bookshelf", "#minecraft:logs"]` adds blocks that no turtle digs, by name or by tag.
+   Turtles, computers, and containers are safe without it.
 2. Start the control server with `uv run control-server`.
 3. Print the line for a turtle with `uv run turtles install`, and type or paste it into the turtle at its normal `>` prompt, not inside `lua`.
 4. Tell the turtle where it is with `uv run turtles position ID X Y Z FACING`.

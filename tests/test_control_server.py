@@ -19,13 +19,13 @@ async def test_a_command_changes_the_state_and_lands_in_the_log(control_server: 
     sent = await control_server.turtles("send", 7, "up")
     assert (sent.text, sent.exit_code) == ("true\nturtle 7, online, 120 64 -40 north, fuel 999", 0)
     shown = (await control_server.turtles("show", 7)).text
-    assert shown.splitlines()[1].endswith("up: true")
-    assert shown.splitlines()[2].endswith('setPosition 120 63 -40 "north": done')
+    assert shown.splitlines()[2].endswith("up: true")
+    assert shown.splitlines()[3].endswith('setPosition 120 63 -40 "north": done')
 
 
 async def test_arguments_reach_the_turtle_with_their_types(control_server: ControlServer, turtle: FakeTurtle):
     await control_server.turtles("send", 7, "getItemDetail", 3, "true")
-    await control_server.turtles("send", 7, "dig", "left")
+    await control_server.turtles("send", 7, "attack", "left")
     assert [command["arguments"] for command in turtle.seen if command["action"] != "status"] == [[3, True], ["left"]]
 
 
@@ -106,9 +106,9 @@ async def test_the_way_home_is_counted_around_blocks(control_server: ControlServ
 
 
 async def test_a_turtle_function_that_fails_exits_with_1(control_server: ControlServer, turtle: FakeTurtle):
-    turtle.answers = lambda command: {"returned": [False, "Movement obstructed"]}
-    sent = await control_server.turtles("send", 7, "dig")
-    assert sent.text.startswith('false "Movement obstructed"')
+    turtle.answers = lambda command: {"returned": [False, "Nothing to attack here"]}
+    sent = await control_server.turtles("send", 7, "attack")
+    assert sent.text.startswith('false "Nothing to attack here"')
     assert sent.exit_code == 1
 
 

@@ -16,7 +16,7 @@ import aiohttp
 import msgspec
 import pytest
 
-from server.fleet import INSPECTIONS, MOVES
+from server.fleet import DIGS, INSPECTIONS, MOVES
 from server.messages import Place, Position
 
 PROGRAMS = Path(sys.executable).parent
@@ -114,6 +114,7 @@ class FakeTurtle:
         self.blocks: dict[Place, dict[str, Any]] = {}
         self.position: Position | None = None
         self.fuel = 1000
+        self.slots: list[dict[str, Any] | None] = [None] * 16
         self.seconds_per_command = 0.0
         self.seen: list[Command] = []
         self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
@@ -130,11 +131,24 @@ class FakeTurtle:
             self.fuel -= after.place != self.position.place
             self.position = after
             return {"returned": [True]}
+        elif action in DIGS:
+            assert self.position
+            block = self.blocks.pop(self.position.beside(DIGS[action]), None)
+            if block is None:
+                return {"returned": [False, "Nothing to dig here"]}
+            self._store(block["name"])
+            return {"returned": [True]}
         elif action in INSPECTIONS:
             assert self.position
             block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
             return {"returned": [True, block] if block else [False, "No block to inspect"]}
         return {"returned": []}
+
+    def _store(self, name: str) -> None:
+        for slot, stack in enumerate(self.slots):
+            if stack is None or (stack["name"] == name and stack["count"] < 64):
+                self.slots[slot] = {"name": name, "count": 1 if stack is None else stack["count"] + 1}
+                return
 
     async def connect(self, token: str = ControlServer.token) -> None:
         self._client = aiohttp.ClientSession()
@@ -154,7 +168,7 @@ class FakeTurtle:
             await asyncio.sleep(self.seconds_per_command)
             answer = self.answers(command)
             if answer is not None:
-                state = {"position": msgspec.to_builtins(self.position), "fuel": self.fuel}
+                state = {"position": msgspec.to_builtins(self.position), "fuel": self.fuel, "slots": self.slots}
                 with contextlib.suppress(ConnectionResetError):
                     await self._socket.send_json({"id": command["id"], "seen": self._look(command)} | state | answer)
 

@@ -1,3 +1,4 @@
+from collections.abc import Container
 from typing import Any, Literal
 
 from msgspec import Struct
@@ -64,8 +65,23 @@ class Block(Struct, frozen=True):
         """Whether a turtle can move into it, as it can into water, lava, and grass."""
         return "minecraft:replaceable" in self.tags
 
+    def is_listed(self, names: Container[str]) -> bool:
+        """Whether the list has its name or one of its tags, which starts with # there."""
+        return self.name in names or any(f"#{tag}" in names for tag in self.tags)
+
 
 AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
+
+
+def written(place: Place) -> str:
+    return " ".join(map(str, place))
+
+
+class Stack(Struct, frozen=True):
+    """What a slot holds."""
+
+    name: str
+    count: int
 
 
 def failure_in(returned: list[Any]) -> str | None:
@@ -87,3 +103,5 @@ class Result(Struct, omit_defaults=True):
     error: str | None = None
     seen: dict[Side, Block | None] = {}
     """The block on each side the command asked to look at, or None for air."""
+    slots: list[Stack | None] = []
+    """What the turtle holds in each of its 16 slots."""

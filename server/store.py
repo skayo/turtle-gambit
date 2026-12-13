@@ -7,7 +7,7 @@ from typing import Any, Literal
 import msgspec
 from msgspec import Struct
 
-from server.messages import Position, Result
+from server.messages import Position, Result, Stack
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS turtles (
@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS turtles (
     position TEXT,
     home TEXT,
     fuel INTEGER,
+    slots TEXT,
     stopped INTEGER NOT NULL DEFAULT 0,
     last_seen REAL
 );
@@ -47,6 +48,8 @@ class State(Struct):
     position: Position | None = None
     home: Position | None = None
     fuel: int | None = None
+    slots: list[Stack | None] = []
+    """What it holds in each of its 16 slots, or nothing until it has first answered."""
     stopped: bool = False
     last_seen: float | None = None
 
@@ -80,21 +83,40 @@ class Store:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = NORMAL")
         self._db.executescript(SCHEMA)
-        # A database from before turtles had homes lacks the column.
-        if "home" not in [name for _, name, *_ in self._db.execute("PRAGMA table_info(turtles)")]:
-            self._db.execute("ALTER TABLE turtles ADD COLUMN home TEXT")
+        # An older database lacks the newer columns.
+        columns = [name for _, name, *_ in self._db.execute("PRAGMA table_info(turtles)")]
+        for column in ("home", "slots"):
+            if column not in columns:
+                self._db.execute(f"ALTER TABLE turtles ADD COLUMN {column} TEXT")
 
     def states(self) -> list[State]:
-        rows = self._db.execute("SELECT id, position, home, fuel, stopped, last_seen FROM turtles ORDER BY id")
+        rows = self._db.execute("SELECT id, position, home, fuel, slots, stopped, last_seen FROM turtles ORDER BY id")
         return [
-            State(id, _decode(position, Position), _decode(home, Position), fuel, bool(stopped), last_seen)
-            for id, position, home, fuel, stopped, last_seen in rows
+            State(
+                id,
+                _decode(position, Position),
+                _decode(home, Position),
+                fuel,
+                _decode(slots, list[Stack | None]) or [],
+                bool(stopped),
+                last_seen,
+            )
+            for id, position, home, fuel, slots, stopped, last_seen in rows
         ]
 
     def save(self, state: State) -> None:
         self._db.execute(
-            "INSERT OR REPLACE INTO turtles (id, position, home, fuel, stopped, last_seen) VALUES (?, ?, ?, ?, ?, ?)",
-            (state.id, _encode(state.position), _encode(state.home), state.fuel, state.stopped, state.last_seen),
+            "INSERT OR REPLACE INTO turtles (id, position, home, fuel, slots, stopped, last_seen) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                state.id,
+                _encode(state.position),
+                _encode(state.home),
+                state.fuel,
+                _encode(state.slots),
+                state.stopped,
+                state.last_seen,
+            ),
         )
 
     def log_command(self, turtle: int, action: str, arguments: list[Any]) -> int:

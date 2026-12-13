@@ -117,6 +117,17 @@ local function turn(name, quarters)
   end
 end
 
+local INSPECT = { front = "inspect", up = "inspectUp", down = "inspectDown" }
+local PERIPHERAL_SIDE = { front = "front", up = "top", down = "bottom" }
+
+-- The game's own tags do not tell which blocks are peripherals, such as a chest, a machine, or another turtle, and no
+-- turtle may dig those.
+local function inspect(side)
+  local found, block = turtle[INSPECT[side]]()
+  if found and peripheral.isPresent(PERIPHERAL_SIDE[side]) then block.tags["turtle-gambit:peripheral"] = true end
+  return found, block
+end
+
 local actions = setmetatable({
   forward = move("forward"),
   back = move("back"),
@@ -124,6 +135,9 @@ local actions = setmetatable({
   down = move("down"),
   turnLeft = turn("turnLeft", -1),
   turnRight = turn("turnRight", 1),
+  inspect = function() return inspect("front") end,
+  inspectUp = function() return inspect("up") end,
+  inspectDown = function() return inspect("down") end,
   setPosition = function(x, y, z, facing)
     position = { x = x, y = y, z = z, facing = facing }
     save()
@@ -148,22 +162,28 @@ local function json_list(values, first)
   return list
 end
 
-local INSPECT = { front = "inspect", up = "inspectUp", down = "inspectDown" }
-
 local function look(sides)
   local seen = {}
   for _, side in ipairs(sides) do
-    local found, block = turtle[INSPECT[side]]()
+    local found, block = inspect(side)
     seen[side] = found and block or textutils.json_null
   end
   return seen
+end
+
+local function slots()
+  local held = {}
+  for slot = 1, 16 do
+    held[slot] = turtle.getItemDetail(slot) or textutils.json_null
+  end
+  return held
 end
 
 local function answer(command)
   local outcome = table.pack(pcall(perform, command))
   if outcome[2] == "Terminated" then error("Terminated", 0) end
 
-  local result = { id = command.id, position = position, fuel = turtle.getFuelLevel() }
+  local result = { id = command.id, position = position, fuel = turtle.getFuelLevel(), slots = slots() }
   if command.look then result.seen = look(command.look) end
   if outcome[1] then
     result.returned = json_list(outcome, 2)

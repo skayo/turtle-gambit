@@ -77,15 +77,18 @@ class Minecraft:
         return self._console.run(command).strip()
 
     def place_turtle(self, id: int, x: int, y: int, z: int, types: str) -> None:
-        """Puts down a turtle that is on, with a line already typed into it."""
+        """Puts down a turtle that is on and has a pickaxe, with a line already typed into it."""
         files = self._folder / f"world/computercraft/computer/{id}"
         files.mkdir(parents=True)
         (files / "startup.lua").write_text(f'shell.run("{types}")')
-        self.run(f"setblock {x} {y} {z} computercraft:turtle_normal[facing=north]{{ComputerId:{id},Fuel:1000,On:1b}}")
+        kept = f'{{ComputerId:{id},Fuel:1000,On:1b,RightUpgrade:{{id:"minecraft:diamond_pickaxe"}}}}'
+        self.run(f"setblock {x} {y} {z} computercraft:turtle_normal[facing=north]{kept}")
 
     def turtle_is_at(self, id: int, x: int, y: int, z: int, facing: str) -> bool:
-        block = f"execute if block {x} {y} {z} computercraft:turtle_normal[facing={facing}]{{ComputerId:{id}}}"
-        return self.run(block) == "Test passed"
+        return self.is_block(f"computercraft:turtle_normal[facing={facing}]{{ComputerId:{id}}}", x, y, z)
+
+    def is_block(self, block: str, x: int, y: int, z: int) -> bool:
+        return self.run(f"execute if block {x} {y} {z} {block}") == "Test passed"
 
 
 class _Console:

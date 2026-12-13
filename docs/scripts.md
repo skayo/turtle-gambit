@@ -28,7 +28,7 @@ Each is one command, and returns once the turtle is done.
 
 - **A call that fails** raises `CommandFailed`.
   Unless the script catches it, the job ends there, the turtle parks, and its status shows the reason.
-  A move into something raises `Blocked`, which is a kind of `CommandFailed`.
+  Three kinds of it are worth catching: `Blocked` for a move into something, `CannotDig` for a block that no turtle digs or that the game keeps from breaking, and `InventoryFull` for a dig without an empty slot.
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
@@ -44,6 +44,7 @@ Before giving up, they go and see whether the blocks on the map are still there.
 - `turtle.map.at((x, y, z))` is the block last seen there, which is `minecraft:air` for open space, or `None` where no turtle has looked.
   Someone can have changed it since.
 - After a move, the blocks in front, above, and below are already on the map, so read them there instead of calling `inspect`, which takes another command.
+  The same goes for the block that is there after a dig, such as gravel that fell into the gap.
 - `with turtle.not_looking():` skips that look.
   On the pack's server, a trip of 12 moves then took 4.9 seconds instead of 7.8, and the map learned only where the turtle went.
 
