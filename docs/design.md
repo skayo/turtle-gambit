@@ -28,7 +28,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
   They are signs, beds, banners, heads, and blocks from some mods, such as Sophisticated Storage's chests and barrels, Modern Industrialization's machines, and many cables and pipes.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
-  Where no turtle has looked, a tunnel has a dark wall that can be seen through.
+  Where no turtle has looked, a tunnel has a dark wall that can be seen through, and that never darkens the turtle.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
   The mouse drags, turns, and zooms the view.

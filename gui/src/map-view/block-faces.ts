@@ -15,6 +15,7 @@ import { keyOf, type Position, plus } from "../world.ts";
 import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
 import { cellsAlong, meets } from "./ray.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
+import { SKIPS_TURTLE } from "./turtle-mark.ts";
 
 const SECTION = 16;
 const REACH = 512;
@@ -140,6 +141,7 @@ export class BlockFaces {
         vertexShader,
         fragmentShader: unseenShader,
         ...isSeenThrough,
+        ...SKIPS_TURTLE,
       }),
     ];
   }

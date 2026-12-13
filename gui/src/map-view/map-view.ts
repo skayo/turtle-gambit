@@ -23,7 +23,10 @@ export class MapView {
   private readonly container: HTMLElement;
   private readonly seen: SeenWorld;
   private readonly textures: Textures;
-  private readonly renderer = new WebGLRenderer({ antialias: true });
+  private readonly renderer = new WebGLRenderer({
+    antialias: true,
+    stencil: true, // for the turtle's mark
+  });
   private readonly scene = new Scene();
   private readonly view: Viewpoint;
   private readonly keys: FlightKeys;

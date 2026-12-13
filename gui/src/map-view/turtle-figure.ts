@@ -14,6 +14,7 @@ import type { Turtle } from "../turtle.ts";
 import type { Facing } from "../world.ts";
 import { progressOf } from "./motion.ts";
 import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
+import { MARKS_TURTLE } from "./turtle-mark.ts";
 
 const MOVE_MS = 400;
 
@@ -78,8 +79,15 @@ export class TurtleFigure {
     this.textures = textures;
     this.body = new Mesh(
       new BufferGeometry(),
-      new ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
+      new ShaderMaterial({
+        uniforms,
+        vertexShader,
+        fragmentShader,
+        ...MARKS_TURTLE,
+      }),
     );
+    // After every solid block, so that it marks only where nothing hides it.
+    this.body.renderOrder = 1;
     this.object.add(this.body);
     this.object.visible = false;
   }
