@@ -11,6 +11,7 @@ import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { type Position, plus, SIDES } from "../world.ts";
 import { BlockCubes, type View } from "./block-cubes.ts";
+import { sheetTexture } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 
 const FIRST_VIEW_FROM = new Vector3(11, 20, 23);
@@ -45,7 +46,7 @@ export class MapView {
     this.container = container;
     this.seen = seen;
     this.textures = textures;
-    this.cubes = new BlockCubes(textures);
+    this.cubes = new BlockCubes(textures, sheetTexture(textures.blockSheet));
     this.renderer.setClearColor("#ffffff");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(this.cubes.object, this.turtle.object);

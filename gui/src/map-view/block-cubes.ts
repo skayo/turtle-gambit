@@ -3,13 +3,11 @@ import {
   Color,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  LinearMipmapLinearFilter,
   Mesh,
-  NearestFilter,
   type PerspectiveCamera,
   Scene,
   ShaderMaterial,
-  Texture,
+  type Texture,
   Vector2,
   Vector3,
   type WebGLRenderer,
@@ -19,6 +17,7 @@ import { GROUND_PALE } from "../pale.ts";
 import type { Textures } from "../textures.ts";
 import { DOWN, keyOf, type Position, SIDES, UP } from "../world.ts";
 import { progressOf } from "./motion.ts";
+import { PICTURE } from "./sheet-picture.ts";
 
 export const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;
 export type View = (typeof VIEWS)[number];
@@ -40,7 +39,7 @@ const glslViews = VIEWS.map((view, i) => `const int ${view} = ${i};`).join(" ");
 // Ground with no open side is never drawn, since it's inside the ground.
 const vertexShader = /* glsl */ `
   attribute vec3 cell;
-  attribute vec3 tiles;
+  attribute mat3 tiles;
   attribute vec3 color;
   attribute float ground;
   attribute float openSides;
@@ -50,7 +49,7 @@ const vertexShader = /* glsl */ `
   uniform int lastView;
   uniform float switched;
   flat varying int vSlot;
-  flat varying float vTile;
+  flat varying vec3 vTile;
   flat varying float vPale;
   flat varying float vLight;
   varying vec3 vColor;
@@ -119,7 +118,7 @@ const vertexShader = /* glsl */ `
       : 0.7;
     float fadeWithDepth = clamp(-fromTurtle.y * 0.16, 0.0, 0.6);
     vPale = ground * mix(GROUND_PALE, 1.0, fadeWithDepth);
-    vTile = normal.y > 0.5 ? tiles.x : normal.y < -0.5 ? tiles.z : tiles.y;
+    vTile = normal.y > 0.5 ? tiles[0] : normal.y < -0.5 ? tiles[2] : tiles[1];
     vSlot = gl_InstanceID;
     vColor = color;
     vFace = uv;
@@ -128,25 +127,15 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
-  uniform sampler2D sheet;
-  uniform float tilesAcross;
   uniform int pointedAt;
   flat varying int vSlot;
-  flat varying float vTile;
+  flat varying vec3 vTile;
   flat varying float vPale;
   flat varying float vLight;
   varying vec3 vColor;
   varying vec2 vFace;
 
-  vec3 picture() {
-    vec2 moved = max(abs(dFdx(vFace)), abs(dFdy(vFace))) * 16.0;
-    float level = clamp(log2(max(moved.x, moved.y)), 0.0, 4.0);
-    // Stays half a pixel inside the tile, so its neighbors never bleed in.
-    float margin = 0.5 / float(16 >> int(ceil(level)));
-    vec2 inside = clamp(vec2(vFace.x, 1.0 - vFace.y), margin, 1.0 - margin);
-    vec2 tile = vec2(mod(vTile, tilesAcross), floor(vTile / tilesAcross));
-    return textureLod(sheet, (tile + inside) / tilesAcross, level).rgb;
-  }
+  ${PICTURE}
 
   float outline(float width) {
     vec2 pixel = fwidth(vFace);
@@ -156,7 +145,8 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
-    vec3 shown = mix(picture() * vColor, vec3(1.0), vPale) * vLight;
+    vec3 pictured = picture(vTile, vec2(vFace.x, 1.0 - vFace.y)).rgb * vColor;
+    vec3 shown = mix(pictured, vec3(1.0), vPale) * vLight;
     shown = vSlot == pointedAt
       ? mix(shown, vec3(0.0), outline(4.0))
       : mix(shown, vec3(1.0), 0.22 * outline(1.5));
@@ -189,18 +179,14 @@ export class BlockCubes {
     view: { value: 0 },
     lastView: { value: 0 },
     switched: { value: 1 },
-    sheet: { value: new Texture() },
-    tilesAcross: { value: 1 },
+    sheet: { value: null as Texture | null },
     pointedAt: { value: NONE },
   };
   private switchedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(
-    textures: Pick<Textures, "blockSheet" | "tilesAcross" | "lookOf">,
-  ) {
+  constructor(textures: Pick<Textures, "lookOf">, sheet: Texture | null) {
     this.lookOf = (block) => textures.lookOf(block);
-    this.uniforms.sheet.value = sheetTexture(textures.blockSheet);
-    this.uniforms.tilesAcross.value = textures.tilesAcross;
+    this.uniforms.sheet.value = sheet;
 
     const { uniforms } = this;
     const geometry = cubesFor(FIRST_CAPACITY);
@@ -226,7 +212,7 @@ export class BlockCubes {
     this.write("cell", slot, [position.x - x, position.y - y, position.z - z]);
     const { tiles, color, isGround } = this.lookOf(block);
     const { r, g, b } = new Color(color).convertLinearToSRGB();
-    this.write("tiles", slot, tiles);
+    this.write("tiles", slot, tiles.flat());
     this.write("color", slot, [r * 255, g * 255, b * 255]);
     this.write("ground", slot, [isGround ? 1 : 0]);
   }
@@ -347,18 +333,6 @@ export class BlockCubes {
   }
 }
 
-function sheetTexture(levels: readonly ImageBitmap[]): Texture {
-  const texture = new Texture(levels[0]);
-  // three.js takes any kind of picture here, but its types name only canvases.
-  texture.mipmaps = levels as unknown as HTMLCanvasElement[];
-  texture.generateMipmaps = false;
-  texture.magFilter = NearestFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.flipY = false;
-  texture.needsUpdate = levels.length > 0;
-  return texture;
-}
-
 function markChanged(attribute: InstancedBufferAttribute, slot: number): void {
   attribute.addUpdateRange(slot * attribute.itemSize, attribute.itemSize);
   attribute.needsUpdate = true;
@@ -367,7 +341,7 @@ function markChanged(attribute: InstancedBufferAttribute, slot: number): void {
 function cubesFor(capacity: number): InstancedBufferGeometry {
   const perBlock: Record<PerBlock, InstancedBufferAttribute> = {
     cell: new InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
-    tiles: new InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
+    tiles: new InstancedBufferAttribute(new Float32Array(capacity * 9), 9),
     color: new InstancedBufferAttribute(new Uint8Array(capacity * 3), 3, true),
     ground: new InstancedBufferAttribute(new Uint8Array(capacity), 1),
     openSides: new InstancedBufferAttribute(new Uint8Array(capacity), 1),

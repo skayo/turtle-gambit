@@ -2,7 +2,8 @@ import { PNG } from "pngjs";
 import { GROUND_PALE } from "../../src/pale.ts";
 
 export const TILE_SIZE = 16;
-const SIZES = [16, 8, 4, 2, 1];
+export const LEVELS = [0, 1, 2, 3, 4];
+const WIDEST_TILE = 64;
 
 export type Picture = {
   width: number;
@@ -30,10 +31,15 @@ export function blank(width: number, height = width): Picture {
   return { width, height, data: new Uint8Array(width * height * 4) };
 }
 
-/** The picture as one tile. An animation stacks its frames, so the first counts. */
-export function toTile(picture: Picture): Picture {
+/**
+ * The picture as one tile, as sharp as the sheet has room for. An animation
+ * stacks its frames, so the first counts.
+ */
+export function toTile(picture: Picture, widest = WIDEST_TILE): Picture {
   const frame = Math.min(picture.width, picture.height);
-  return scaled({ ...picture, height: frame }, TILE_SIZE);
+  let size = TILE_SIZE;
+  while (size * 2 <= Math.min(frame, widest)) size *= 2;
+  return scaled({ ...picture, height: frame }, size);
 }
 
 /** Averages the pixels that land on each other, each by how opaque it is. */
@@ -78,9 +84,9 @@ export function opaque(tile: Picture): Picture {
   });
 }
 
-/** The tile at 16, 8, 4, 2, and 1 pixels across, for drawing it farther away. */
+/** The tile at each level, half as wide every time, for drawing it farther away. */
 export function shrinking(tile: Picture): Picture[] {
-  return SIZES.map((size) => scaled(tile, size));
+  return LEVELS.map((level) => scaled(tile, tile.width >> level));
 }
 
 /**

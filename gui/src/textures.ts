@@ -1,21 +1,19 @@
 import { flatColorOf, looksLikeGround } from "./colors.ts";
 import { nameFromId } from "./names.ts";
+import { type Tile, WHITE } from "./shape.ts";
 
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
-const WHITE = 0;
 const ICON_SIZE = 96;
 
-type Tiles = readonly [top: number, side: number, bottom: number];
+type Tiles = readonly [top: Tile, side: Tile, bottom: Tile];
 type Matrix = [number, number, number, number, number, number];
 
 type Index = {
   blocks: Record<string, Tiles>;
   /** The ores again, with their rock as pale as the map draws the ground. */
   ores: Record<string, Tiles>;
-  blockTilesAcross: number;
-  items: Record<string, number>;
-  itemTilesAcross: number;
+  items: Record<string, Tile>;
   ground: string[];
   names: Record<string, string>;
 };
@@ -32,7 +30,6 @@ export type Look = {
  */
 export class Textures {
   readonly blockSheet: readonly ImageBitmap[];
-  readonly tilesAcross: number;
   private readonly itemSheet: ImageBitmap | undefined;
   private readonly index: Index;
   private readonly ground: ReadonlySet<string>;
@@ -46,7 +43,6 @@ export class Textures {
     this.index = index;
     this.blockSheet = blockSheet;
     this.itemSheet = itemSheet;
-    this.tilesAcross = index.blockTilesAcross;
     this.ground = new Set(index.ground);
   }
 
@@ -95,14 +91,13 @@ export class Textures {
 
   private drawIcon(pen: CanvasRenderingContext2D, id: string): void {
     const item = this.index.items[id];
-    if (item !== undefined && this.itemSheet) {
-      const [x, y] = placeOf(item, this.index.itemTilesAcross);
-      pen.drawImage(this.itemSheet, x, y, 16, 16, 0, 0, ICON_SIZE, ICON_SIZE);
+    if (item && this.itemSheet) {
+      drawTile(pen, this.itemSheet, item, ICON_SIZE);
       return;
     }
 
     const [top, side] = this.index.blocks[id] ?? [WHITE, WHITE];
-    const faces: { tile: number; shade: number; flatten: Matrix }[] = [
+    const faces: { tile: Tile; shade: number; flatten: Matrix }[] = [
       { tile: top, shade: 0, flatten: [42, -21, 42, 21, 6, 25] },
       { tile: side, shade: 0.2, flatten: [42, 21, 0, 46, 6, 25] },
       { tile: side, shade: 0.4, flatten: [42, -21, 0, 46, 48, 46] },
@@ -111,8 +106,7 @@ export class Textures {
       pen.setTransform(...flatten);
       const sheet = this.blockSheet[0];
       if (sheet && tile !== WHITE) {
-        const [x, y] = placeOf(tile, this.tilesAcross);
-        pen.drawImage(sheet, x, y, 16, 16, 0, 0, 1, 1);
+        drawTile(pen, sheet, tile, 1);
       } else {
         pen.fillStyle = flatColorOf(id);
         pen.fillRect(0, 0, 1, 1);
@@ -132,10 +126,8 @@ export class Textures {
     );
     const index: Index = {
       blocks: {},
-      blockTilesAcross: 1,
-      items: {},
-      itemTilesAcross: 1,
       ores: {},
+      items: {},
       ground: [],
       names: {},
     };
@@ -151,6 +143,13 @@ async function picture(file: string): Promise<ImageBitmap> {
   });
 }
 
-function placeOf(tile: number, across: number): [x: number, y: number] {
-  return [(tile % across) * 16, Math.floor(tile / across) * 16];
+function drawTile(
+  pen: CanvasRenderingContext2D,
+  sheet: ImageBitmap,
+  [column, row, width]: Tile,
+  size: number,
+): void {
+  const pixels = width * 16;
+  const [x, y] = [column * 16, row * 16];
+  pen.drawImage(sheet, x, y, pixels, pixels, 0, 0, size, size);
 }

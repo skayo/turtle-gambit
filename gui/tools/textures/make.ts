@@ -4,15 +4,16 @@
 
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PNG } from "pngjs";
 import { nameFromId } from "../../src/names.ts";
+import type { Tile } from "../../src/shape.ts";
 import { CHESTS, chestFront, chestTop } from "./chest.ts";
 import { type Face, type Faces, facesOf, layersOf } from "./models.ts";
 import { Pack } from "./pack.ts";
+import { Sheet } from "./sheet.ts";
 import {
   blank,
   decode,
-  draw,
+  LEVELS,
   opaque,
   over,
   type Picture,
@@ -74,43 +75,11 @@ const pictures = pack.textures(
   ]),
 );
 
-class Sheet {
-  private readonly tiles: Picture[][] = [];
-  private readonly numbers = new Map<string, number>();
-
-  /** The number of the tile with this key, drawn the first time it's asked for. */
-  add(key: string, levels: () => Picture[]): number {
-    const known = this.numbers.get(key);
-    if (known !== undefined) return known;
-    this.numbers.set(key, this.tiles.length);
-    this.tiles.push(levels());
-    return this.tiles.length - 1;
-  }
-
-  get tilesAcross(): number {
-    return Math.ceil(Math.sqrt(this.tiles.length));
-  }
-
-  write(name: string, level: number): void {
-    const size = TILE_SIZE >> level;
-    const sheet = blank(this.tilesAcross * size);
-    this.tiles.forEach((levels, i) => {
-      const x = (i % this.tilesAcross) * size;
-      const y = Math.floor(i / this.tilesAcross) * size;
-      const tile = levels[level];
-      if (tile) draw(sheet, tile, x, y);
-    });
-    const png = new PNG(sheet);
-    png.data = Buffer.from(sheet.data);
-    writeFileSync(join(OUTPUT, name), PNG.sync.write(png));
-  }
-}
-
 const blockSheet = new Sheet();
 const white = { ...blank(TILE_SIZE), data: new Uint8Array(1024).fill(255) };
 blockSheet.add("white", () => shrinking(white));
 
-type Tiles = [top: number, side: number, bottom: number];
+type Tiles = [top: Tile, side: Tile, bottom: Tile];
 const blocks: Record<string, Tiles> = {};
 const ores: Record<string, Tiles> = {};
 let unreadable = 0;
@@ -130,10 +99,10 @@ for (const [chest, texture] of Object.entries(CHESTS)) {
 }
 
 const itemSheet = new Sheet();
-const items: Record<string, number> = {};
+const items: Record<string, Tile> = {};
 for (const [item, layers] of layersByItem) {
   items[item] = itemSheet.add(layers.join(" "), () => [
-    layers.map(pictureOf).reduce(over),
+    layers.map((layer) => pictureOf(layer, TILE_SIZE)).reduce(over),
   ]);
 }
 
@@ -150,19 +119,17 @@ for (const id of new Set([...Object.keys(blocks), ...Object.keys(items)])) {
 }
 
 mkdirSync(OUTPUT, { recursive: true });
-for (let level = 0; level < 5; level++) {
-  blockSheet.write(`blocks-${level}.png`, level);
+for (const level of LEVELS) {
+  writeFileSync(join(OUTPUT, `blocks-${level}.png`), blockSheet.png(level));
 }
-itemSheet.write("items.png", 0);
+writeFileSync(join(OUTPUT, "items.png"), itemSheet.png(0));
 writeFileSync(
   join(OUTPUT, "index.json"),
   JSON.stringify({
     blocks,
-    blockTilesAcross: blockSheet.tilesAcross,
-    items,
-    itemTilesAcross: itemSheet.tilesAcross,
-    ground: [...plainGround],
     ores,
+    items,
+    ground: [...plainGround],
     names,
   }),
 );
@@ -171,14 +138,14 @@ console.log(
 );
 if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 
-function tile(face: Face): number {
+function tile(face: Face): Tile {
   const { texture, isTinted } = face;
   return blockSheet.add(`${texture} ${isTinted}`, () =>
     shrinking(colored(face)),
   );
 }
 
-function oreTile(face: Face): number {
+function oreTile(face: Face): Tile {
   return blockSheet.add(`${face.texture} ore`, () =>
     shrinkingOre(colored(face)),
   );
@@ -191,10 +158,10 @@ function colored({ texture, isTinted }: Face): Picture {
   return opaque(isTinted ? tinted(picture) : picture);
 }
 
-function pictureOf(texture: string): Picture {
+function pictureOf(texture: string, widest?: number): Picture {
   const png = pictures.get(texture);
   try {
-    if (png) return toTile(decode(png));
+    if (png) return toTile(decode(png), widest);
   } catch {
     // The game can't draw a broken picture either.
   }

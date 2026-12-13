@@ -138,6 +138,17 @@ test("a picture with stray bytes after its end still reads", () => {
   assert.deepEqual(pixel(decode(png), 5, 5), ROCK);
 });
 
+test("a tile is as sharp as its picture, up to the widest", () => {
+  const widthOf = (size: number, widest?: number) =>
+    toTile(decode(pngOf(size, size, () => ROCK)), widest).width;
+
+  assert.deepEqual(
+    [8, 16, 32, 48, 64, 256].map((size) => widthOf(size)),
+    [16, 16, 32, 32, 64, 64],
+  );
+  assert.equal(widthOf(64, 16), 16);
+});
+
 test("an animation's tile is its first frame", () => {
   const frames = pngOf(16, 48, (_, y) => (y < 16 ? FLECK : ROCK));
 
