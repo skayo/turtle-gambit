@@ -2,6 +2,7 @@ import { Frustum, Scene, WebGLRenderer } from "three";
 import type { SeenWorld } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
+import { nameOf, statusOf } from "../words.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { BlockFaces } from "./block-faces.ts";
@@ -95,7 +96,7 @@ export class MapView {
 
   turtleChanged(turtle: Turtle): void {
     this.turtle.moveTo(turtle, performance.now());
-    this.tag.name = `Turtle ${turtle.id}`;
+    this.tag.show(nameOf(turtle), statusOf(turtle, new Date()));
     if (!this.hasTurtle) {
       this.hasTurtle = true;
       this.view.startAt(this.turtle.object.position);

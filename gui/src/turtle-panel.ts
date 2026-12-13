@@ -4,7 +4,14 @@ import type { SeenWorld, Sight } from "./seen-world.ts";
 import type { Textures } from "./textures.ts";
 import { Tooltip } from "./tooltip.ts";
 import type { Stack, Turtle } from "./turtle.ts";
-import { canGetHome, fuelOf, inWords, statusOf } from "./words.ts";
+import {
+  endOf,
+  fuelOf,
+  inWords,
+  nameOf,
+  needsFuel,
+  statusOf,
+} from "./words.ts";
 import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
 
 const ROUNDS_SHOWN = 8;
@@ -72,14 +79,21 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
-    const { id, position, facing, slots, selectedSlot, upgrades, totals } =
+    const { position, facing, slots, selectedSlot, upgrades, totals, job } =
       turtle;
     const { x, y, z } = position;
-    this.part("h2").textContent = `Turtle ${id}`;
-    this.part(".status").textContent = statusOf(turtle, new Date());
+    const { full, isTrouble } = statusOf(turtle, new Date());
+    this.part("h2").textContent = nameOf(turtle);
+    this.part(".status").textContent = full;
+    this.part("header").classList.toggle("trouble", isTrouble);
+    const end = job && endOf(job);
+    const isFailed = job?.state === "failed";
     refresh(this.part(".facts"), [
+      ...(end
+        ? [row("Why", make("dd", isFailed ? "why bad" : "why", end))]
+        : []),
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
-      row("Fuel", make("dd", canGetHome(turtle) ? "" : "bad", fuelOf(turtle))),
+      row("Fuel", make("dd", needsFuel(turtle) ? "bad" : "", fuelOf(turtle))),
       row("Did", make("dd", "", inWords(totals))),
     ]);
 

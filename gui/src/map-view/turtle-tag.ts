@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from "three";
+import type { Status } from "../words.ts";
 import type { Size, Viewpoint } from "./viewpoint.ts";
 
 const OVER_TURTLE = new Vector3(0, 0.8, 0);
@@ -7,13 +8,15 @@ const FROM_EDGE_PX = 8;
 type Side = "left" | "right" | "up" | "down";
 
 /**
- * A turtle's name, which opens its screen. It's over the turtle, or at the edge
- * of the view while the turtle is out of sight, where it leads back to it.
+ * A turtle's name, which opens its screen, and its status unless it's at work.
+ * It's over the turtle, or at the edge of the view while the turtle is out of
+ * sight, where it leads back to it.
  */
 export class TurtleTag {
   readonly element = document.createElement("button");
 
-  private shownName = "";
+  private readonly nameLine = document.createElement("span");
+  private readonly statusLine = document.createElement("span");
   private isOpen = false;
   private side: Side | undefined;
 
@@ -21,6 +24,9 @@ export class TurtleTag {
     this.element.type = "button";
     this.element.className = "turtle-tag";
     this.element.hidden = true;
+    const lines = document.createElement("span");
+    lines.append(this.nameLine, this.statusLine);
+    this.element.append(lines);
     this.element.addEventListener("click", () => {
       if (this.side) onGoBack();
       else onOpen();
@@ -28,13 +34,13 @@ export class TurtleTag {
   }
 
   get name(): string {
-    return this.shownName;
+    return this.nameLine.textContent ?? "";
   }
 
-  set name(name: string) {
-    if (name === this.shownName) return;
-    this.shownName = name;
-    this.element.textContent = name;
+  show(name: string, { brief, isTrouble }: Status): void {
+    this.nameLine.textContent = name;
+    this.statusLine.textContent = brief;
+    this.statusLine.className = isTrouble ? "status trouble" : "status";
     this.element.hidden = false;
     this.describe();
   }

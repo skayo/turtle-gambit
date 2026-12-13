@@ -1,32 +1,70 @@
-import type { Totals, Turtle, Update } from "./turtle.ts";
+import type { Job, Totals, Turtle, Update } from "./turtle.ts";
 import { movesBetween } from "./world.ts";
 
+export type Status = {
+  /** A word or two for the map, or nothing while the turtle works. */
+  brief: string;
+  full: string;
+  isTrouble: boolean;
+};
+
+export function nameOf({ id }: Turtle): string {
+  return `Turtle ${id}`;
+}
+
 /** What to say over the map from now on, if an update changes that. */
-export function noticeOf(update: Update): string | undefined {
+export function noticeOf(
+  update: Update,
+  now: Date,
+): { words: string; isTrouble: boolean } | undefined {
   switch (update.kind) {
     case "start":
-      return "No turtle has connected yet";
+      return { words: "No turtle has connected yet", isTrouble: false };
     case "lost":
-      return "The control server isn't answering. Trying again...";
+      return {
+        words: "The control server isn't answering. Trying again...",
+        isTrouble: true,
+      };
     case "unplaced":
-      return `Tell turtle ${update.id} where it is: turtles position ${update.id} X Y Z FACING`;
-    case "turtle":
-      return "";
+      return {
+        words: `Tell turtle ${update.id} where it is: turtles position ${update.id} X Y Z FACING`,
+        isTrouble: false,
+      };
+    case "turtle": {
+      const { full, isTrouble } = statusOf(update.turtle, now);
+      const words = isTrouble ? `${nameOf(update.turtle)}: ${full}` : "";
+      return { words, isTrouble };
+    }
   }
 }
 
-export function statusOf(
-  { online, lastSeen, stopped, job }: Turtle,
-  now: Date,
-): string {
-  if (!online) return `Offline since ${timeOf(lastSeen, now)}`;
-  if (job?.state === "failed") return `${job.script} failed`;
-  if (stopped) return "Stopped";
-  return job?.script ?? "Idle";
+/** The most pressing thing about a turtle. */
+export function statusOf(turtle: Turtle, now: Date): Status {
+  const { online, lastSeen, stopped, job } = turtle;
+  const trouble = (brief: string, full = brief) => {
+    return { brief, full, isTrouble: true };
+  };
+  const calm = (brief: string, full = brief) => {
+    return { brief, full, isTrouble: false };
+  };
+  if (!online) {
+    return trouble("Offline", `Offline since ${timeOf(lastSeen, now)}`);
+  }
+  if (job?.state === "failed") return trouble("Needs help");
+  if (needsFuel(turtle)) return trouble("Needs fuel");
+  if (stopped) return calm("Stopped");
+  return job?.state === "running" ? calm("", job.script) : calm("Idle");
 }
 
-export function canGetHome({ position, home, fuel }: Turtle): boolean {
-  return !home || fuel >= movesBetween(position, home);
+/** How a job ended, if it ended badly. */
+export function endOf({ script, state, problem }: Job): string | undefined {
+  if (state === "running") return undefined;
+  const end = `${script} ${state === "failed" ? "failed" : "was cut off"}`;
+  return problem ? `${end}: ${problem}` : end;
+}
+
+export function needsFuel({ position, home, fuel }: Turtle): boolean {
+  return fuel === 0 || (home !== null && fuel < movesBetween(position, home));
 }
 
 export function fuelOf({ position, home, fuel }: Turtle): string {
@@ -51,8 +89,7 @@ function counted(count: number, thing: string): string {
 
 function timeOf(moment: Date, now: Date): string {
   const isToday = moment.toDateString() === now.toDateString();
-  return moment.toLocaleString([], {
-    dateStyle: isToday ? undefined : "medium",
-    timeStyle: "short",
-  });
+  return isToday
+    ? moment.toLocaleTimeString([], { timeStyle: "short" })
+    : moment.toLocaleDateString([], { month: "short", day: "numeric" });
 }

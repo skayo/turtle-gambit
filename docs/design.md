@@ -35,6 +35,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   While the turtle is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
   Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game.
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
+  A turtle that is offline, needs help, or needs fuel says so in red, over the turtle, on its screen, and in the title of the browser's tab.
 
 ## The four layers of work
 

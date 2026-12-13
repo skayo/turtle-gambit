@@ -2,10 +2,13 @@ import type { Block, Facing, Position } from "./world.ts";
 
 export type Stack = { name: string; count: number };
 
-/** A script at work on a turtle, or one that failed and left it parked. */
+/**
+ * A script at work on a turtle, or the last one if it ended badly. One that was
+ * cut off only lost its turtle, and one that failed needs a person.
+ */
 export type Job = {
   script: string;
-  state: "running" | "failed";
+  state: "running" | "failed" | "cut off";
   problem: string | null;
 };
 

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turtle } from "./turtle.ts";
-import { canGetHome, fuelOf, inWords, statusOf } from "./words.ts";
+import {
+  endOf,
+  fuelOf,
+  inWords,
+  needsFuel,
+  noticeOf,
+  statusOf,
+} from "./words.ts";
 
 function turtle(state: Partial<Turtle>): Turtle {
   return {
@@ -23,28 +30,86 @@ function turtle(state: Partial<Turtle>): Turtle {
   };
 }
 
-test("a status says the most pressing thing", () => {
-  const now = new Date("2026-12-12T20:00:00");
-  const lastSeen = new Date("2026-12-12T19:30:00");
-  const job = { script: "go_to", state: "running", problem: null } as const;
-  const failed = { ...job, state: "failed", problem: "no way" } as const;
+const NOW = new Date("2026-12-12T20:00:00");
+const AT_WORK = { script: "go_to", state: "running", problem: null } as const;
+const FAILED = { ...AT_WORK, state: "failed", problem: "no way" } as const;
+const CUT_OFF = { ...AT_WORK, state: "cut off", problem: "gone" } as const;
 
-  assert.equal(statusOf(turtle({}), now), "Idle");
-  assert.equal(statusOf(turtle({ job }), now), "go_to");
-  assert.equal(statusOf(turtle({ job, stopped: true }), now), "Stopped");
-  const parked = turtle({ job: failed, stopped: true });
-  assert.equal(statusOf(parked, now), "go_to failed");
-  assert.match(
-    statusOf(turtle({ job, stopped: true, online: false, lastSeen }), now),
-    /^Offline since 7:30.PM$/,
-  );
+const statusIn = (state: Partial<Turtle>) =>
+  statusOf(turtle({ fuel: 100, ...state }), NOW);
+
+test("a status says the most pressing thing", () => {
+  const troubles: Partial<Turtle>[] = [
+    { online: false, lastSeen: NOW },
+    { job: FAILED },
+    { fuel: 0 },
+    { stopped: true },
+    {},
+  ];
+  const briefs = troubles.map((_, i) => {
+    const allFromHere = Object.assign({}, ...troubles.slice(i).reverse());
+    return statusIn(allFromHere).brief;
+  });
+
+  assert.deepEqual(briefs, [
+    "Offline",
+    "Needs help",
+    "Needs fuel",
+    "Stopped",
+    "Idle",
+  ]);
 });
 
-test("a turtle that went offline on another day says which", () => {
-  const now = new Date("2026-12-14T08:00:00");
-  const lastSeen = new Date("2026-12-12T19:30:00");
+test("only what needs a person is trouble", () => {
+  const isTrouble = (state: Partial<Turtle>) => statusIn(state).isTrouble;
+  const home = { x: 60, y: 0, z: 60 };
 
-  assert.match(statusOf(turtle({ online: false, lastSeen }), now), /Dec 12/);
+  assert.equal(isTrouble({ online: false }), true);
+  assert.equal(isTrouble({ job: FAILED }), true);
+  assert.equal(isTrouble({ fuel: 0 }), true);
+  assert.equal(isTrouble({ home }), true);
+
+  assert.equal(isTrouble({}), false);
+  assert.equal(isTrouble({ job: AT_WORK }), false);
+  assert.equal(isTrouble({ job: CUT_OFF }), false);
+  assert.equal(isTrouble({ stopped: true }), false);
+});
+
+test("a turtle at work says so only on its own screen", () => {
+  const { brief, full } = statusIn({ job: AT_WORK });
+  assert.deepEqual([brief, full], ["", "go_to"]);
+});
+
+test("an offline turtle says since when, or since which day", () => {
+  const since = (lastSeen: string) =>
+    statusIn({ online: false, lastSeen: new Date(lastSeen) }).full;
+
+  assert.match(since("2026-12-12T19:30:00"), /^Offline since 7:30.PM$/);
+  assert.equal(since("2026-12-09T19:30:00"), "Offline since Dec 9");
+});
+
+test("a job that ended badly says why", () => {
+  assert.equal(endOf(AT_WORK), undefined);
+  assert.equal(endOf(FAILED), "go_to failed: no way");
+  assert.equal(endOf(CUT_OFF), "go_to was cut off: gone");
+  assert.equal(endOf({ ...FAILED, problem: null }), "go_to failed");
+});
+
+test("the line over the map speaks up only when something is wrong", () => {
+  const noticeFor = (state: Partial<Turtle>) =>
+    noticeOf({ kind: "turtle", turtle: turtle(state) }, NOW);
+
+  assert.deepEqual(noticeFor({ fuel: 100 }), { words: "", isTrouble: false });
+  assert.deepEqual(noticeFor({ fuel: 100, job: FAILED }), {
+    words: "Turtle 1: Needs help",
+    isTrouble: true,
+  });
+  assert.equal(noticeOf({ kind: "lost" }, NOW)?.isTrouble, true);
+  const block = { x: 0, y: 0, z: 0 };
+  assert.equal(
+    noticeOf({ kind: "block", position: block, block: null }, NOW),
+    undefined,
+  );
 });
 
 test("fuel is compared with the way home, in moves", () => {
@@ -58,12 +123,13 @@ test("fuel is compared with the way home, in moves", () => {
   assert.equal(fuelOf(turtle({ home: null, fuel: 0 })), "0 moves");
 });
 
-test("a turtle can get home on just enough fuel", () => {
+test("a turtle needs fuel if it has too little to get home, or none", () => {
   const home = { x: 0, y: 0, z: 15 };
 
-  assert.equal(canGetHome(turtle({ home, fuel: 15 })), true);
-  assert.equal(canGetHome(turtle({ home, fuel: 14 })), false);
-  assert.equal(canGetHome(turtle({ home: null, fuel: 0 })), true);
+  assert.equal(needsFuel(turtle({ home, fuel: 15 })), false);
+  assert.equal(needsFuel(turtle({ home, fuel: 14 })), true);
+  assert.equal(needsFuel(turtle({ home: null, fuel: 1 })), false);
+  assert.equal(needsFuel(turtle({ home: null, fuel: 0 })), true);
 });
 
 test("totals name only what the turtle has done", () => {

@@ -61,7 +61,14 @@ function receive(update: Update): void {
     case "command":
       deeds.add(update.command);
   }
-  const words = noticeOf(update);
-  if (words !== undefined) notice.textContent = words;
+  tell(update);
   if (turtle) panel.show({ turtle, seen, deeds });
+}
+
+function tell(update: Update): void {
+  const news = noticeOf(update, new Date());
+  if (!news || news.words === notice.textContent) return;
+  notice.textContent = news.words;
+  notice.classList.toggle("trouble", news.isTrouble);
+  document.title = news.isTrouble ? news.words : "Turtle Gambit";
 }

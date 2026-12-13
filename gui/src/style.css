@@ -70,8 +70,21 @@ body {
 }
 
 .turtle-tag:hover,
-.turtle-tag[aria-expanded="true"] {
+.turtle-tag[aria-expanded="true"],
+.turtle-tag:has(.status:not(:empty)) {
   background: #000;
+}
+
+.turtle-tag span {
+  display: block;
+}
+
+.turtle-tag .status {
+  color: #aaa;
+}
+
+.turtle-tag .trouble {
+  color: var(--bad);
 }
 
 .turtle-tag[data-toward]::before {
@@ -180,6 +193,13 @@ body {
   text-shadow: var(--ink-shadow);
 }
 
+#notice.trouble {
+  padding: 0 var(--px);
+  background: #000;
+  color: var(--bad);
+  text-shadow: none;
+}
+
 #sample a {
   margin-left: calc(4 * var(--px));
   color: inherit;
@@ -240,20 +260,31 @@ body {
   line-height: calc(9 * var(--px));
 }
 
+/* The mod gives a terminal's edge the color of the row beside it. */
 .terminal header {
   display: flex;
+  gap: calc(6 * var(--px));
+  margin: calc(-2 * var(--px)) calc(-2 * var(--px)) 0;
+  padding: calc(2 * var(--px)) calc(2 * var(--px)) 0;
   background: var(--gray);
   color: var(--terminal);
+  white-space: nowrap;
+}
+
+.terminal header.trouble {
+  background: var(--bad);
 }
 
 .terminal .status {
+  overflow: hidden;
   margin-left: auto;
+  text-overflow: ellipsis;
 }
 
 .terminal .close {
   position: relative;
+  flex: none;
   width: calc(18 * var(--px));
-  margin-left: calc(6 * var(--px));
   padding: 0;
   border: 0;
   background: none;
@@ -278,6 +309,13 @@ body {
 
 .facts dt {
   color: var(--gray);
+}
+
+.facts .why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
 }
 
 /* Fills from the top, and once it's full, the oldest lines leave at the top. */
