@@ -1,12 +1,12 @@
 import re
 import time
 
+from scripts.go_beside import go_beside
 from scripts.go_home import go_home
 from scripts.go_to import go_to
 from scripts.turn_to import turn_to
-from server.messages import AHEAD, Facing, Place, written
-from server.script import NoPeripheral, NoWay, ScriptFailed, Turtle
-from server.way import distance
+from server.messages import Facing, Place, written
+from server.script import NoPeripheral, ScriptFailed, Turtle
 
 TURTLES = {"computercraft:turtle_normal", "computercraft:turtle_advanced"}
 DRIVE = "computercraft:disk_drive"
@@ -25,7 +25,8 @@ def add_turtle(turtle: Turtle, x: int, y: int, z: int) -> None:
     Started again, it carries on where it stopped.
     """
     place = x, y, z
-    below, facing = _go_beside(turtle, place)
+    go_beside(turtle, *place, room_above=True)
+    below, facing = turtle.position.place, turtle.position.facing
     above = below[0], below[1] + 1, below[2]
     block = turtle.inspect()
     if block.is_turtle:
@@ -56,20 +57,6 @@ def add_turtle(turtle: Turtle, x: int, y: int, z: int) -> None:
     _stand(turtle, above, facing)
     turtle.dig()  # the floppy disk comes with the drive
     go_home(turtle)
-
-
-def _go_beside(turtle: Turtle, place: Place) -> tuple[Place, Facing]:
-    """Goes next to a place and faces it, where there is room to go up. Returns where that is."""
-    x, y, z = place
-    sides: list[tuple[Place, Facing]] = [((x - ahead[0], y, z - ahead[2]), facing) for facing, ahead in AHEAD.items()]
-    for beside, facing in sorted(sides, key=lambda side: distance(side[0], turtle.position.place)):
-        try:
-            _stand(turtle, beside, facing)
-        except NoWay:
-            continue
-        if not turtle.detectUp():
-            return beside, facing
-    raise NoWay(f"no way leads beside {written(place)} to where there is room to go up")
 
 
 def _stand(turtle: Turtle, place: Place, facing: Facing) -> None:

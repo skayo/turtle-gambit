@@ -45,9 +45,11 @@ async def minecraft() -> AsyncIterator[Minecraft]:
     shutil.rmtree(folder)
 
 
-async def install(control_server: ControlServer, minecraft: Minecraft, id: int, x: int, y: int, z: int) -> None:
+async def install(
+    control_server: ControlServer, minecraft: Minecraft, id: int, x: int, y: int, z: int, tool: str = "diamond_pickaxe"
+) -> None:
     line = (await control_server.turtles("install")).text
-    minecraft.place_turtle(id, x, y, z, types=line)
+    minecraft.place_turtle(id, x, y, z, types=line, tool=tool)
     await control_server.wait_for(f"turtle {id}, online", seconds=30)
     await control_server.turtles("position", id, x, y, z, "north")
 
@@ -110,6 +112,37 @@ async def test_the_map_matches_what_stands_around_a_turtle(control_server: Contr
     await control_server.turtles("send", 7, "turnRight")
     assert await block(9, -60, 7) == "minecraft:air"
     assert await block(7, -60, 7) == "no turtle has looked there"
+
+
+async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 12, tool="diamond_axe")
+    minecraft.fill_turtle(8, -60, 12, slot0="minecraft:birch_sapling 1")
+    minecraft.run("gamerule randomTickSpeed 0")
+    minecraft.run("setblock 8 -61 8 minecraft:dirt")
+    minecraft.run("tick rate 1000")
+    for _ in range(2):
+        # A tree grows only where no sapling stands, and not at every try.
+        minecraft.run("setblock 8 -60 8 minecraft:air")
+        while "Placed" not in minecraft.run("place feature minecraft:birch 8 -60 8"):
+            pass
+        await run(control_server, "fell_tree", 8, -60, 8)
+        around_it = [(x, y, z) for x in range(5, 12) for y in range(-60, -46) for z in range(5, 12)]
+        assert not [place for place in around_it if minecraft.is_block("#minecraft:logs", *place)]
+        assert not [place for place in around_it if minecraft.is_block("#minecraft:leaves", *place)]
+        assert minecraft.is_block("minecraft:birch_sapling", 8, -60, 8)
+        # The chance that no leaf of a tree drops a sapling is 1 in 15.
+        minecraft.fill_turtle(8, -60, 9, slot0="minecraft:birch_sapling 1")
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+    assert_map_matches(control_server, minecraft)
+
+    await run(control_server, "turn_to", "north")
+    minecraft.run("setblock 8 -60 8 minecraft:diamond_ore")
+    await asyncio.sleep(1)  # until then, a dig goes by what it saw a moment ago
+    refused = await control_server.turtles("send", 7, "dig")
+    assert refused.text == "turtle 7 has no pickaxe, and would break minecraft:diamond_ore at 8 -60 8 for nothing"
+    assert minecraft.is_block("minecraft:diamond_ore", 8, -60, 8)
 
 
 async def test_a_turtle_digs_stone_and_ore_and_keeps_what_they_drop(

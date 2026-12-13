@@ -76,6 +76,7 @@ The turtle program needs none, since the control server sends nothing while the 
 - A block that needs a better pickaxe than the turtle's breaks without dropping anything.
   For a diamond pickaxe, such a block has the tag `minecraft:incorrect_for_diamond_tool`.
   In the pack's files 67 blocks have it, among them the ores of allthemodium and mithril.
+- Leaves that a turtle digs drop saplings and sticks as they do for a player.
 - Digging water or lava fails with "Nothing to dig here", and digging bedrock with "Cannot break unbreakable block".
 
 ## Placing

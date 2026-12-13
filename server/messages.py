@@ -72,6 +72,10 @@ class Block(Struct, frozen=True):
         return "computercraft:turtle" in self.tags
 
     @property
+    def is_log(self) -> bool:
+        return "minecraft:logs" in self.tags
+
+    @property
     def is_ore(self) -> bool:
         return any(tag == "c:ores" or tag.startswith("c:ores/") for tag in self.tags)
 

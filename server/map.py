@@ -44,10 +44,10 @@ class Map:
             name: msgspec.json.decode(tags) for name, tags in self._db.execute("SELECT name, tags FROM blocks")
         }
 
-    def at(self, place: Place) -> Block | None:
-        """The block there, which is AIR for open space, or None where no turtle has looked."""
+    def at(self, place: Place, since: float = 0) -> Block | None:
+        """The block there, which is AIR for open space, or None where no turtle has looked since then."""
         found = self._find(place)
-        return None if found is None else found[0]
+        return None if found is None or found[1] < since else found[0]
 
     def is_open(self, place: Place, blocks_since: float = 0) -> bool | None:
         """Whether a turtle can move there, or None where no turtle has looked.

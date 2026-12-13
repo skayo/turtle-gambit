@@ -47,6 +47,7 @@ Before giving up, they go and see whether the blocks on the map are still there.
 If the map knows only a long way, they first look for a shorter one through places that no turtle has seen, and take the long one if that takes too many steps.
 `go_to(turtle, x, None, z)` takes any height there, so it gets over ground that no turtle has seen.
 `turn_to(turtle, "north")` then turns the turtle the short way.
+`go_beside(turtle, x, y, z)` goes next to a place and faces it, such as a block to dig or to call.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 
 ## Refueling
@@ -91,6 +92,18 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 - `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
 - `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
   Gravel often falls into a tunnel behind a turtle, and one without an empty slot could not dig its way back.
+
+## Felling trees
+
+`fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one.
+It takes what is within 2 blocks of the trunk, or within 3 for a spruce, and leaves that a player put down stay.
+
+- The leaves go first, and then the logs from the top down.
+  So if the job is cut off, the tree still stands on its lowest log, and starting the job again finishes it.
+  Leaves that it misses then go away by themselves.
+- A birch or an oak takes about 90 seconds and 85 fuel, and gives 4 to 7 logs.
+  A spruce takes up to 3 minutes and 135 fuel, and gives 5 to 8.
+- The leaves of one tree almost always drop a sapling for the next one, and usually several.
 
 ## Setting up a new turtle
 
