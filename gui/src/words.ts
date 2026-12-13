@@ -1,6 +1,9 @@
 import type { Control, Job, Totals, Turtle, Update } from "./turtle.ts";
 import { movesBetween } from "./world.ts";
 
+/** For a place where no turtle has looked. */
+export const NOT_SEEN = "Not seen yet";
+
 export type Status = {
   /** A word or two for the map, or nothing while the turtle works. */
   brief: string;

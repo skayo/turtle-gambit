@@ -103,10 +103,12 @@ export class FaceBuilder {
 
   /**
    * All the faces of the block in a cell, hidden ones too. A liquid's go from its
-   * floor to as high as it stands there.
+   * floor to as high as it stands there. Where no turtle has looked, they're a
+   * dark wall on every side.
    */
   wholeAt(cell: Position): readonly Quad[] {
     const block = this.seen.blockAt(cell);
+    if (block === undefined) return UNSEEN;
     if (!block) return [];
     const { quads } = this.shapes.at(block, cell);
     if (quads.length > 0) return quads;
@@ -148,8 +150,9 @@ export class FaceBuilder {
   }
 
   /** A dark wall wherever you could look past a cell to where no turtle has. */
-  private unseenWallsOf(cell: Position): [Quad, Position][] {
+  unseenWallsOf(cell: Position): [Quad, Position][] {
     const block = this.seen.blockAt(cell);
+    if (block === undefined) return [];
     return DIRECTIONS.flatMap((side): [Quad, Position][] => {
       const next = plus(cell, sideOf(side));
       if (this.seen.blockAt(next) !== undefined) return [];

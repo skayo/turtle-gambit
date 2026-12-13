@@ -12,6 +12,7 @@ import {
   endOf,
   fuelOf,
   inWords,
+  NOT_SEEN,
   nameOf,
   needsFuel,
   statusOf,
@@ -158,7 +159,7 @@ export class TurtlePanel {
     if (sight) return this.pictured(slot, sight.name, name);
     if (sight === undefined) {
       slot.classList.add("unseen");
-      slot.dataset.tooltip = `Not seen yet\n${name}`;
+      slot.dataset.tooltip = `${NOT_SEEN}\n${name}`;
     }
     return slot;
   }

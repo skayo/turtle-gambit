@@ -2,7 +2,7 @@ import { Frustum, Scene, WebGLRenderer } from "three";
 import type { SeenWorld } from "../seen-world.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import { nameOf, statusOf } from "../words.ts";
+import { NOT_SEEN, nameOf, statusOf } from "../words.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { BlockFaces } from "./block-faces.ts";
@@ -225,7 +225,7 @@ export class MapView {
     }
     this.backdrop.surround(camera.position);
     this.faces.refresh();
-    this.nameBlockPointedAt();
+    this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, camera);
     if (isTurtleMoving || isViewMoving) this.requestFrame();
@@ -249,20 +249,23 @@ export class MapView {
     this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
   }
 
-  private nameBlockPointedAt(): void {
+  private nameWhatIsPointedAt(): void {
     const { pointer } = this;
-    const isOnBlock = pointer && !this.isTurtleAt(pointer.x, pointer.y);
-    const position = isOnBlock
-      ? this.faces.blockAt(this.view.camera.position, this.view.toward(pointer))
+    const { position: eye } = this.view.camera;
+    const isOnMap = pointer && !this.isTurtleAt(pointer.x, pointer.y);
+    const position = isOnMap
+      ? this.faces.pointedAt(eye, this.view.toward(pointer))
       : undefined;
-    const block = position && this.seen.blockAt(position);
-    if (block) this.outline.around(position, this.faces.wholeAt(position));
+    if (position) this.outline.around(position, this.faces.wholeAt(position));
     else this.outline.hide();
 
-    this.label.hidden = !block;
-    if (!block || !pointer) return;
+    this.label.hidden = !position;
+    if (!position || !pointer) return;
     const { x, y, z } = position;
-    this.blockName.textContent = this.textures.nameOf(block.name);
+    const block = this.seen.blockAt(position);
+    this.blockName.textContent = block
+      ? this.textures.nameOf(block.name)
+      : NOT_SEEN;
     this.blockPlace.textContent = `${x} ${y} ${z}`;
     this.placeLabel(pointer.x, pointer.y);
   }

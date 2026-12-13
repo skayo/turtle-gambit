@@ -13,13 +13,15 @@ const FLOOR: Position = { x: 900, y: -54, z: 40 };
 const CEILING: Position = { x: 900, y: -52, z: 40 };
 const TUNNEL: Position = { x: 900, y: -53, z: 40 };
 
-test("the pointer looks through a tunnel's ceiling and finds its floor", () => {
+function emptyMap(): { seen: SeenWorld; faces: BlockFaces } {
   const seen = new SeenWorld();
-  const faces = new BlockFaces(
-    seen,
-    new BlockShapes(NO_PACK),
-    new SheetPictures([], []),
-  );
+  const shapes = new BlockShapes(NO_PACK);
+  const pictures = new SheetPictures([], []);
+  return { seen, faces: new BlockFaces(seen, shapes, pictures) };
+}
+
+test("the pointer looks through a tunnel's ceiling and finds its floor", () => {
+  const { seen, faces } = emptyMap();
   seen.see(FLOOR, STONE);
   seen.see(CEILING, STONE);
   seen.see(TUNNEL, null);
@@ -28,7 +30,27 @@ test("the pointer looks through a tunnel's ceiling and finds its floor", () => {
     new Vector3(900.2, -60, 40.2),
   ];
 
-  assert.deepEqual(faces.blockAt(above, new Vector3(0, -1, 0)), FLOOR);
-  assert.deepEqual(faces.blockAt(below, new Vector3(0, 1, 0)), CEILING);
-  assert.equal(faces.blockAt(above, new Vector3(0, 1, 0)), undefined);
+  assert.deepEqual(faces.pointedAt(above, new Vector3(0, -1, 0)), FLOOR);
+  assert.deepEqual(faces.pointedAt(below, new Vector3(0, 1, 0)), CEILING);
+  assert.equal(faces.pointedAt(above, new Vector3(0, 1, 0)), undefined);
+});
+
+test("the pointer finds a block through one dark wall, and not through two", () => {
+  const { seen, faces } = emptyMap();
+  const at = (x: number): Position => ({ ...TUNNEL, x });
+  const pointedAt = () =>
+    faces.pointedAt(new Vector3(890, -53, 40), new Vector3(1, 0, 0));
+
+  seen.see(at(900), null);
+  assert.deepEqual(pointedAt(), at(901));
+  assert.equal(faces.wholeAt(at(901)).length, 6);
+
+  seen.see(at(904), STONE);
+  seen.see(at(903), null);
+  assert.deepEqual(pointedAt(), at(904));
+
+  seen.see(at(904), null);
+  seen.see(at(908), STONE);
+  seen.see(at(907), null);
+  assert.deepEqual(pointedAt(), at(901));
 });

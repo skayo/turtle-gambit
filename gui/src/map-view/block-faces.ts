@@ -185,16 +185,28 @@ export class BlockFaces {
     return moving;
   }
 
-  /** The block whose face a ray from the eye meets first. */
-  blockAt(eye: Vector3, toward: Vector3): Position | undefined {
+  /**
+   * The first block that a ray from the eye meets, or the place behind the first
+   * dark wall. It's the wall if no block is behind it, or if another wall stands
+   * between them, since a block hardly shows through two.
+   */
+  pointedAt(eye: Vector3, toward: Vector3): Position | undefined {
     const builder = new FaceBuilder(this.seen, this.shapes);
+    let unseen: Position | undefined;
     for (const cell of cellsAlong(eye, toward, REACH)) {
       const faces = builder.facesAt(cell);
       if (faces.some((quad) => meets(eye, toward, cell, quad))) return cell;
+
+      const walls = builder.unseenWallsOf(cell);
+      const wall = walls.find(([quad, next]) => meets(eye, toward, next, quad));
+      if (!wall) continue;
+      if (unseen) return unseen;
+      unseen = wall[1];
     }
+    return unseen;
   }
 
-  /** All the faces of the block at a position, hidden ones too. */
+  /** All the faces of what's at a position, hidden ones too. */
   wholeAt(position: Position): readonly Quad[] {
     return new FaceBuilder(this.seen, this.shapes).wholeAt(position);
   }
