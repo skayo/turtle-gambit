@@ -2,7 +2,8 @@ import { DeedList } from "./deed-list.ts";
 import type { Deeds } from "./deeds.ts";
 import { make, refresh } from "./elements.ts";
 import { HELD_MS, HeldSights } from "./held-sights.ts";
-import type { SeenWorld, Sight } from "./seen-world.ts";
+import type { SeenWorld } from "./seen-world.ts";
+import { around, findsAmong, type Side } from "./sides.ts";
 import type { Textures } from "./textures.ts";
 import { Tooltip } from "./tooltip.ts";
 import type { Stack, Turtle } from "./turtle.ts";
@@ -14,7 +15,7 @@ import {
   needsFuel,
   statusOf,
 } from "./words.ts";
-import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
+import { plus } from "./world.ts";
 
 type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 
@@ -104,23 +105,20 @@ export class TurtlePanel {
     );
     this.did.show(deeds);
 
-    const around = {
-      Ahead: AHEAD[facing],
-      Above: UP,
-      Below: DOWN,
-      Left: AHEAD[turnedRight(facing, 3)],
-      Right: AHEAD[turnedRight(facing, 1)],
-      Behind: AHEAD[turnedRight(facing, 2)],
-    };
     const now = performance.now();
+    const sides = around(turtle).map(([name, toward]) => {
+      const sight = seen.blockAt(plus(position, toward));
+      return { name, sight: this.sights.on(toward, sight, now) };
+    });
     const turtlePicture = this.textures.iconOfTurtle(turtle);
     this.part(".sees").style.setProperty("--turtle", turtlePicture);
     refresh(
-      this.part(".sees"),
-      Object.entries(around).map(([direction, toward]) => {
-        const sight = seen.blockAt(plus(position, toward));
-        return this.side(direction, this.sights.on(toward, sight, now));
-      }),
+      this.part(".sides"),
+      sides.map((side) => this.side(side)),
+    );
+    refresh(
+      this.part(".finds"),
+      findsAmong(sides).map((id) => make("p", "", this.textures.nameOf(id))),
     );
     clearTimeout(this.nextDraw);
     if (this.sights.isHolding) {
@@ -140,16 +138,17 @@ export class TurtlePanel {
     this.tooltip.refresh();
   }
 
-  private side(direction: string, sight: Sight): HTMLElement {
-    const label = make("dt", "", direction);
-    const side = direction.toLowerCase();
-    if (!sight) {
-      const why = sight === null ? "nothing" : "not seen";
-      return make("div", `${side} empty`, label, make("dd", "", why));
+  private side({ name, sight }: Side): HTMLElement {
+    const empty = sight === null ? "nothing" : "not seen yet";
+    const words = sight ? this.textures.nameOf(sight.name) : empty;
+    const told = make("span", "name", `${name}: ${words}`);
+    const slot = make("li", name.toLowerCase(), told);
+    if (sight) return this.pictured(slot, sight.name, name);
+    if (sight === undefined) {
+      slot.classList.add("unseen");
+      slot.dataset.tooltip = `Not seen yet\n${name}`;
     }
-    const name = make("dd", "", this.textures.nameOf(sight.name));
-    const block = make("div", side, label, name);
-    return this.pictured(block, sight.name, direction);
+    return slot;
   }
 
   private slot(stack: Stack | null, isSelected = false): HTMLElement {

@@ -1,8 +1,5 @@
 import type { Direction, Point, Quad } from "./shape.ts";
 
-// An inventory shows a block from above its corner, with its north side on the
-// right, and at this share of the slot's width.
-const SIZE = 0.625;
 const SLANT = Math.SQRT1_2;
 const [COS, SIN] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
 
@@ -17,20 +14,48 @@ const SHADE: Record<Direction, number> = {
 
 type Corner = { x: number; y: number; near: number };
 
-/** Draws a block as it lies in an inventory, or smaller if it wouldn't fit. */
+export type View = {
+  /** How wide a block is, as a share of the picture. */
+  size: number;
+  /** Where a corner shows, with the middle of the block at 0, 0. */
+  seen: (corner: Point) => Corner;
+};
+
+/** From above the block's corner, with its north side on the right. */
+export const IN_INVENTORY: View = {
+  size: 0.625,
+  seen: ([x, y, z]) => {
+    const [east, up, south] = [x - 0.5, y - 0.5, z - 0.5];
+    const near = (east - south) * SLANT;
+    return {
+      x: -(east + south) * SLANT,
+      y: near * SIN - up * COS,
+      near: up * SIN + near * COS,
+    };
+  },
+};
+
+/** Straight from above, with north at the top. */
+export const FROM_ABOVE: View = {
+  size: 1,
+  seen: ([x, y, z]) => ({ x: x - 0.5, y: z - 0.5, near: y }),
+};
+
+/** Draws a block as it looks in a view, or smaller if it wouldn't fit. */
 export function drawSmallBlock(
   pen: CanvasRenderingContext2D,
   quads: readonly Quad[],
   sheet: ImageBitmap,
+  view: View,
 ): void {
   const placed = quads
-    .map((quad) => ({ quad, corners: quad.corners.map(seen) }))
+    .map((quad) => ({ quad, corners: quad.corners.map(view.seen) }))
     .filter(({ corners }) => facesViewer(corners))
     .sort((a, b) => nearness(a.corners) - nearness(b.corners));
   const ends = placed
     .flatMap(({ corners }) => corners.flatMap(({ x, y }) => [x, y]))
     .map(Math.abs);
-  const size = pen.canvas.width * Math.min(SIZE, 0.5 / Math.max(...ends));
+  const size = pen.canvas.width * Math.min(view.size, 0.5 / Math.max(...ends));
 
   pen.save();
   pen.translate(pen.canvas.width / 2, pen.canvas.height / 2);
@@ -47,17 +72,6 @@ export function drawSmallBlock(
     pen.restore();
   }
   pen.restore();
-}
-
-/** Where a corner shows from above the block's corner, with its middle at 0, 0. */
-function seen([x, y, z]: Point): Corner {
-  const [east, up, south] = [x - 0.5, y - 0.5, z - 0.5];
-  const near = (east - south) * SLANT;
-  return {
-    x: -(east + south) * SLANT,
-    y: near * SIN - up * COS,
-    near: up * SIN + near * COS,
-  };
 }
 
 // Faces that only meet leave a faint line where each covers half a pixel, so

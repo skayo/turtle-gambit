@@ -1,7 +1,9 @@
 :root {
   /* One pixel of the game's own screens, at its GUI scale 2. */
   --px: 2px;
-  --ink-shadow: var(--px) var(--px) #3f3f3f;
+  /* The game gives a letter's shadow a quarter of its brightness. */
+  --ink-shadow: var(--px) var(--px)
+    rgb(from currentcolor calc(r / 4) calc(g / 4) calc(b / 4));
 
   /* The colors of a terminal in CC: Tweaked, and of a failure in the chat. */
   --terminal: #111;
@@ -132,13 +134,10 @@ body {
 }
 
 #tooltip,
-.block-label {
+.block-label,
+.finds {
   --back: rgb(16 0 16 / 94%);
 
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
   padding: calc(2 * var(--px)) calc(3 * var(--px));
   border: var(--px) solid;
   border-color: #250053 #1d0041 #190039;
@@ -149,6 +148,14 @@ body {
     var(--px) 0 var(--back),
     calc(-1 * var(--px)) 0 var(--back);
   text-shadow: var(--ink-shadow);
+}
+
+#tooltip,
+.block-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
   white-space: pre;
   pointer-events: none;
 }
@@ -243,19 +250,14 @@ body {
   padding: calc(3 * var(--px));
 }
 
-.terminal,
-.sees {
-  border: var(--px) solid;
-  border-image: url("./frames/inset.svg") 1 / var(--px);
-  background: #000 padding-box;
-}
-
 .terminal {
   display: flex;
   grid-column: 1 / -1;
   flex-direction: column;
   height: calc(123 * var(--px));
   padding: calc(2 * var(--px));
+  border: var(--px) solid;
+  border-image: url("./frames/inset.svg") 1 / var(--px);
   background: var(--terminal) padding-box;
   color: var(--white);
   font-family: Terminal, ui-monospace, monospace;
@@ -377,26 +379,106 @@ body {
 }
 
 /*
- * The six blocks around the turtle, pulled apart and seen from behind its right
- * side. The three it can look at have their names beside them.
+ * The six blocks around the turtle, in a crafting grid seen from above. Ahead is
+ * at the top, and the blocks above and below lie beside it.
  */
 .sees {
-  --middle: calc(38 * var(--px));
-
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   height: calc(72 * var(--px));
-  background:
-    var(--turtle) calc(var(--middle) - 10 * var(--px)) center /
-    calc(20 * var(--px)) no-repeat,
-    #000 padding-box;
-  text-shadow: var(--ink-shadow);
+  padding-right: var(--px);
 }
 
-.sees dt,
-.sees .empty dd,
-.sees :is(.left, .right, .behind) dd,
-.holds .name,
-.tools .name {
+.sides {
+  display: grid;
+  grid-template:
+    repeat(6, calc(9 * var(--px))) / repeat(3, calc(18 * var(--px)))
+    calc(6 * var(--px)) calc(18 * var(--px));
+}
+
+.sides::before {
+  grid-area: 3 / 2 / span 2;
+  background:
+    url("./frames/facing.svg") center / calc(9 * var(--px)) no-repeat,
+    var(--turtle) center / calc(16 * var(--px)) no-repeat,
+    url("./frames/slot.svg") 0 0 / 100%;
+  content: "";
+}
+
+.sides .ahead {
+  grid-area: 1 / 2 / span 2;
+}
+
+.sides .left {
+  grid-area: 3 / 1 / span 2;
+}
+
+.sides .right {
+  grid-area: 3 / 3 / span 2;
+}
+
+.sides .behind {
+  grid-area: 5 / 2 / span 2;
+}
+
+.sides .above {
+  grid-area: 2 / 5 / span 2;
+}
+
+.sides .below {
+  grid-area: 4 / 5 / span 2;
+}
+
+.sides :is(.ahead, .above, .below)::after {
+  position: absolute;
+  bottom: calc(100% + var(--px));
+  left: 50%;
+  color: #404040;
+  line-height: calc(8 * var(--px));
+  translate: -50%;
+}
+
+.sides .ahead::after {
+  content: "Ahead" / "";
+}
+
+.sides .above::after {
+  content: "Above" / "";
+}
+
+.sides .below::after {
+  top: calc(100% + var(--px));
+  content: "Below" / "";
+}
+
+.sides .unseen::before {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #222;
+  content: "?" / "";
+}
+
+.finds {
+  display: -webkit-box;
+  width: calc(74 * var(--px));
+  padding: calc(2 * var(--px)) 0 0 calc(2 * var(--px));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.finds:empty {
+  display: none;
+}
+
+.finds p + p {
+  margin-top: calc(2 * var(--px));
+}
+
+:is(.sides, .holds, .tools) .name {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -405,87 +487,26 @@ body {
   white-space: nowrap;
 }
 
-.sees .pictured {
-  position: absolute;
-  top: calc(50% + (var(--down) - 10) * var(--px));
-  left: calc(var(--middle) + (var(--across) - 10) * var(--px));
-  width: calc(20 * var(--px));
-  height: calc(20 * var(--px));
-  background: var(--icon) center / contain no-repeat;
-}
-
-.sees .above {
-  --across: 0;
-  --down: -20;
-}
-
-.sees .below {
-  --across: 0;
-  --down: 20;
-}
-
-.sees .ahead {
-  --across: 18;
-  --down: -9;
-}
-
-.sees .behind {
-  --across: -18;
-  --down: 9;
-}
-
-.sees .left {
-  --across: -18;
-  --down: -9;
-}
-
-.sees .right {
-  --across: 18;
-  --down: 9;
-}
-
-.sees .pictured:is(.ahead, .above, .below) dd {
-  position: absolute;
-  top: 50%;
-  left: calc((41 - var(--across)) * var(--px));
-  display: -webkit-box;
-  width: calc(88 * var(--px));
-  overflow: hidden;
-  line-height: calc(9 * var(--px));
-  transform: translateY(-50%);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-/* Moves each name off the one above it, when both take two lines. */
-.sees .above.pictured dd {
-  margin-top: calc(-4 * var(--px));
-}
-
-.sees .ahead.pictured dd {
-  margin-top: calc(6 * var(--px));
-}
-
 .holds {
   display: grid;
   grid-template-columns: repeat(4, calc(18 * var(--px)));
 }
 
-:is(.holds, .tools) li {
+:is(.sides, .holds, .tools) li {
   position: relative;
   width: calc(18 * var(--px));
   height: calc(18 * var(--px));
   background: url("./frames/slot.svg") 0 0 / 100%;
 }
 
-:is(.holds, .tools) .pictured::before {
+:is(.sides, .holds, .tools) .pictured::before {
   position: absolute;
   inset: var(--px);
   background: var(--icon) center / contain no-repeat;
   content: "";
 }
 
-:is(.holds, .tools) .pictured:hover::before {
+:is(.sides, .holds, .tools) .pictured:hover::before {
   background-image: linear-gradient(rgb(255 255 255 / 50%) 0 100%), var(--icon);
 }
 

@@ -2,15 +2,18 @@ import { BlockShapes } from "./block-shapes.ts";
 import { carriedItem } from "./carried-item.ts";
 import { nameFromId } from "./names.ts";
 import { type Animation, NO_PACK, type PackIndex } from "./pack-index.ts";
-import { plainBox, type Quad, quadsOf, turnedQuad, WHITE } from "./shape.ts";
-import { drawSmallBlock } from "./small-block.ts";
+import { plainBox, type Quad, quadsOf, WHITE } from "./shape.ts";
+import {
+  drawSmallBlock,
+  FROM_ABOVE,
+  IN_INVENTORY,
+  type View,
+} from "./small-block.ts";
 import type { Turtle } from "./turtle.ts";
 
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
 const ICON_SIZE = 128;
-// An icon is seen from the south east, so west is up and to the right.
-const AWAY_FROM_VIEWER = { y: 3 };
 
 const PLAIN_TURTLE = quadsOf(
   [plainBox([2, 2, 2], [14, 14, 13]), plainBox([3, 6, 13], [13, 13, 15])],
@@ -86,24 +89,17 @@ export class Textures {
         pen.imageSmoothingEnabled = false;
         pen.drawImage(this.itemSheet, x, y, 16, 16, 0, 0, ICON_SIZE, ICON_SIZE);
       } else {
-        this.drawQuads(pen, this.shapes.asItem(id));
+        this.drawQuads(pen, this.shapes.asItem(id), IN_INVENTORY);
       }
     });
   }
 
-  /**
-   * A picture of a turtle and what it carries, in the same view as a block's.
-   * It faces up and to the right.
-   */
+  /** A turtle and what it carries, seen from above, with its front at the top. */
   iconOfTurtle(turtle: Pick<Turtle, "isAdvanced" | "upgrades">): string {
     const { isAdvanced, upgrades } = turtle;
-    return this.icon(JSON.stringify([isAdvanced, upgrades]), (pen) => {
-      const quads = this.turtleOf(turtle);
-      this.drawQuads(
-        pen,
-        quads.map((quad) => turnedQuad(quad, AWAY_FROM_VIEWER)),
-      );
-    });
+    return this.icon(JSON.stringify([isAdvanced, upgrades]), (pen) =>
+      this.drawQuads(pen, this.turtleOf(turtle), FROM_ABOVE),
+    );
   }
 
   private icon(
@@ -123,10 +119,11 @@ export class Textures {
   private drawQuads(
     pen: CanvasRenderingContext2D,
     quads: readonly Quad[],
+    view: View,
   ): void {
     const [sheet] = this.blockSheet;
     pen.imageSmoothingEnabled = false;
-    if (sheet) drawSmallBlock(pen, quads, sheet);
+    if (sheet) drawSmallBlock(pen, quads, sheet, view);
   }
 
   private pixelsOf(item: string): ImageData | undefined {

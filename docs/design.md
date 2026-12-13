@@ -37,6 +37,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
   Its commands are listed by the minute, with failures in red, and a round that repeats is one line, such as `(dig, forward) x24`.
   The list scrolls back through about the last 45 minutes of a turtle that mines.
+  The blocks on its six sides lie in a crafting grid seen from above, with the turtle in the middle and what is ahead of it at the top.
+  A side where no turtle has looked has a question mark, and any block that is not plain rock is named beside the grid.
   A turtle that is offline, needs help, or needs fuel says so in red, over the turtle, on its screen, and in the title of the browser's tab.
 
 ## The four layers of work
