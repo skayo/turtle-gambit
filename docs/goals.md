@@ -38,6 +38,8 @@ def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
 - A goal that has no job right now and is not done either raises `Waiting`, as in `raise Waiting("for the trees to grow")`.
   The control server then asks it again every second, and `turtles goals` says what it waits for.
   One that always ends that way goes on until `turtles drop`.
+- `turtle.must_carry("pickaxe")` at its start keeps a goal to the turtles with such a tool.
+  Without that, a mine would also send the turtle that cuts trees, which is refused to dig stone and then waits for a person.
 - It only names jobs, so a call that commands the turtle, such as `turtle.forward()`, fails.
 - It has 20 seconds to name a job, and after a longer one it rests for a minute.
 - Of several goals, the one that was set first gives out its jobs first.

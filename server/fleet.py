@@ -102,6 +102,11 @@ class Turtle:
         # Until the turtle has answered, the state is from before it connected, and a crash may have moved it since.
         return self._connection is not None and self._connection.has_answered
 
+    def carries(self, tool: str) -> bool:
+        """Whether one of its sides holds such a tool, such as an "axe", of whatever material."""
+        sides = self.state.equipment.left, self.state.equipment.right
+        return any(item is not None and item.endswith(f"_{tool}") for item in sides)
+
     async def command(
         self, action: str, arguments: list[Any], limit: float = DEFAULT_LIMIT, *, look: bool = True
     ) -> list[Any]:
@@ -219,17 +224,12 @@ class Turtle:
             raise NothingToDig(f"there is nothing to dig{where}")
         if block.is_listed(self._never_dig) and block.name not in MAY_DIG - self._never_dig:
             raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
-        if "minecraft:mineable/pickaxe" in block.tags and not self._has_pickaxe:
+        if "minecraft:mineable/pickaxe" in block.tags and not self.carries("pickaxe"):
             raise CannotDig(f"turtle {self.state.id} has no pickaxe, and would break {block.name}{where} for nothing")
         if self.state.position is not None and not self._may_dig_in(chunk_of(self.state.position.beside(side))):
             raise CannotDig(f"no turtle digs{where}, since `dig_in_chunks` in the config file leaves that chunk out")
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
-
-    @property
-    def _has_pickaxe(self) -> bool:
-        carried = self.state.equipment
-        return any(item is not None and item.endswith("_pickaxe") for item in (carried.left, carried.right))
 
     def _may_dig_in(self, chunk: Chunk) -> bool:
         if self._dig_in_chunks is None:

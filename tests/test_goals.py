@@ -382,6 +382,22 @@ async def test_a_goal_that_waits_goes_on_as_soon_as_there_is_more_to_do(
     await goal_says(control_server, "1 job done, done at")
 
 
+async def test_a_goal_that_takes_a_tool_waits_for_a_turtle_with_one(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    await other.leave()
+    control_server.write_goal("visit", VISIT.replace("    for x", "    turtle.must_carry('axe')\n    for x"))
+    await control_server.turtles("goal", "visit", 2)
+    await goal_says(control_server, "0 jobs done, waiting for an idle turtle, since turtle 7 carries no axe")
+    await asyncio.sleep(2)
+    await goal_says(control_server, "0 jobs done, waiting for an idle turtle, since turtle 7 carries no axe")
+
+    other.tool = "minecraft:diamond_axe"
+    await other.connect()
+    await goal_says(control_server, "2 jobs done, done at")
+    assert "on turtle 7" not in (await control_server.turtles("jobs")).text
+
+
 async def test_a_goal_cannot_command_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
     control_server.write_goal("walk", "def walk(turtle):\n    turtle.forward()\n    yield\n")
     await control_server.turtles("goal", "walk")

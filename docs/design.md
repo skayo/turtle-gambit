@@ -70,6 +70,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Until its job ends, it takes no single commands, since a move the script did not make would put the script off.
 - A **goal**, such as "strip mine this area", names the jobs that are left.
   When a turtle is idle, the control server hands it the first of them that no turtle is on, until none is left.
+  A goal can be for turtles with a certain tool only, such as a pickaxe.
   One that has no end goes on until someone drops it.
 
 Scripts and goals always run inside the control server, and no agent takes part while they run.

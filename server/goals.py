@@ -11,7 +11,7 @@ from msgspec import Struct
 from server.connection import CommandFailed
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
-from server.script import JobRefused, Script, ScriptFailed, arguments_for, load, where_it_broke
+from server.script import JobRefused, NoTool, Script, ScriptFailed, arguments_for, load, where_it_broke
 from server.script import Turtle as ScriptTurtle
 from server.store import Goal, Job, Store
 from server.threads import Interrupted, in_a_thread
@@ -99,14 +99,14 @@ class Goals:
 
     async def _hand_out(self, goal: Goal) -> None:
         idle = [turtle for turtle in self._fleet if self._is_idle(turtle)]
-        if not idle:
-            self._waiting[goal.id] = None
-            return
         # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
         has_more, problem, waiting = bool(self._unfinished(goal)), None, None
-        for turtle in idle:
+        for turtle in list(idle):
             try:
                 has_more |= await self._give_a_job(goal, turtle)
+            except NoTool as lack:
+                idle.remove(turtle)
+                waiting = waiting or f"for an idle turtle, since {lack}"
             except Waiting as reason:
                 has_more, waiting = True, str(reason)
             except TimeoutError:
@@ -116,6 +116,8 @@ class Goals:
             except (CommandFailed, ScriptFailed, JobRefused) as failure:
                 problem = str(failure)
         self._waiting[goal.id] = waiting
+        if not idle:
+            return
         self._note(goal, problem)
         has_more = has_more or any(self._left_off(goal, turtle) for turtle in self._fleet if turtle not in idle)
         if not has_more and problem is None and goal in self._active:

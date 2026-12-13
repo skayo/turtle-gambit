@@ -41,6 +41,10 @@ class NoWay(ScriptFailed):
     """What `go_to` raises when no way leads to the place."""
 
 
+class NoTool(ScriptFailed):
+    """What `must_carry` raises for a turtle without the tool."""
+
+
 class Blocked(CommandFailed):
     """A move that failed because something is in the way."""
 
@@ -83,6 +87,11 @@ class Turtle:
     def slots(self) -> list[Stack | None]:
         """What each of its 16 slots holds. The mod counts them from 1, so the first one here is `select(1)`."""
         return self._turtle.state.slots
+
+    def must_carry(self, tool: str) -> None:
+        """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""
+        if not self._turtle.carries(tool):
+            raise NoTool(f"turtle {self._turtle.state.id} carries no {tool}")
 
     def forward(self) -> None:
         self.move("forward")
