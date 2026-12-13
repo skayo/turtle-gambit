@@ -1,12 +1,25 @@
 import "./style.css";
+import { Deeds } from "./deeds.ts";
 import type { View } from "./map-view/block-cubes.ts";
 import { MapView } from "./map-view/map-view.ts";
-import { type Step, stripMine } from "./sample/strip-mine.ts";
+import { playStripMine } from "./sample/play.ts";
+import { SeenWorld } from "./seen-world.ts";
+import type { Turtle, Update } from "./turtle.ts";
+import { TurtlePanel } from "./turtle-panel.ts";
 
-const TICK_MS = 50;
-const STEPS_ALREADY_TAKEN = 640;
+const seen = new SeenWorld();
+const deeds = new Deeds();
+let turtle: Turtle | undefined;
 
-const map = new MapView(document.getElementById("map") as HTMLElement);
+const map = new MapView(
+  document.getElementById("map") as HTMLElement,
+  seen,
+  () => panel.toggle(),
+);
+const panel = new TurtlePanel(
+  document.getElementById("panel") as HTMLElement,
+  (isOpen) => map.markSelected(isOpen),
+);
 
 for (const choice of document.querySelectorAll<HTMLInputElement>(
   "#views input",
@@ -16,22 +29,21 @@ for (const choice of document.querySelectorAll<HTMLInputElement>(
   if (choice.checked) show();
 }
 
-const hasScanner = new URLSearchParams(location.search).has("scanner");
-const steps = stripMine(hasScanner);
-for (let i = 0; i < STEPS_ALREADY_TAKEN; i++) show(steps.next().value);
-playNextStep();
+playStripMine(receive);
 
-for (const link of document.querySelectorAll<HTMLAnchorElement>("#sample a")) {
-  if (link.href === location.href) link.ariaCurrent = "page";
-}
-
-function playNextStep(): void {
-  const step: Step | undefined = steps.next().value;
-  if (!step) return;
-  show(step);
-  setTimeout(playNextStep, step.ticks * TICK_MS);
-}
-
-function show(step: Step | undefined): void {
-  for (const update of step?.updates ?? []) map.apply(update);
+function receive(update: Update): void {
+  switch (update.kind) {
+    case "turtle":
+      turtle = update.turtle;
+      map.turtleChanged(turtle);
+      break;
+    case "block":
+      if (seen.see(update.position, update.block)) {
+        map.blockChanged(update.position);
+      }
+      break;
+    case "command":
+      deeds.add(update.command);
+  }
+  if (turtle) panel.show({ turtle, seen, deeds });
 }

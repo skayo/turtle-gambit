@@ -1,47 +1,89 @@
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { SeenWorld } from "../seen-world.ts";
 import {
-  type Position,
-  plus,
-  SIDES,
-  type Turtle,
-  type Update,
-} from "../world.ts";
+  MathUtils,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { SeenWorld } from "../seen-world.ts";
+import type { Turtle } from "../turtle.ts";
+import { type Position, plus, SIDES } from "../world.ts";
 import { BlockCubes, type View } from "./block-cubes.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 
 const FIRST_VIEW_FROM = new Vector3(11, 20, 23);
+const TAG_ABOVE_TURTLE = new Vector3(0, 1.7, 0);
+const EASY_TO_HIT_PX = 24;
+const DRAG_PX = 4;
 
 /** The 3D map. It draws only when something on it changes. */
 export class MapView {
+  private readonly container: HTMLElement;
+  private readonly seen: SeenWorld;
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(30, 1, 1, 4000);
   private readonly controls: OrbitControls;
-  private readonly seen = new SeenWorld();
   private readonly cubes = new BlockCubes();
   private readonly turtle = new TurtleFigure();
+  private readonly tag = document.createElement("button");
   private hasTurtle = false;
   private frameRequested = false;
 
-  constructor(container: HTMLElement) {
+  constructor(
+    container: HTMLElement,
+    seen: SeenWorld,
+    onTurtleClick: () => void,
+  ) {
+    this.container = container;
+    this.seen = seen;
     this.renderer.setClearColor("#ffffff");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    container.append(this.renderer.domElement);
     this.scene.add(this.cubes.object, this.turtle.object);
+
+    this.tag.type = "button";
+    this.tag.className = "turtle-tag";
+    this.tag.hidden = true;
+    this.tag.ariaExpanded = "false";
+    this.tag.addEventListener("click", onTurtleClick);
+    container.append(this.renderer.domElement, this.tag);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener("change", () => this.requestFrame());
+    this.listenForClicks(onTurtleClick);
 
-    new ResizeObserver(() => this.fit(container)).observe(container);
+    new ResizeObserver(() => this.fit()).observe(container);
   }
 
-  apply(update: Update): void {
-    if (update.kind === "turtle") this.moveTurtle(update.turtle);
-    else this.see(update.position, update.block);
+  blockChanged(position: Position): void {
+    const block = this.seen.blockAt(position);
+    if (block) this.cubes.draw(position, block);
+    else this.cubes.erase(position);
+
+    const touching = SIDES.map((side) => plus(position, side));
+    for (const cell of [position, ...touching]) {
+      this.cubes.setOpenSides(cell, this.seen.openSides(cell));
+    }
     this.requestFrame();
+  }
+
+  turtleChanged(turtle: Turtle): void {
+    this.followTurtle(() => this.turtle.moveTo(turtle, performance.now()));
+    this.tag.textContent = `Turtle ${turtle.id}`;
+    if (!this.hasTurtle) {
+      this.hasTurtle = true;
+      this.tag.hidden = false;
+      this.controls.target.copy(this.turtle.object.position);
+      this.camera.position.copy(this.controls.target).add(FIRST_VIEW_FROM);
+    }
+    this.requestFrame();
+  }
+
+  markSelected(isSelected: boolean): void {
+    this.tag.ariaExpanded = String(isSelected);
+    if (!isSelected) this.tag.focus();
   }
 
   show(view: View): void {
@@ -50,23 +92,49 @@ export class MapView {
     this.requestFrame();
   }
 
-  private see(position: Position, block: string | null): void {
-    if (!this.seen.see(position, block)) return;
-    if (block === null) this.cubes.erase(position);
-    else this.cubes.draw(position, block);
-
-    const touching = SIDES.map((side) => plus(position, side));
-    for (const cell of [position, ...touching]) {
-      this.cubes.setOpenSides(cell, this.seen.openSides(cell));
-    }
+  private listenForClicks(onTurtleClick: () => void): void {
+    const canvas = this.renderer.domElement;
+    const pressed = { x: 0, y: 0 };
+    let isDrag = false;
+    canvas.addEventListener("pointerdown", ({ offsetX, offsetY }) => {
+      pressed.x = offsetX;
+      pressed.y = offsetY;
+      isDrag = false;
+    });
+    canvas.addEventListener("pointermove", ({ offsetX, offsetY, buttons }) => {
+      if (buttons === 0) {
+        const isOver = this.isTurtleAt(offsetX, offsetY);
+        canvas.style.cursor = isOver ? "pointer" : "";
+      } else if (
+        Math.hypot(offsetX - pressed.x, offsetY - pressed.y) > DRAG_PX
+      ) {
+        isDrag = true;
+      }
+    });
+    canvas.addEventListener("click", ({ offsetX, offsetY }) => {
+      if (!isDrag && this.isTurtleAt(offsetX, offsetY)) onTurtleClick();
+    });
   }
 
-  private moveTurtle(turtle: Turtle): void {
-    this.followTurtle(() => this.turtle.moveTo(turtle, performance.now()));
-    if (this.hasTurtle) return;
-    this.hasTurtle = true;
-    this.controls.target.copy(this.turtle.object.position);
-    this.camera.position.copy(this.controls.target).add(FIRST_VIEW_FROM);
+  private isTurtleAt(x: number, y: number): boolean {
+    if (!this.hasTurtle) return false;
+    const turtle = this.turtle.object.position;
+    const onScreen = this.toScreen(turtle);
+    const blocksTall =
+      2 *
+      Math.tan(MathUtils.degToRad(this.camera.fov / 2)) *
+      this.camera.position.distanceTo(turtle);
+    const halfBlock = this.container.clientHeight / blocksTall / 2;
+    const reach = Math.max(halfBlock, EASY_TO_HIT_PX);
+    return Math.hypot(x - onScreen.x, y - onScreen.y) < reach;
+  }
+
+  private toScreen(point: Vector3): Vector3 {
+    const { clientWidth, clientHeight } = this.container;
+    const projected = point.clone().project(this.camera);
+    projected.x = ((projected.x + 1) / 2) * clientWidth;
+    projected.y = ((1 - projected.y) / 2) * clientHeight;
+    return projected;
   }
 
   private followTurtle(move: () => void): void {
@@ -77,8 +145,8 @@ export class MapView {
     this.camera.position.add(moved);
   }
 
-  private fit(container: HTMLElement): void {
-    const { clientWidth, clientHeight } = container;
+  private fit(): void {
+    const { clientWidth, clientHeight } = this.container;
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
@@ -103,6 +171,13 @@ export class MapView {
     this.controls.update();
     this.cubes.keepInView(this.turtle.object.position, this.camera.position);
     this.renderer.render(this.scene, this.camera);
+    this.placeTag();
     if (moving) this.requestFrame();
+  }
+
+  private placeTag(): void {
+    const top = this.turtle.object.position.clone().add(TAG_ABOVE_TURTLE);
+    const { x, y } = this.toScreen(top);
+    this.tag.style.translate = `${x}px ${y}px`;
   }
 }

@@ -7,8 +7,8 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import { colorOf, isPlainRock } from "../colors.ts";
 import { keyOf, type Position, SIDES } from "../world.ts";
-import { colorOf, isPlainRock } from "./block-colors.ts";
 import { progressOf } from "./motion.ts";
 
 export const VIEWS = ["smallCubes", "cutAway", "solid", "ore"] as const;

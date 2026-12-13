@@ -3,12 +3,6 @@ export type Position = { x: number; y: number; z: number };
 
 export type Facing = "north" | "east" | "south" | "west";
 
-export type Turtle = { name: string; position: Position; facing: Facing };
-
-export type Update =
-  | { kind: "turtle"; turtle: Turtle }
-  | { kind: "block"; position: Position; block: string | null };
-
 export const UP: Position = { x: 0, y: 1, z: 0 };
 export const DOWN: Position = { x: 0, y: -1, z: 0 };
 
@@ -20,6 +14,13 @@ export const AHEAD: Record<Facing, Position> = {
 };
 
 export const SIDES: readonly Position[] = [UP, DOWN, ...Object.values(AHEAD)];
+
+const CLOCKWISE: readonly Facing[] = ["north", "east", "south", "west"];
+
+export function turnedRight(facing: Facing, quarters: number): Facing {
+  const index = (CLOCKWISE.indexOf(facing) + quarters) % CLOCKWISE.length;
+  return CLOCKWISE[index] ?? facing;
+}
 
 export function plus(a: Position, b: Position): Position {
   return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };

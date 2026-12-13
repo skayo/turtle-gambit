@@ -7,26 +7,48 @@
     <title>Turtle Gambit</title>
   </head>
   <body>
-    <div id="map"></div>
-    <fieldset id="views" aria-label="View">
-      <label title="Blocks in the way shrink">
-        <input type="radio" name="view" value="smallCubes" checked />Small cubes
-      </label>
-      <label title="Blocks in the way disappear">
-        <input type="radio" name="view" value="cutAway" />Cut away
-      </label>
-      <label title="Every block is full size">
-        <input type="radio" name="view" value="solid" />Solid
-      </label>
-      <label title="Plain rock shrinks to dots, so ore stands out">
-        <input type="radio" name="view" value="ore" />Ore
-      </label>
-    </fieldset>
-    <nav id="sample">
-      Made up mine:
-      <a href="/">turtle alone</a>
-      <a href="/?scanner">with a Geo Scanner</a>
-    </nav>
+    <main>
+      <div id="map"></div>
+      <fieldset id="views" aria-label="View">
+        <label title="Blocks in the way shrink">
+          <input type="radio" name="view" value="smallCubes" checked />Small cubes
+        </label>
+        <label title="Blocks in the way disappear">
+          <input type="radio" name="view" value="cutAway" />Cut away
+        </label>
+        <label title="Every block is full size">
+          <input type="radio" name="view" value="solid" />Solid
+        </label>
+        <label title="Plain rock shrinks to dots, so ore stands out">
+          <input type="radio" name="view" value="ore" />Ore
+        </label>
+      </fieldset>
+      <nav id="sample">
+        Made up mine:
+        <a href="/">turtle alone</a>
+        <a href="/?scanner">with a Geo Scanner</a>
+      </nav>
+    </main>
+    <aside id="panel" aria-labelledby="panel-name" inert>
+      <div class="sheet">
+        <header>
+          <h2 id="panel-name">Turtle</h2>
+          <p class="status"></p>
+          <button type="button" class="close" aria-label="Close">
+            <svg viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2 2 12 12M12 2 2 12" />
+            </svg>
+          </button>
+        </header>
+        <dl class="facts"></dl>
+        <h3>Sees</h3>
+        <dl class="sees"></dl>
+        <h3>Holds</h3>
+        <ol class="holds"></ol>
+        <h3>Did</h3>
+        <ol class="did"></ol>
+      </div>
+    </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

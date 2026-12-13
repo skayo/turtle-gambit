@@ -11,7 +11,8 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Facing, Turtle } from "../world.ts";
+import type { Turtle } from "../turtle.ts";
+import type { Facing } from "../world.ts";
 import { progressOf } from "./motion.ts";
 
 const MOVE_MS = 400;
