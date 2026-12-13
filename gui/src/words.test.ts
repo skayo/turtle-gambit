@@ -3,13 +3,14 @@ import { test } from "node:test";
 import type { Turtle } from "./turtle.ts";
 import {
   clockOf,
+  effectOf,
   endOf,
+  failureOf,
   fuelOf,
   inWords,
   needsFuel,
   noticeOf,
   statusOf,
-  stopOf,
 } from "./words.ts";
 
 function turtle(state: Partial<Turtle>): Turtle {
@@ -99,10 +100,21 @@ test("the time before a line is short", () => {
   assert.equal(clockOf(new Date("2026-12-12T19:05:59")), "7:05");
 });
 
-test("a stop names the command that the page has no button for", () => {
+test("a turtle that's resumed carries on with its job, if it has one", () => {
+  const effect = (state: Partial<Turtle>) => effectOf("resume", turtle(state));
+
+  assert.equal(effect({ job: AT_WORK }), "It carries on with go_to");
+  assert.equal(effect({ job: FAILED }), "");
+  assert.equal(effect({}), "");
+});
+
+test("a button that did nothing names the command to run instead", () => {
   const five = turtle({ id: 5 });
-  assert.equal(stopOf(five, false), "Until you run turtles resume 5");
-  assert.equal(stopOf(five, true), "Didn't work. Run turtles stop 5");
+  assert.equal(failureOf("stop", five), "Stop failed. Run turtles stop 5");
+  assert.equal(
+    failureOf("resume", five),
+    "Resume failed. Run turtles resume 5",
+  );
 });
 
 test("a job that ended badly says why", () => {

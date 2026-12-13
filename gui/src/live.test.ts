@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OneTurtle, stop, type Told } from "./live.ts";
+import { OneTurtle, send, type Told } from "./live.ts";
 
 type ToldTurtle = Told["turtles"][number];
 
@@ -129,12 +129,12 @@ test("only the first turtle that knows where it is shows", () => {
   assert.deepEqual(kindsAndIds(told(5)), [["turtle", 5]]);
 });
 
-test("a stop that the control server refuses fails", async ({ mock }) => {
+test("what the control server refuses fails", async ({ mock }) => {
   const answers = [204, 403].map((status) => new Response(null, { status }));
   const fetch = mock.method(globalThis, "fetch", async () => answers.shift());
 
-  await stop(5);
+  await send("stop", 5);
   const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
   assert.deepEqual([address, options?.method], ["/turtles/5/stop", "POST"]);
-  await assert.rejects(stop(5), /403/);
+  await assert.rejects(send("resume", 5), /403/);
 });

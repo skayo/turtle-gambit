@@ -60,11 +60,18 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
                 await send("changes", turtles, blocks)
         return stream
 
-    async def stop(request: web.Request) -> web.Response:
+    def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
         if turtle is None:
             raise web.HTTPNotFound
-        turtle.stop()
+        return turtle
+
+    async def stop(request: web.Request) -> web.Response:
+        named(request).stop()
+        return web.Response(status=204)
+
+    async def resume(request: web.Request) -> web.Response:
+        named(request).resume()
         return web.Response(status=204)
 
     async def close(app: web.Application) -> None:
@@ -72,7 +79,14 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Applicat
 
     app = web.Application(middlewares=[_refuse_other_websites])
     app.on_shutdown.append(close)
-    app.add_routes([web.get("/", index), web.get("/live", live), web.post(r"/turtles/{id:-?\d+}/stop", stop)])
+    app.add_routes(
+        [
+            web.get("/", index),
+            web.get("/live", live),
+            web.post(r"/turtles/{id:-?\d+}/stop", stop),
+            web.post(r"/turtles/{id:-?\d+}/resume", resume),
+        ]
+    )
     if BUILT_PAGE.exists():
         app.router.add_static("/", BUILT_PAGE)
     return app

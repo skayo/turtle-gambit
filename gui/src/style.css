@@ -238,8 +238,7 @@ body {
 }
 
 .window,
-.tools,
-.stop {
+.tools {
   border: calc(4 * var(--px)) solid;
   border-image: url("./frames/window.svg") 4 fill / calc(4 * var(--px));
 }
@@ -269,7 +268,7 @@ body {
 .terminal header {
   display: flex;
   gap: calc(6 * var(--px));
-  margin: calc(-2 * var(--px)) calc(-2 * var(--px)) 0;
+  margin: calc(-2 * var(--px)) calc(-2 * var(--px)) calc(2 * var(--px));
   padding: calc(2 * var(--px)) calc(2 * var(--px)) 0;
   background: var(--gray);
   color: var(--terminal);
@@ -304,7 +303,7 @@ body {
 }
 
 .facts {
-  margin: calc(2 * var(--px)) 0 calc(7 * var(--px));
+  margin-bottom: calc(7 * var(--px));
 }
 
 .facts > div {
@@ -536,33 +535,44 @@ body {
   border-left-width: 0;
 }
 
-/* A tab on the window's left side, where the mod has it. */
-.stop {
+/* A tab on the window's left side, where the mod has one. */
+.switch {
   position: absolute;
   top: calc(8 * var(--px));
   right: 100%;
   width: calc(17 * var(--px));
   height: calc(22 * var(--px));
   padding: 0;
-  border-right-width: 0;
-  border-image-width: calc(4 * var(--px)) 0 calc(4 * var(--px))
-    calc(4 * var(--px));
+  border: 0 solid;
+  border-image:
+    url("./frames/window.svg") 4 fill / calc(4 * var(--px)) 0
+    calc(4 * var(--px)) calc(4 * var(--px));
   background: none;
   cursor: pointer;
 }
 
-.stop::after {
+.switch::before,
+.switch::after {
   position: absolute;
-  inset: var(--px) var(--px) var(--px) 0;
+  top: calc(5 * var(--px));
+  left: calc(4 * var(--px));
+  width: calc(12 * var(--px));
+  height: calc(12 * var(--px));
+}
+
+.switch::after {
   background: #232323;
   mask: url("./frames/stop.svg") 0 0 / 100%;
   content: "";
 }
 
-/* It stays pushed in for as long as the turtle is stopped. */
-.stop:is(:active, [aria-pressed="true"])::before {
-  position: absolute;
-  inset: 0 0 0 calc(-1 * var(--px));
+.switch[data-control="resume"]::after {
+  mask-image: url("./frames/resume.svg");
+}
+
+/* Pushed in. */
+.switch:active::before {
+  margin: calc(-1 * var(--px));
   border: var(--px) solid;
   border-image: url("./frames/inset.svg") 1 / var(--px);
   background: #8b8b8b padding-box;

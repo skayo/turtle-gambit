@@ -3,6 +3,7 @@ import json
 import sqlite3
 
 import aiohttp
+import pytest
 
 from tests.conftest import ControlServer, FakeTurtle
 
@@ -116,16 +117,28 @@ async def test_another_website_cannot_read_where_the_turtles_are(control_server:
                 assert refused.status == 403
 
 
-async def test_the_page_stops_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
+async def test_the_page_stops_a_turtle_and_lets_it_go_on(control_server: ControlServer, turtle: FakeTurtle):
+    own = {"Origin": control_server.page}
     async with control_server.open_page() as page:
-        assert await page_posts(control_server, "/turtles/7/stop", {"Origin": control_server.page}) == 204
+        assert await page_posts(control_server, "/turtles/7/stop", own) == 204
         await page.wait_for(stopped=True)
-    assert (await control_server.turtles("send", 7, "detect")).text == "turtle 7 is stopped"
+        assert (await control_server.turtles("send", 7, "detect")).text == "turtle 7 is stopped"
 
-    assert await page_posts(control_server, "/turtles/8/stop", {"Origin": control_server.page}) == 404
+        assert await page_posts(control_server, "/turtles/7/resume", own) == 204
+        await page.wait_for(stopped=False)
+        assert (await control_server.turtles("send", 7, "detect")).exit_code == 0
+
+    for control in ("stop", "resume"):
+        assert await page_posts(control_server, f"/turtles/8/{control}", own) == 404
 
 
-async def test_another_website_cannot_stop_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
+@pytest.mark.parametrize("control", ["stop", "resume"])
+async def test_another_website_cannot_stop_or_resume_a_turtle(
+    control_server: ControlServer, turtle: FakeTurtle, control: str
+):
+    if control == "resume":
+        await control_server.turtles("stop", 7)
+    before = (await control_server.turtles("list")).text
     for headers in (
         {"Origin": "https://evil.example"},
         {"Origin": "http://127.0.0.1:3000"},
@@ -133,8 +146,8 @@ async def test_another_website_cannot_stop_a_turtle(control_server: ControlServe
         {},
         {"Origin": "http://evil.example:8879", "Host": "evil.example:8879"},
     ):
-        assert await page_posts(control_server, "/turtles/7/stop", headers) == 403, headers
-    assert "stopped" not in (await control_server.turtles("list")).text
+        assert await page_posts(control_server, f"/turtles/7/{control}", headers) == 403, headers
+    assert (await control_server.turtles("list")).text == before
 
 
 async def page_posts(control_server: ControlServer, path: str, headers: dict[str, str]) -> int:

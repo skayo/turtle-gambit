@@ -33,6 +33,9 @@ export type Turtle = {
   totals: Totals;
 };
 
+/** What the page can do to a turtle, by the command line tool's names for it. */
+export type Control = "stop" | "resume";
+
 /** A command, with what the turtle's function returned or why there is nothing. */
 export type Command = {
   id: number;

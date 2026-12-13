@@ -1,7 +1,7 @@
 import "./style.css";
 import { Deeds } from "./deeds.ts";
 import { loadFonts } from "./fonts.ts";
-import { follow, stop } from "./live.ts";
+import { follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { SeenWorld } from "./seen-world.ts";
 import { Textures } from "./textures.ts";
@@ -14,7 +14,7 @@ const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
 let deeds = new Deeds();
 let turtle: Turtle | undefined;
-let stopTurtle = stop;
+let sendControl = send;
 
 const map = new MapView(
   document.getElementById("map") as HTMLElement,
@@ -26,7 +26,7 @@ const panel = new TurtlePanel(
   document.getElementById("panel") as HTMLElement,
   document.getElementById("tooltip") as HTMLElement,
   textures,
-  (id) => stopTurtle(id),
+  (control, id) => sendControl(control, id),
   (isOpen) => {
     map.markSelected(isOpen);
     makeRoom();
@@ -37,7 +37,7 @@ window.addEventListener("resize", makeRoom);
 const wantsSample = new URLSearchParams(location.search).has("sample");
 if (import.meta.env.DEV && wantsSample) {
   const { playStripMine } = await import("./sample/play.ts");
-  stopTurtle = playStripMine(receive);
+  sendControl = playStripMine(receive);
 } else {
   follow(receive);
 }

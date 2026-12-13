@@ -1,4 +1,12 @@
-import type { Command, Job, Stack, Totals, Turtle, Update } from "./turtle.ts";
+import type {
+  Command,
+  Control,
+  Job,
+  Stack,
+  Totals,
+  Turtle,
+  Update,
+} from "./turtle.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
 const RETRY_MS = 2000;
@@ -61,9 +69,9 @@ export function follow(receive: (update: Update) => void): void {
   });
 }
 
-/** Returns once the control server has stopped the turtle, or throws. */
-export async function stop(id: number): Promise<void> {
-  const answer = await fetch(`/turtles/${id}/stop`, {
+/** Returns once the control server has done it, or throws. */
+export async function send(control: Control, id: number): Promise<void> {
+  const answer = await fetch(`/turtles/${id}/${control}`, {
     method: "POST",
     signal: AbortSignal.timeout(LONGEST_WAIT_MS),
   });

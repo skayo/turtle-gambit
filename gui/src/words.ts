@@ -1,4 +1,4 @@
-import type { Job, Totals, Turtle, Update } from "./turtle.ts";
+import type { Control, Job, Totals, Turtle, Update } from "./turtle.ts";
 import { movesBetween } from "./world.ts";
 
 export type Status = {
@@ -59,11 +59,21 @@ export function statusOf(turtle: Turtle, now: Date): Status {
   return isBusy ? calm("", job.script) : calm("Idle");
 }
 
-/** How long a stop lasts, or what to do once the page couldn't stop a turtle. */
-export function stopOf({ id }: Turtle, hasFailed: boolean): string {
-  return hasFailed
-    ? `Didn't work. Run turtles stop ${id}`
-    : `Until you run turtles resume ${id}`;
+const CONTROLS: Record<Control, string> = { stop: "Stop", resume: "Resume" };
+
+export function labelOf(control: Control, turtle: Turtle): string {
+  return `${CONTROLS[control]} ${nameOf(turtle)}`;
+}
+
+/** What the turtle does after that, if there's something to say. */
+export function effectOf(control: Control, { job }: Turtle): string {
+  if (control === "stop") return "It waits until you resume it";
+  return job?.state === "running" ? `It carries on with ${job.script}` : "";
+}
+
+/** What to do once the control server hasn't done what a button asked for. */
+export function failureOf(control: Control, { id }: Turtle): string {
+  return `${CONTROLS[control]} failed. Run turtles ${control} ${id}`;
 }
 
 /** How a job ended, if it ended badly. */

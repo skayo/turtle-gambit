@@ -1,4 +1,4 @@
-import type { Turtle, Update } from "../turtle.ts";
+import type { Control, Turtle, Update } from "../turtle.ts";
 import { type Step, stripMine } from "./strip-mine.ts";
 
 const TICK_MS = 50;
@@ -6,11 +6,11 @@ const WORKED_ALREADY_MS = 220_000;
 
 /**
  * Plays the made up mine as fast as a real turtle works, from part way in.
- * Returns what stops its turtle.
+ * Returns what stops its turtle and lets it go on.
  */
 export function playStripMine(
   receive: (update: Update) => void,
-): () => Promise<void> {
+): (control: Control) => Promise<void> {
   const hasScanner = new URLSearchParams(location.search).has("scanner");
   let now = Date.now() - WORKED_ALREADY_MS;
   let turtle: Turtle;
@@ -33,9 +33,10 @@ export function playStripMine(
   while (now < Date.now()) take();
   keepTaking();
   addLinks();
-  return async () => {
+  return async (control) => {
     clearTimeout(next);
-    receive({ kind: "turtle", turtle: { ...turtle, stopped: true } });
+    if (control === "resume") keepTaking();
+    else receive({ kind: "turtle", turtle: { ...turtle, stopped: true } });
   };
 }
 

@@ -50,7 +50,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.
 - A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until a person resumes it, while one that lost its connection carries on by itself.
 - Every failed job stays on record, even when its second try works.
-- For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
+- For now the GUI only watches, stops, and resumes turtles, so that the command line tool is the one way to command them.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
 - Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.
 - Clicking a turtle opens a copy of the screen it has in the game, so that the page matches the map and a player already knows how to read it.

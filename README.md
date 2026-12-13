@@ -8,7 +8,7 @@ The aim is a fleet that mines, builds, and grows itself from one turtle, by runn
 So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
 It also strip mines an area for hours, on the coal it finds, and stores the rest in chests.
 Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
-A web page shows the turtle on a 3D map of what it has seen, and can stop it.
+A web page shows the turtle on a 3D map of what it has seen, and can stop and resume it.
 Everything above that, from crafting to the fleet, is still to be built.
 
 ## Running it
