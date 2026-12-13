@@ -36,6 +36,8 @@ Each is one command, and returns once the turtle is done.
   - `ContainerFull` for a drop into a container that has no space for any of it
   - `NoPeripheral` for a `callPeripheral` on a side where there is none
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
+- **What the turtle holds**, in `turtle.slots`, is from its last command, which can be 30 seconds old when a job starts.
+  So a script that goes by that right away gives a command first, such as `turtle.inspect()`, since a person may just have filled the turtle.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
 
