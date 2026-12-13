@@ -9,6 +9,7 @@ from server.placing import building_order, ways_to_place
 from server.plan import Plan, write_plan
 from tests.conftest import Command, ControlServer, FakeTurtle
 from tests.test_digging import block as seen
+from tests.test_previews import shown_blocks
 from tests.test_storage import HOME, Network, at_home, carries, chest, failure_of, run, stack
 
 __all__ = ["at_home"]
@@ -57,6 +58,24 @@ async def test_a_turtle_builds_a_wall_and_comes_home(control_server: ControlServ
     await run(control_server, "fill", "stone", 5, 64, -5, 5, 66, 0)
     assert len(built(turtle)) == 18
     assert site.held()["minecraft:stone"] == 2
+
+
+async def test_the_map_shows_ahead_what_a_turtle_builds(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Site(turtle, {})
+    carries(turtle, stack("stone", 4), stack("lantern", 1))
+    write_plan(
+        control_server.home / "plans/lamp.nbt",
+        {(0, 0, 0): block("stone"), (0, 1, 0): block("lantern", hanging=False), (1, 0, 0): block("water")},
+    )
+    lamp = "build", "lamp", 3, 64, -4, 'without=["minecraft:water"]'
+    ahead = await shown_blocks(control_server, *lamp)
+    assert ahead == {(3, 64, -4): block("stone"), (3, 65, -4): block("lantern", hanging=False)}
+
+    wall = "fill", "stone", 5, 66, -4, 5, 64, -4, "dig=true"
+    ahead |= await shown_blocks(control_server, *wall)
+    for job in (lamp, wall):
+        await run(control_server, *job)
+    assert built(turtle) == {place: there.name.removeprefix("minecraft:") for place, there in ahead.items()}
 
 
 async def test_a_turtle_comes_back_for_what_it_could_not_carry(control_server: ControlServer, turtle: FakeTurtle):

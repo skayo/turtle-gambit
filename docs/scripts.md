@@ -119,6 +119,8 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
   It needs no storage if it holds them all.
   If any are missing, the job fails before the first block is placed, and says how many of which.
 - `without='["minecraft:water"]'` leaves blocks out, such as those that a turtle has no item for.
+- With `--preview` at the end of that line, the GUI only shows the plan at its place on the map.
+  So a person can check the place before the first block is there.
 - It digs nothing, and says what is in the way.
   With `dig=true`, it digs away what stands where a block goes, and leaves the rest, such as dirt that would fill a room.
   In water it then also digs any kelp on its way, which grows back within minutes.

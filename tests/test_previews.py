@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from server.messages import Place
+from server.messages import Block, Place
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import STONE
 
@@ -72,10 +72,20 @@ async def at_home(control_server: ControlServer, turtle: FakeTurtle) -> None:
 
 async def shown_digs(control_server: ControlServer, *job: object) -> set[Place]:
     """Every place that the map shows as left to dig for a job that has not started."""
-    shown = await control_server.turtles("run", 7, *job, "--preview")
-    assert shown.exit_code == 0, shown.text
+    return {place for preview in await shown(control_server, *job) for place in places_in(preview["digs"])}
+
+
+async def shown_blocks(control_server: ControlServer, *job: object) -> dict[Place, Block]:
+    """Every block that the map shows as left to place for a job that has not started."""
+    kinds = [kind for preview in await shown(control_server, *job) for kind in preview["blocks"]]
+    return {(x, y, z): Block(kind["name"], kind["state"]) for kind in kinds for x, y, z in kind["places"]}
+
+
+async def shown(control_server: ControlServer, *job: object) -> list[dict[str, Any]]:
+    told = await control_server.turtles("run", 7, *job, "--preview")
+    assert told.exit_code == 0, told.text
     async with control_server.open_page() as page:
-        return {place for preview in page.previews for place in places_in(preview["digs"])}
+        return page.previews
 
 
 def places_in(boxes: Iterable[tuple[Place, Place]]) -> set[Place]:

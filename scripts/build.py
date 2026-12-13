@@ -16,7 +16,7 @@ from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.messages import AHEAD, Block, Place, written
 from server.placing import building_order, is_door
 from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
-from server.script import NoWay, ScriptFailed, Turtle
+from server.script import NoWay, Preview, ScriptFailed, Turtle
 
 # One slot stays empty, since a dig takes one, and each kind of block that is dug away fills another.
 SLOTS_TO_FILL = 15
@@ -30,8 +30,11 @@ def build(turtle: Turtle, plan: str, x: int, y: int, z: int, without: tuple[str,
 
     It leaves out the blocks that `without` names. With `dig`, it digs away what is in the way.
     """
-    blocks = {(x + a, y + b, z + c): block for (a, b, c), block in read_plan(plan).items() if block.name not in without}
-    return build_blocks(turtle, blocks, dig)
+    return build_blocks(turtle, _blocks_at(x, y, z, plan, without), dig)
+
+
+def preview(turtle: Turtle, plan: str, x: int, y: int, z: int, without: tuple[str, ...] = (), **_: object) -> Preview:
+    return Preview(places=_blocks_at(x, y, z, plan, without))
 
 
 def build_blocks(turtle: Turtle, plan: Plan, dig: bool = False) -> str:
@@ -54,6 +57,10 @@ def build_blocks(turtle: Turtle, plan: Plan, dig: bool = False) -> str:
     if missing:
         raise ScriptFailed(f"the turtle could not place {_listed(plan, missing)}")
     return _report(turtle, plan, started)
+
+
+def _blocks_at(x: int, y: int, z: int, plan: str, without: tuple[str, ...]) -> Plan:
+    return {(x + a, y + b, z + c): block for (a, b, c), block in read_plan(plan).items() if block.name not in without}
 
 
 def _place_all(turtle: Turtle, plan: Plan, dig: bool) -> None:
