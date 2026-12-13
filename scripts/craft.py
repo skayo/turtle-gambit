@@ -1,7 +1,7 @@
 from collections import Counter
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager, nullcontext
-from itertools import chain
+from itertools import chain, groupby
 from math import ceil
 
 from msgspec import Struct
@@ -9,7 +9,7 @@ from msgspec import Struct
 from scripts.go_home import go_home
 from scripts.put_on import put_on
 from scripts.recipes import WOODS, Recipe, named, recipe_for, smelted_from
-from scripts.smelt import COAL, fuel_for, smelt
+from scripts.smelt import COAL, finish_smelting, fuel_for, smelt
 from scripts.storage import Storage
 from server.script import ScriptFailed, Turtle
 
@@ -39,18 +39,21 @@ def make(turtle: Turtle, wanted: Mapping[str, int], besides_those_there: bool = 
     """Goes home and makes what the storage there lacks of each of these items, or that many more of them."""
     go_home(turtle)
     Storage(turtle).put_everything()
-    stock = Storage(turtle).counts(*parts_of(wanted))
+    finish_smelting(turtle)
+    stock = Storage(turtle).counts(TABLE, *parts_of(wanted))
+    has_a_table = _wears_a_table(turtle) or stock[TABLE] > 0
     if not _wears_a_table(turtle):
         stock -= Counter([TABLE])  # it puts that one on
     if besides_those_there:
         wanted = {item: stock[item] + count for item, count in wanted.items()}
     steps = steps_to_have(wanted, stock)
-    with _wearing_a_crafting_table(turtle) if any(step.recipe for step in steps) else nullcontext():
-        for step in steps:
-            if step.smelted_from is not None:
-                smelt(turtle, step.smelted_from, step.times)
-            elif step.recipe is not None:
-                _craft(turtle, step.item, step.recipe, step.times)
+    if not has_a_table and any(step.recipe for step in steps):
+        raise ScriptFailed("the turtle wears no crafting table, and the storage has none")
+    # Smelting takes minutes, and a turtle that is cut off in the meantime should wear what it always does.
+    for is_smelted, same in groupby(steps, key=lambda step: step.smelted_from is not None):
+        with nullcontext() if is_smelted else _wearing_a_crafting_table(turtle):
+            for step in same:
+                _do(turtle, step)
     counts = Storage(turtle).counts(*wanted)
     return f"the storage has {', '.join(f'{counts[item]} {item}' for item in wanted)} now"
 
@@ -107,6 +110,13 @@ def steps_to_have(wanted: Mapping[str, int], stock: Counter[str]) -> list[Step]:
     return steps[::-1]
 
 
+def _do(turtle: Turtle, step: Step) -> None:
+    if step.smelted_from is not None:
+        smelt(turtle, step.smelted_from, step.times)
+    elif step.recipe is not None:
+        _craft(turtle, step.item, step.recipe, step.times)
+
+
 def _craft(turtle: Turtle, item: str, recipe: Recipe, times: int) -> None:
     while times > 0:
         storage = Storage(turtle)
@@ -130,8 +140,7 @@ def _wearing_a_crafting_table(turtle: Turtle) -> Generator[None]:
         yield
         return
     worn = turtle.equipment
-    if not Storage(turtle).take(TABLE, 1):
-        raise ScriptFailed("the turtle wears no crafting table, and the storage has none")
+    Storage(turtle).take(TABLE, 1)
     put_on(turtle, TABLE)
     Storage(turtle).put_everything()
     wears = turtle.equipment

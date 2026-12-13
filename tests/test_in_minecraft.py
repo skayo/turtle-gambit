@@ -739,6 +739,28 @@ async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
     assert lacks.text.endswith(": the storage lacks 2 minecraft:oak_log")
 
 
+async def test_crafting_that_was_cut_off_carries_on_with_what_is_in_the_furnaces(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_workshop(minecraft, raw_iron=12, coal=2, crafting_table=1)
+    minecraft.fill_turtle(8, -60, 8, slot0="computercraft:wireless_modem_normal 1")
+    await run(control_server, "put_on", "computercraft:wireless_modem_normal")
+    minecraft.run("tick rate 100")
+    await control_server.turtles("run", 7, "craft_all", '{"iron_bars": 32}')
+    async with asyncio.timeout(30):
+        while not minecraft.is_block("minecraft:furnace[lit=true]", 9, -60, 9):
+            await asyncio.sleep(0.1)
+    await control_server.crash()
+    await control_server.start()
+    await control_server.wait_for("turtle 7, online", seconds=60)
+
+    made = await control_server.turtles("run", 7, "craft_all", '{"iron_bars": 32}', "--wait")
+    assert made.text.endswith("the storage has 32 minecraft:iron_bars now"), made.text
+    # It wears the modem again, and not the crafting table.
+    assert await stored(control_server) == {"minecraft:iron_bars": 32, "minecraft:crafting_table": 1}
+
+
 async def test_a_turtle_smelts_in_every_furnace_and_puts_its_upgrade_back_on_after_crafting(
     control_server: ControlServer, minecraft: Minecraft
 ):

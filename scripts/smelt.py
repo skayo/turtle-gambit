@@ -29,7 +29,7 @@ def smelt(turtle: Turtle, item: str, count: int = 1) -> None:
     go_home(turtle)
     storage = Storage(turtle)
     storage.put_everything()
-    furnaces = [_Furnace(turtle, storage, name) for name in storage.network if name.startswith("minecraft:furnace")]
+    furnaces = _furnaces_of(turtle, storage)
     if not furnaces:
         raise ScriptFailed("no furnace is on the wired network that touches the turtle")
     free = [furnace for furnace in furnaces if furnace.is_free]
@@ -58,10 +58,21 @@ def smelt(turtle: Turtle, item: str, count: int = 1) -> None:
             raise ScriptFailed(f"the furnaces stopped with {left + sum(furnace.due for furnace in free)} left to smelt")
 
 
+def finish_smelting(turtle: Turtle) -> None:
+    """Waits for the furnaces at home, where a job that was cut off leaves its load, and empties them into the storage."""
+    for furnace in _furnaces_of(turtle, Storage(turtle)):
+        furnace.finish()
+        furnace.empty()
+
+
 def fuel_for(count: int, stock: Counter[str]) -> tuple[str, int]:
     """The kind of coal and how many of it smelt this many items. It is charcoal only if there is enough of that."""
     needed = ceil(count / SMELTED_BY_ONE_COAL)
     return next((coal for coal in COAL if stock[coal] >= needed), COAL[-1]), needed
+
+
+def _furnaces_of(turtle: Turtle, storage: Storage) -> list[_Furnace]:
+    return [_Furnace(turtle, storage, name) for name in storage.network if name.startswith("minecraft:furnace")]
 
 
 class _Furnace:
@@ -94,6 +105,15 @@ class _Furnace:
             self.empty()
             self.due = 0
         return has_progressed
+
+    def finish(self) -> None:
+        """Waits until it has smelted all that is in it, unless it stands still, such as without coal."""
+        before, changed = self._slot(INPUT), time.monotonic()
+        while before is not None and time.monotonic() - changed < LONGEST_STANDSTILL:
+            time.sleep(BETWEEN_LOOKS)
+            now = self._slot(INPUT)
+            if now != before:
+                before, changed = now, time.monotonic()
 
     def empty(self) -> None:
         """Puts what it has smelted into the storage."""

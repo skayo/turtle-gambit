@@ -114,7 +114,7 @@ It needs no crafting grid or furnace of the system for that.
 - `craft(turtle, item, count)` makes an item, and first every part that the storage lacks, as in `turtles run 9 craft computercraft:turtle_normal`.
   If something is missing in the end, the job fails before it uses anything up, and names all of it.
 - `craft_all(turtle, items)` makes as many of several items as the storage lacks, as in `turtles run 9 craft_all '{"chest": 2, "barrel": 4}'`.
-  So it also tells what is left to gather for everything on such a list.
+  So it also tells what is left to gather for everything on such a list, and started again after it was cut off, it carries on.
 - `smelt(turtle, item, count)` smelts an item, as in `turtles run 9 smelt raw_iron 64`.
   It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
   A furnace takes 10 seconds for each item, so several save time.
