@@ -38,6 +38,9 @@ export class MapView {
   private readonly turtle: TurtleFigure;
   private readonly tag = document.createElement("button");
   private readonly label = document.createElement("div");
+  private readonly blockName = document.createElement("span");
+  private readonly blockPlace = document.createElement("span");
+  private coveredOnRight = 0;
   private pointer: { x: number; y: number } | undefined;
   private hasTurtle = false;
   private frameRequested = false;
@@ -68,6 +71,10 @@ export class MapView {
     this.tag.ariaExpanded = "false";
     this.tag.addEventListener("click", onTurtleClick);
     this.label.className = "block-label";
+    this.label.hidden = true;
+    this.blockName.className = "name";
+    this.blockPlace.className = "place";
+    this.label.append(this.blockName, " ", this.blockPlace);
     container.append(this.renderer.domElement, this.tag, this.label);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -93,6 +100,12 @@ export class MapView {
       this.camera.position.copy(this.controls.target).add(FIRST_VIEW_FROM);
     }
     this.requestFrame();
+  }
+
+  /** Centers the turtle in what's left beside something that covers the map. */
+  keepClear(pixelsOnRight: number): void {
+    this.coveredOnRight = pixelsOnRight;
+    this.fit();
   }
 
   markSelected(isSelected: boolean): void {
@@ -179,7 +192,14 @@ export class MapView {
     const { clientWidth, clientHeight } = this.container;
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / clientHeight;
-    this.camera.updateProjectionMatrix();
+    this.camera.setViewOffset(
+      clientWidth,
+      clientHeight,
+      this.coveredOnRight / 2,
+      0,
+      clientWidth,
+      clientHeight,
+    );
     this.draw();
   }
 
@@ -222,12 +242,12 @@ export class MapView {
       this.outline.hide();
     }
 
-    const { x, y, z } = position ?? {};
-    const name = block
-      ? `${this.textures.nameOf(block.name)} ${x} ${y} ${z}`
-      : "";
-    if (this.label.textContent !== name) this.label.textContent = name;
-    if (pointer) this.placeLabel(pointer.x, pointer.y);
+    this.label.hidden = !block;
+    if (!block || !pointer) return;
+    const { x, y, z } = position;
+    this.blockName.textContent = this.textures.nameOf(block.name);
+    this.blockPlace.textContent = `${x} ${y} ${z}`;
+    this.placeLabel(pointer.x, pointer.y);
   }
 
   private placeLabel(x: number, y: number): void {

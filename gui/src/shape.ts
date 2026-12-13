@@ -129,6 +129,15 @@ export function quadsOf(
   );
 }
 
+export function turnedQuad(quad: Quad, turn: Turn): Quad {
+  return {
+    ...quad,
+    direction: turned(quad.direction, turn),
+    corners: quad.corners.map((corner) => turnedPoint(corner, turn)),
+    hiddenFrom: quad.hiddenFrom && turned(quad.hiddenFrom, turn),
+  };
+}
+
 /** A box with one picture over each of its sides. */
 export function plainBox(from: Point, to: Point): Box {
   const faces = DIRECTIONS.map((direction) => {

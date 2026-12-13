@@ -2,13 +2,15 @@ import { BlockShapes } from "./block-shapes.ts";
 import { carriedItem } from "./carried-item.ts";
 import { nameFromId } from "./names.ts";
 import type { PackIndex } from "./pack-index.ts";
-import { plainBox, type Quad, quadsOf, WHITE } from "./shape.ts";
+import { plainBox, type Quad, quadsOf, turnedQuad, WHITE } from "./shape.ts";
 import { drawSmallBlock } from "./small-block.ts";
 import type { Turtle } from "./turtle.ts";
 
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
-const ICON_SIZE = 96;
+const ICON_SIZE = 128;
+// An icon is seen from the south east, so west is up and to the right.
+const AWAY_FROM_VIEWER = { y: 3 };
 
 const NO_PACK: PackIndex = {
   names: {},
@@ -99,12 +101,19 @@ export class Textures {
     });
   }
 
-  /** A picture of a turtle and what it carries, in the same view as a block's. */
+  /**
+   * A picture of a turtle and what it carries, in the same view as a block's.
+   * It faces up and to the right.
+   */
   iconOfTurtle(turtle: Pick<Turtle, "isAdvanced" | "upgrades">): string {
     const { isAdvanced, upgrades } = turtle;
-    return this.icon(JSON.stringify([isAdvanced, upgrades]), (pen) =>
-      this.drawQuads(pen, this.turtleOf(turtle)),
-    );
+    return this.icon(JSON.stringify([isAdvanced, upgrades]), (pen) => {
+      const quads = this.turtleOf(turtle);
+      this.drawQuads(
+        pen,
+        quads.map((quad) => turnedQuad(quad, AWAY_FROM_VIEWER)),
+      );
+    });
   }
 
   private icon(
