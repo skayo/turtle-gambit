@@ -1,0 +1,38 @@
+const FROM_POINTER_PX = 24;
+
+/** Names what's under the pointer, as the game does over a slot. */
+export class Tooltip {
+  private readonly element: HTMLElement;
+  private pointer: { x: number; y: number } | undefined;
+
+  constructor(element: HTMLElement) {
+    this.element = element;
+    const page = document.documentElement;
+    page.addEventListener("pointermove", ({ clientX: x, clientY: y }) => {
+      this.pointer = { x, y };
+      this.refresh();
+    });
+    page.addEventListener("pointerleave", () => {
+      this.pointer = undefined;
+      this.refresh();
+    });
+  }
+
+  /** Keeps up with a page that changes under a pointer that's still. */
+  refresh(): void {
+    const { element, pointer } = this;
+    const under = pointer && document.elementFromPoint(pointer.x, pointer.y);
+    const named = under?.closest<HTMLElement>("[data-tooltip]");
+    element.hidden = !named;
+    if (!pointer || !named) return;
+
+    element.textContent = named.dataset.tooltip ?? "";
+    const { offsetWidth: width, offsetHeight: height } = element;
+    const right = pointer.x + FROM_POINTER_PX;
+    const left = pointer.x - FROM_POINTER_PX - width;
+    const x = right + width < window.innerWidth ? right : Math.max(left, 0);
+    const above = Math.max(pointer.y - FROM_POINTER_PX, 0);
+    const y = Math.min(above, window.innerHeight - height);
+    element.style.translate = `${x}px ${y}px`;
+  }
+}

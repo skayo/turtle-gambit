@@ -2,19 +2,24 @@ import type { Deeds, Round } from "./deeds.ts";
 import { HELD_MS, HeldSights } from "./held-sights.ts";
 import type { SeenWorld, Sight } from "./seen-world.ts";
 import type { Textures } from "./textures.ts";
+import { Tooltip } from "./tooltip.ts";
 import type { Stack, Turtle } from "./turtle.ts";
-import { canGetHome, fuelOf, inWords, statusOf, wayHomeOf } from "./words.ts";
+import { canGetHome, fuelOf, inWords, statusOf } from "./words.ts";
 import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
 
-const ROUNDS_SHOWN = 6;
+const ROUNDS_SHOWN = 8;
 
 type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 
-/** Everything known about one turtle, in words. It draws only while open. */
+/**
+ * Everything known about one turtle, on the screen that opens in the game when
+ * a player right clicks it. It draws only while open.
+ */
 export class TurtlePanel {
   private readonly panel: HTMLElement;
   private readonly textures: Textures;
   private readonly onToggle: (isOpen: boolean) => void;
+  private readonly tooltip: Tooltip;
   private readonly sights = new HeldSights();
   private known: Known | undefined;
   private frameRequested = false;
@@ -22,10 +27,12 @@ export class TurtlePanel {
 
   constructor(
     panel: HTMLElement,
+    tooltip: HTMLElement,
     textures: Textures,
     onToggle: (isOpen: boolean) => void,
   ) {
     this.panel = panel;
+    this.tooltip = new Tooltip(tooltip);
     this.textures = textures;
     this.onToggle = onToggle;
     this.part(".close").addEventListener("click", () => this.toggle());
@@ -46,6 +53,13 @@ export class TurtlePanel {
     this.requestFrame();
   }
 
+  /** How much of the page's right side the open panel takes up. */
+  get width(): number {
+    const { left, right } = this.panel.getBoundingClientRect();
+    const isBesideMap = left > window.innerWidth / 4;
+    return this.isOpen && isBesideMap ? right - left : 0;
+  }
+
   private get isOpen(): boolean {
     return !this.panel.inert;
   }
@@ -60,17 +74,20 @@ export class TurtlePanel {
   }
 
   private draw({ turtle, seen, deeds }: Known): void {
-    const { id, position, facing, slots, selectedSlot } = turtle;
+    const { id, position, facing, slots, selectedSlot, upgrades } = turtle;
     const { x, y, z } = position;
     this.part("h2").textContent = `Turtle ${id}`;
     this.part(".status").textContent = statusOf(turtle, new Date());
-
-    const wayHome = wayHomeOf(turtle);
     refresh(this.part(".facts"), [
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
-      ...(wayHome ? [row("Home", make("dd", "", wayHome))] : []),
       row("Fuel", make("dd", canGetHome(turtle) ? "" : "bad", fuelOf(turtle))),
+      row("Did", make("dd", "", inWords(deeds.totals))),
     ]);
+
+    const newestFirst = deeds
+      .newestFirst(ROUNDS_SHOWN)
+      .map((round, i) => line(round, i === 0 ? deeds.latest : undefined));
+    refresh(this.part(".did"), newestFirst.reverse());
 
     const around = {
       Ahead: AHEAD[facing],
@@ -81,6 +98,8 @@ export class TurtlePanel {
       Behind: AHEAD[turnedRight(facing, 2)],
     };
     const now = performance.now();
+    const turtlePicture = this.textures.iconOfTurtle(turtle);
+    this.part(".sees").style.setProperty("--turtle", turtlePicture);
     refresh(
       this.part(".sees"),
       Object.entries(around).map(([direction, toward]) => {
@@ -97,14 +116,13 @@ export class TurtlePanel {
       this.part(".holds"),
       slots.map((stack, i) => this.slot(stack, i + 1 === selectedSlot)),
     );
-
-    this.part(".totals").textContent = inWords(deeds.totals);
     refresh(
-      this.part(".did"),
-      deeds
-        .newestFirst(ROUNDS_SHOWN)
-        .map((round, i) => line(round, i === 0 ? deeds.latest : undefined)),
+      this.part(".tools"),
+      [upgrades.left, upgrades.right].map((name) =>
+        this.slot(name ? { name, count: 1 } : null),
+      ),
     );
+    this.tooltip.refresh();
   }
 
   private side(direction: string, sight: Sight): HTMLElement {
@@ -115,21 +133,27 @@ export class TurtlePanel {
       return make("div", `${side} empty`, label, make("dd", "", why));
     }
     const name = make("dd", "", this.textures.nameOf(sight.name));
-    return this.pictured(make("div", side, label, name), sight.name);
+    const block = make("div", side, label, name);
+    return this.pictured(block, sight.name, direction);
   }
 
-  private slot(stack: Stack | null, isSelected: boolean): HTMLElement {
-    const selected = isSelected ? "selected" : "";
-    if (!stack) return make("li", selected);
-    const count = make("span", "count", String(stack.count));
-    const name = make("span", "name", this.textures.nameOf(stack.name));
-    return this.pictured(make("li", selected, count, name), stack.name);
+  private slot(stack: Stack | null, isSelected = false): HTMLElement {
+    const slot = make("li", isSelected ? "selected" : "");
+    if (!stack) return slot;
+    slot.append(make("span", "name", this.textures.nameOf(stack.name)));
+    if (stack.count > 1) slot.append(make("span", "count", `${stack.count}`));
+    return this.pictured(slot, stack.name);
   }
 
-  private pictured(element: HTMLElement, id: string): HTMLElement {
+  private pictured(
+    element: HTMLElement,
+    id: string,
+    ...notes: string[]
+  ): HTMLElement {
     element.classList.add("pictured");
     element.style.setProperty("--icon", this.textures.iconOf(id));
-    element.title = `${this.textures.nameOf(id)}\n${id}`;
+    const lines = [this.textures.nameOf(id), ...notes, id];
+    element.dataset.tooltip = lines.join("\n");
     return element;
   }
 
@@ -143,16 +167,13 @@ function row(label: string, value: HTMLElement): HTMLElement {
 }
 
 function line({ deeds, times }: Round, latest?: number): HTMLElement {
-  const item = make(
-    "li",
-    "",
-    make("span", "times", times > 1 ? `${times}×` : ""),
-  );
+  const item = make("li", "");
   deeds.forEach(({ text, failed }, i) => {
     const when = i === latest ? "latest" : "";
     if (i > 0) item.append(", ");
     item.append(make("span", failed ? `${when} bad` : when, text));
   });
+  if (times > 1) item.append(` x${times}`);
   return item;
 }
 
@@ -167,8 +188,7 @@ function make(
   return element;
 }
 
-// Only what changed is swapped in, so text stays selected and a tooltip stays
-// open while the turtle works.
+// Only what changed is swapped in, so text stays selected while the turtle works.
 function refresh(list: HTMLElement, fresh: readonly HTMLElement[]): void {
   fresh.forEach((element, i) => {
     const shown = list.children[i];

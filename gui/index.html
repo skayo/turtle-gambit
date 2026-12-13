@@ -16,26 +16,22 @@
       </nav>
     </main>
     <aside id="panel" aria-labelledby="panel-name" inert>
-      <div class="sheet">
-        <header>
-          <h2 id="panel-name">Turtle</h2>
-          <p class="status"></p>
-          <button type="button" class="close" aria-label="Close">
-            <svg viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M2 2 12 12M12 2 2 12" />
-            </svg>
-          </button>
-        </header>
-        <dl class="facts"></dl>
-        <h3>Sees</h3>
-        <dl class="sees"></dl>
-        <h3>Holds</h3>
-        <ol class="holds"></ol>
-        <h3>Did</h3>
-        <p class="totals"></p>
-        <ol class="did"></ol>
+      <div class="window">
+        <section class="terminal">
+          <header>
+            <h2 id="panel-name">Turtle</h2>
+            <p class="status"></p>
+            <button type="button" class="close" aria-label="Close">x</button>
+          </header>
+          <dl class="facts"></dl>
+          <ol class="did" aria-label="Did"></ol>
+        </section>
+        <dl class="sees" aria-label="Sees"></dl>
+        <ol class="holds" aria-label="Holds"></ol>
       </div>
+      <ol class="tools" aria-label="Tools"></ol>
     </aside>
+    <div id="tooltip" aria-hidden="true" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

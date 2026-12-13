@@ -25,7 +25,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
   Where no turtle has looked, a tunnel has a dark wall that can be seen through.
-  Clicking a turtle shows where it is, what it has done, what it holds, its status, and what it sees around it.
+  Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game.
+  It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
 
 ## The four layers of work
 

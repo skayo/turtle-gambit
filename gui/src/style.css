@@ -1,9 +1,14 @@
 :root {
-  --panel: 340px;
-  --gray: #595959;
-  --line: #d9d9d9;
-  --bad: #c22217;
-  --over-map: rgb(0 0 0 / 65%);
+  /* One pixel of the game's own screens, at its GUI scale 2. */
+  --px: 2px;
+  --ink-shadow: var(--px) var(--px) #3f3f3f;
+
+  /* The colors of a terminal in CC: Tweaked, and of a failure in the chat. */
+  --terminal: #111;
+  --white: #f0f0f0;
+  --gray: #999;
+  --yellow: #dede6c;
+  --bad: #ff5555;
 }
 
 * {
@@ -14,46 +19,27 @@ html,
 body {
   height: 100%;
   margin: 0;
+  overflow: hidden;
 }
 
 body {
-  display: grid;
-  grid-template: 100% / 1fr 0;
-  background: #fff;
-  color: #000;
+  background: #20242c;
+  color: #fff;
   font:
-    500 14px / 20px -apple-system,
-    BlinkMacSystemFont,
-    Inter,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  transition: grid-template-columns 200ms ease-out;
-}
-
-body:has(#panel:not([inert])) {
-  grid-template-columns: 1fr var(--panel);
+    calc(8 * var(--px)) / calc(10 * var(--px)) Minecraft,
+    ui-monospace,
+    monospace;
 }
 
 ::selection {
-  background: #000;
-  color: #fff;
+  background: #fff;
+  color: #000;
+  text-shadow: none;
 }
 
 :focus-visible {
-  outline: 2px solid #000;
-  outline-offset: 3px;
-}
-
-main {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-  background: #20242c;
-  color: #fff;
-}
-
-main :focus-visible {
-  outline-color: #fff;
+  outline: var(--px) solid #fff;
+  outline-offset: var(--px);
 }
 
 #map {
@@ -69,9 +55,9 @@ main :focus-visible {
   position: absolute;
   top: 0;
   left: 0;
-  padding: 2px 8px;
+  padding: 0 var(--px);
   border: 0;
-  background: var(--over-map);
+  background: rgb(0 0 0 / 50%);
   color: inherit;
   font: inherit;
   white-space: nowrap;
@@ -79,23 +65,47 @@ main :focus-visible {
   transform: translate(-50%, -100%);
 }
 
-.turtle-tag:hover {
+.turtle-tag:hover,
+.turtle-tag[aria-expanded="true"] {
   background: #000;
 }
 
-.turtle-tag[aria-expanded="true"] {
-  background: #fff;
-  color: #000;
-}
-
+#tooltip,
 .block-label {
+  --back: rgb(16 0 16 / 94%);
+
   position: absolute;
   top: 0;
   left: 0;
-  padding: 4px 8px;
-  background: var(--over-map);
-  white-space: nowrap;
+  z-index: 1;
+  padding: calc(2 * var(--px)) calc(3 * var(--px));
+  border: var(--px) solid;
+  border-color: #250053 #1d0041 #190039;
+  background: var(--back);
+  box-shadow:
+    0 var(--px) var(--back),
+    0 calc(-1 * var(--px)) var(--back),
+    var(--px) 0 var(--back),
+    calc(-1 * var(--px)) 0 var(--back);
+  text-shadow: var(--ink-shadow);
+  white-space: pre;
   pointer-events: none;
+}
+
+#tooltip {
+  color: #aaa;
+}
+
+#tooltip::first-line {
+  color: #fff;
+}
+
+.block-label .place {
+  display: block;
+  color: #aaa;
+}
+
+.block-label {
   transform: translate(16px, 16px);
 }
 
@@ -111,22 +121,21 @@ main :focus-visible {
   transform: translate(calc(-100% - 12px), calc(-100% - 12px));
 }
 
-.block-label:empty {
+[hidden] {
   display: none;
 }
 
 #sample {
   position: absolute;
-  top: 16px;
-  left: 16px;
-  padding: 4px 8px;
-  background: var(--over-map);
+  top: calc(4 * var(--px));
+  left: calc(4 * var(--px));
+  text-shadow: var(--ink-shadow);
 }
 
 #sample a {
-  margin-left: 12px;
+  margin-left: calc(4 * var(--px));
   color: inherit;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--px);
 }
 
 #sample a[aria-current] {
@@ -134,273 +143,286 @@ main :focus-visible {
 }
 
 #panel {
-  min-width: 0;
-  overflow: hidden;
+  position: absolute;
+  top: max(0px, round(50% - 107 * var(--px), 1px));
+  right: calc(30 * var(--px));
+  width: calc(254 * var(--px));
 }
 
-#panel .sheet {
-  width: var(--panel);
-  height: 100%;
-  padding: 20px;
-  overflow-y: auto;
-  border-left: 1px solid #000;
-  scrollbar-width: thin;
+#panel[inert] {
+  visibility: hidden;
 }
 
-#panel header {
-  position: relative;
-  padding-right: 40px;
-}
-
-#panel h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 28px;
-}
-
-#panel h3 {
-  margin: 16px 0 4px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-#panel p,
-#panel dl,
-#panel dd,
-#panel ol {
+:where(#panel) :where(h2, p, dl, dd, ol) {
   margin: 0;
   padding: 0;
+  font: inherit;
   list-style: none;
 }
 
-#panel .close {
-  position: absolute;
-  top: -2px;
-  right: -8px;
-  width: 32px;
-  height: 32px;
-  padding: 9px;
+.window,
+.tools {
+  border: calc(4 * var(--px)) solid;
+  border-image: url("./frames/window.svg") 4 fill / calc(4 * var(--px));
+}
+
+.window {
+  display: grid;
+  grid-template-columns: calc(162 * var(--px)) calc(72 * var(--px));
+  gap: calc(4 * var(--px)) calc(6 * var(--px));
+  padding: calc(3 * var(--px));
+}
+
+.terminal,
+.sees {
+  border: var(--px) solid;
+  border-image: url("./frames/inset.svg") 1 / var(--px);
+  background: #000 padding-box;
+}
+
+.terminal {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  height: calc(123 * var(--px));
+  padding: calc(2 * var(--px));
+  background: var(--terminal) padding-box;
+  color: var(--white);
+  font-family: Terminal, ui-monospace, monospace;
+  line-height: calc(9 * var(--px));
+}
+
+.terminal header {
+  display: flex;
+  background: var(--gray);
+  color: var(--terminal);
+}
+
+.terminal .status {
+  margin-left: auto;
+}
+
+.terminal .close {
+  position: relative;
+  width: calc(18 * var(--px));
+  margin-left: calc(6 * var(--px));
+  padding: 0;
   border: 0;
   background: none;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 
-#panel .close:hover {
-  background: #eee;
-}
-
-#panel .close svg {
-  display: block;
-  fill: none;
-  stroke: #000;
-  stroke-width: 2;
-}
-
-#panel .facts {
-  margin-top: 16px;
-}
-
-#panel .facts > div {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  line-height: 24px;
-}
-
-#panel dt,
-#panel .empty dd {
-  color: var(--gray);
-}
-
-#panel .pictured::before {
-  background: var(--icon) center / contain no-repeat;
+/* A row of the terminal is too thin to hit, so more than the row counts. */
+.terminal .close::after {
+  position: absolute;
+  inset: calc(-4 * var(--px));
   content: "";
 }
 
-/*
- * The turtle in the middle of the six blocks around it, pulled apart and seen
- * from behind its right side. Every cube is 40px, and names go on the outside.
- */
-#panel .sees {
-  position: relative;
-  height: 156px;
-  background: url("/turtle.svg") center / 40px no-repeat;
-  font-size: 12px;
-  line-height: 15px;
+.terminal .close:hover {
+  background: var(--terminal);
+  color: var(--white);
 }
 
-#panel .sees > div {
-  position: absolute;
-  width: calc(50% - 62px);
+.facts {
+  margin: calc(2 * var(--px)) 0 calc(7 * var(--px));
 }
 
-#panel .sees .pictured::before {
-  position: absolute;
-  width: 40px;
-  height: 40px;
+.facts > div {
+  display: grid;
+  grid-template-columns: calc(36 * var(--px)) 1fr;
 }
 
-#panel .sees dd {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+.facts dt {
+  color: var(--gray);
 }
 
-#panel .sees :is(.left, .behind) {
-  right: calc(50% + 62px);
-  text-align: right;
-}
-
-/* Chrome puts the dots of a cut name past the right edge, so leave them room. */
-#panel .sees :is(.left, .behind) dd {
-  margin-right: -10px;
-  padding-right: 10px;
-}
-
-#panel .sees :is(.ahead, .right) {
-  left: calc(50% + 62px);
-}
-
-#panel .sees :is(.left, .ahead) {
-  bottom: calc(50% + 2px);
-}
-
-#panel .sees :is(.behind, .right) {
-  top: calc(50% + 2px);
-}
-
-#panel .sees :is(.left, .behind)::before {
-  right: -46px;
-}
-
-#panel .sees :is(.ahead, .right)::before {
-  left: -46px;
-}
-
-#panel .sees :is(.left, .ahead)::before {
-  bottom: -4px;
-}
-
-#panel .sees :is(.behind, .right)::before {
-  top: -4px;
-}
-
-#panel .sees > :is(.above, .below) {
+/* Fills from the top, and once it's full, the oldest lines leave at the top. */
+.did {
   display: flex;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
+  flex: 0 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--gray);
+}
+
+.did li {
+  flex: none;
+  padding-left: calc(12 * var(--px));
+  text-indent: calc(-12 * var(--px));
+}
+
+.did li::before {
+  color: var(--yellow);
+  white-space: pre;
+  content: "> ";
+}
+
+.did .latest {
+  color: var(--white);
+}
+
+.terminal .bad {
+  color: var(--bad);
+}
+
+/*
+ * The six blocks around the turtle, pulled apart and seen from behind its right
+ * side. The three it can look at have their names beside them.
+ */
+.sees {
+  --middle: calc(38 * var(--px));
+
+  position: relative;
+  height: calc(72 * var(--px));
+  background:
+    var(--turtle) calc(var(--middle) - 10 * var(--px)) center /
+    calc(20 * var(--px)) no-repeat,
+    #000 padding-box;
+  text-shadow: var(--ink-shadow);
+}
+
+.sees dt,
+.sees .empty dd,
+.sees :is(.left, .right, .behind) dd,
+.holds .name,
+.tools .name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-#panel .sees > :is(.above, .below) dd {
-  display: block;
-  text-overflow: ellipsis;
-}
-
-#panel .sees .above {
-  top: 0;
-}
-
-#panel .sees .below {
-  bottom: 0;
-}
-
-#panel .sees .above::before {
-  top: 18px;
-}
-
-#panel .sees .below::before {
-  bottom: 18px;
-}
-
-#panel .holds .pictured::before {
-  display: inline-block;
-  width: 24px;
-  height: 24px;
-}
-
-#panel .holds {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 1px 0 0 1px;
-}
-
-#panel .holds li {
-  position: relative;
-  height: 60px;
-  margin: -1px 0 0 -1px;
-  padding: 5px 6px;
-  border: 1px solid var(--line);
-}
-
-#panel .holds .selected {
-  z-index: 1;
-  border-color: #000;
-}
-
-#panel .holds .count {
+.sees .pictured {
   position: absolute;
-  top: 1px;
-  right: 6px;
+  top: calc(50% + (var(--down) - 10) * var(--px));
+  left: calc(var(--middle) + (var(--across) - 10) * var(--px));
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
+  background: var(--icon) center / contain no-repeat;
 }
 
-#panel .holds .name {
+.sees .above {
+  --across: 0;
+  --down: -20;
+}
+
+.sees .below {
+  --across: 0;
+  --down: 20;
+}
+
+.sees .ahead {
+  --across: 18;
+  --down: -9;
+}
+
+.sees .behind {
+  --across: -18;
+  --down: 9;
+}
+
+.sees .left {
+  --across: -18;
+  --down: -9;
+}
+
+.sees .right {
+  --across: 18;
+  --down: 9;
+}
+
+.sees .pictured:is(.ahead, .above, .below) dd {
   position: absolute;
-  right: 6px;
-  bottom: 4px;
-  left: 6px;
+  top: 50%;
+  left: calc((41 - var(--across)) * var(--px));
   display: -webkit-box;
+  width: calc(88 * var(--px));
   overflow: hidden;
-  font-size: 11px;
-  line-height: 13px;
+  line-height: calc(9 * var(--px));
+  transform: translateY(-50%);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-#panel .did li {
-  display: -webkit-box;
-  overflow: hidden;
-  padding-left: 40px;
-  color: var(--gray);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+/* Moves each name off the one above it, when both take two lines. */
+.sees .above.pictured dd {
+  margin-top: calc(-4 * var(--px));
 }
 
-#panel .did .latest {
-  color: #000;
+.sees .ahead.pictured dd {
+  margin-top: calc(6 * var(--px));
 }
 
-#panel :is(.facts, .did) .bad {
-  color: var(--bad);
+.holds {
+  display: grid;
+  grid-template-columns: repeat(4, calc(18 * var(--px)));
 }
 
-#panel .did .times {
-  display: inline-block;
-  width: 40px;
-  margin-left: -40px;
+:is(.holds, .tools) li {
+  position: relative;
+  width: calc(18 * var(--px));
+  height: calc(18 * var(--px));
+  background: url("./frames/slot.svg") 0 0 / 100%;
+}
+
+:is(.holds, .tools) .pictured::before {
+  position: absolute;
+  inset: var(--px);
+  background: var(--icon) center / contain no-repeat;
+  content: "";
+}
+
+:is(.holds, .tools) .pictured:hover::before {
+  background-image: linear-gradient(rgb(255 255 255 / 50%) 0 100%), var(--icon);
+}
+
+.holds .count {
+  position: absolute;
+  right: 0;
+  bottom: calc(-1 * var(--px));
+  text-shadow: var(--ink-shadow);
+}
+
+.holds .selected::after {
+  position: absolute;
+  inset: calc(-2 * var(--px));
+  z-index: 1;
+  background: url("./frames/selected-slot.svg") 0 0 / 100%;
+  pointer-events: none;
+  content: "";
+}
+
+/* A tab on the window's right side, over the window's own edge. */
+.tools {
+  position: absolute;
+  top: calc(127 * var(--px));
+  left: calc(100% - 3 * var(--px));
+  padding: calc(3 * var(--px)) calc(3 * var(--px)) calc(3 * var(--px)) 0;
+  border-left-width: 0;
 }
 
 @media (max-width: 760px) {
-  body {
-    grid-template: 1fr 0 / 100%;
-    transition-property: grid-template-rows;
-  }
-
-  body:has(#panel:not([inert])) {
-    grid-template: 1fr 50% / 100%;
-  }
-
-  #panel .sheet {
-    width: 100%;
-    border-top: 1px solid #000;
-    border-left: 0;
+  #panel {
+    top: auto;
+    bottom: 0;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  body {
-    transition: none;
+@media (max-height: 440px) {
+  :root {
+    --px: 1.5px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --px: calc(4px / 3);
   }
 }

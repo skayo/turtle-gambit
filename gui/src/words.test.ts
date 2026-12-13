@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turtle } from "./turtle.ts";
-import { canGetHome, fuelOf, inWords, statusOf, wayHomeOf } from "./words.ts";
+import { canGetHome, fuelOf, inWords, statusOf } from "./words.ts";
 
 function turtle(state: Partial<Turtle>): Turtle {
   return {
@@ -43,38 +43,30 @@ test("a turtle that went offline on another day says which", () => {
   assert.match(statusOf(turtle({ online: false, lastSeen }), now), /Dec 12/);
 });
 
-test("the way home is counted in moves", () => {
+test("fuel is compared with the way home, in moves", () => {
   const home = { x: 10, y: -4, z: 1 };
 
-  assert.equal(wayHomeOf(turtle({ home })), "15 moves away");
   assert.equal(
-    wayHomeOf(turtle({ home: { x: 0, y: 1, z: 0 } })),
-    "1 move away",
+    fuelOf(turtle({ home, fuel: 2703 })),
+    "2,703 moves, 15 to get home",
   );
-  assert.equal(wayHomeOf(turtle({ home: { x: 0, y: 0, z: 0 } })), "here");
-  assert.equal(wayHomeOf(turtle({ home: null })), undefined);
+  assert.equal(fuelOf(turtle({ home, fuel: 1 })), "1 move, 15 to get home");
+  assert.equal(fuelOf(turtle({ home: null, fuel: 0 })), "0 moves");
 });
 
-test("fuel says when it's too little to get home", () => {
+test("a turtle can get home on just enough fuel", () => {
   const home = { x: 0, y: 0, z: 15 };
-  const low = turtle({ home, fuel: 14 });
 
-  assert.equal(fuelOf(turtle({ home, fuel: 2703 })), "2,703 moves");
   assert.equal(canGetHome(turtle({ home, fuel: 15 })), true);
-  assert.equal(canGetHome(low), false);
-  assert.equal(fuelOf(low), "14 moves, too few to get home");
-  assert.equal(fuelOf(turtle({ home: null, fuel: 0 })), "0 moves");
+  assert.equal(canGetHome(turtle({ home, fuel: 14 })), false);
+  assert.equal(canGetHome(turtle({ home: null, fuel: 0 })), true);
 });
 
 test("totals name only what the turtle has done", () => {
   assert.equal(inWords({ moves: 0, dug: 0, placed: 0 }), "nothing yet");
-  assert.equal(inWords({ moves: 1, dug: 0, placed: 0 }), "1 move so far");
+  assert.equal(inWords({ moves: 1, dug: 0, placed: 0 }), "1 move");
   assert.equal(
-    inWords({ moves: 845, dug: 1312, placed: 0 }),
-    "845 moves and 1,312 blocks dug so far",
-  );
-  assert.equal(
-    inWords({ moves: 2, dug: 1, placed: 1 }),
-    "2 moves, 1 block dug, and 1 block placed so far",
+    inWords({ moves: 845, dug: 1312, placed: 1 }),
+    "845 moves, 1,312 blocks dug, 1 block placed",
   );
 });
