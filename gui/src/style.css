@@ -3,6 +3,7 @@
   --gray: #595959;
   --line: #d9d9d9;
   --bad: #c22217;
+  --over-map: rgb(0 0 0 / 65%);
 }
 
 * {
@@ -38,8 +39,7 @@ body:has(#panel:not([inert])) {
   color: #fff;
 }
 
-:focus-visible,
-label:has(:focus-visible) {
+:focus-visible {
   outline: 2px solid #000;
   outline-offset: 3px;
 }
@@ -48,6 +48,12 @@ main {
   position: relative;
   min-width: 0;
   overflow: hidden;
+  background: #20242c;
+  color: #fff;
+}
+
+main :focus-visible {
+  outline-color: #fff;
 }
 
 #map {
@@ -64,9 +70,9 @@ main {
   top: 0;
   left: 0;
   padding: 2px 8px;
-  border: 1px solid #000;
-  background: #fff;
-  color: #000;
+  border: 0;
+  background: var(--over-map);
+  color: inherit;
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -74,12 +80,12 @@ main {
 }
 
 .turtle-tag:hover {
-  background: #eee;
+  background: #000;
 }
 
 .turtle-tag[aria-expanded="true"] {
-  background: #000;
-  color: #fff;
+  background: #fff;
+  color: #000;
 }
 
 .block-label {
@@ -87,8 +93,7 @@ main {
   top: 0;
   left: 0;
   padding: 4px 8px;
-  background: #000;
-  color: #fff;
+  background: var(--over-map);
   white-space: nowrap;
   pointer-events: none;
   transform: translate(16px, 16px);
@@ -115,8 +120,7 @@ main {
   top: 16px;
   left: 16px;
   padding: 4px 8px;
-  background: #fff;
-  color: var(--gray);
+  background: var(--over-map);
 }
 
 #sample a {
@@ -126,7 +130,6 @@ main {
 }
 
 #sample a[aria-current] {
-  color: #000;
   text-decoration: none;
 }
 
