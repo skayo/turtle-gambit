@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS turtles (
     equipment TEXT,
     totals TEXT,
     stopped INTEGER NOT NULL DEFAULT 0,
+    parked INTEGER NOT NULL DEFAULT 0,
     last_seen REAL
 );
 CREATE TABLE IF NOT EXISTS commands (
@@ -41,10 +42,32 @@ CREATE TABLE IF NOT EXISTS jobs (
     state TEXT NOT NULL,
     problem TEXT,
     started REAL,
-    ended REAL
+    ended REAL,
+    goal INTEGER
 );
 CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
+CREATE TABLE IF NOT EXISTS goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    state TEXT NOT NULL,
+    started REAL NOT NULL,
+    ended REAL
+);
 """
+
+# An older database lacks these.
+NEWER_COLUMNS = {
+    "turtles": [
+        "home TEXT",
+        "slots TEXT",
+        "selected TEXT",
+        "equipment TEXT",
+        "totals TEXT",
+        "parked INTEGER NOT NULL DEFAULT 0",
+    ],
+    "jobs": ["goal INTEGER"],
+}
 
 
 class Totals(Struct):
@@ -77,6 +100,8 @@ class State(Struct):
     equipment: Equipment = Equipment()
     totals: Totals = msgspec.field(default_factory=Totals)
     stopped: bool = False
+    parked: bool = False
+    """Whether it waits for a person, since its job failed or was cancelled. Until then, no goal gives it a job."""
     last_seen: float | None = None
 
 
@@ -103,10 +128,21 @@ class Job(Struct):
     """Why the job failed or was cut off."""
     started: float | None = None
     ended: float | None = None
+    goal: int | None = None
+    """The goal that gave the job, or None for one that a person started."""
+
+
+class Goal(Struct):
+    id: int
+    name: str
+    arguments: dict[str, Any]
+    state: Literal["active", "done", "dropped"]
+    started: float
+    ended: float | None = None
 
 
 class Store:
-    """The state of every turtle, its jobs, and the log of every command and its result."""
+    """The state of every turtle, its jobs, the goals, and the log of every command and its result."""
 
     def __init__(self, path: Path, feed: Feed):
         self._feed = feed
@@ -114,15 +150,15 @@ class Store:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = NORMAL")
         self._db.executescript(SCHEMA)
-        # An older database lacks the newer columns.
-        columns = [name for _, name, *_ in self._db.execute("PRAGMA table_info(turtles)")]
-        for column in ("home", "slots", "selected", "equipment", "totals"):
-            if column not in columns:
-                self._db.execute(f"ALTER TABLE turtles ADD COLUMN {column} TEXT")
+        for table, columns in NEWER_COLUMNS.items():
+            present = [name for _, name, *_ in self._db.execute(f"PRAGMA table_info({table})")]
+            for column in columns:
+                if column.split()[0] not in present:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
     def states(self) -> list[State]:
         rows = self._db.execute(
-            "SELECT id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen "
+            "SELECT id, position, home, fuel, slots, selected, equipment, totals, stopped, parked, last_seen "
             "FROM turtles ORDER BY id"
         )
         return [
@@ -136,16 +172,17 @@ class Store:
                 _decode(equipment, Equipment) or Equipment(),
                 _decode(totals, Totals) or Totals(),
                 bool(stopped),
+                bool(parked),
                 last_seen,
             )
-            for id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen in rows
+            for id, position, home, fuel, slots, selected, equipment, totals, stopped, parked, last_seen in rows
         ]
 
     def save(self, state: State) -> None:
         self._db.execute(
             "INSERT OR REPLACE INTO turtles "
-            "(id, position, home, fuel, slots, selected, equipment, totals, stopped, last_seen) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, position, home, fuel, slots, selected, equipment, totals, stopped, parked, last_seen) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 state.id,
                 _encode(state.position),
@@ -156,6 +193,7 @@ class Store:
                 _encode(state.equipment),
                 _encode(state.totals),
                 state.stopped,
+                state.parked,
                 state.last_seen,
             ),
         )
@@ -182,13 +220,13 @@ class Store:
     def last_commands(self, turtle: int, count: int) -> list[LoggedCommand]:
         return self._commands("WHERE turtle = ? ORDER BY id DESC LIMIT ?", turtle, count)
 
-    def add_job(self, turtle: int, script: str, arguments: dict[str, Any]) -> Job:
+    def add_job(self, turtle: int, script: str, arguments: dict[str, Any], goal: int | None) -> Job:
         cursor = self._db.execute(
-            "INSERT INTO jobs (turtle, script, arguments, state) VALUES (?, ?, ?, 'waiting')",
-            (turtle, script, _encode(arguments)),
+            "INSERT INTO jobs (turtle, script, arguments, state, goal) VALUES (?, ?, ?, 'waiting', ?)",
+            (turtle, script, _encode(arguments), goal),
         )
         assert cursor.lastrowid is not None
-        return Job(cursor.lastrowid, turtle, script, arguments)
+        return Job(cursor.lastrowid, turtle, script, arguments, goal=goal)
 
     def save_job(self, job: Job) -> None:
         self._db.execute(
@@ -206,8 +244,37 @@ class Store:
     def last_started_job(self, turtle: int) -> Job | None:
         return next(self._jobs("WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1", turtle), None)
 
+    def last_started_for(self, goal: int, turtle: int) -> Job | None:
+        """The last job that a goal gave a turtle."""
+        which = "WHERE goal = ? AND turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1"
+        return next(self._jobs(which, goal, turtle), None)
+
     def unfinished_jobs(self) -> list[Job]:
         return list(self._jobs("WHERE state IN ('waiting', 'running')"))
+
+    def count_done(self, goal: int) -> int:
+        """How many jobs of a goal are done."""
+        [(count,)] = self._db.execute("SELECT count(*) FROM jobs WHERE goal = ? AND state = 'done'", (goal,))
+        return count
+
+    def add_goal(self, name: str, arguments: dict[str, Any]) -> Goal:
+        goal = Goal(0, name, arguments, "active", time.time())
+        cursor = self._db.execute(
+            "INSERT INTO goals (name, arguments, state, started) VALUES (?, ?, ?, ?)",
+            (goal.name, _encode(goal.arguments), goal.state, goal.started),
+        )
+        assert cursor.lastrowid is not None
+        goal.id = cursor.lastrowid
+        return goal
+
+    def save_goal(self, goal: Goal) -> None:
+        self._db.execute("UPDATE goals SET state = ?, ended = ? WHERE id = ?", (goal.state, goal.ended, goal.id))
+
+    def active_goals(self) -> list[Goal]:
+        return self._goals("WHERE state = 'active' ORDER BY id")
+
+    def last_goals(self, count: int) -> list[Goal]:
+        return self._goals("ORDER BY id DESC LIMIT ?", count)
 
     def _end_command(self, id: int, column: str, value: str | None) -> None:
         [(turtle,)] = self._db.execute(f"UPDATE commands SET {column} = ? WHERE id = ? RETURNING turtle", (value, id))
@@ -222,12 +289,16 @@ class Store:
 
     def _jobs(self, which: str, *values: int) -> Iterator[Job]:
         rows = self._db.execute(
-            f"SELECT id, turtle, script, arguments, state, problem, started, ended FROM jobs {which}", values
+            f"SELECT id, turtle, script, arguments, state, problem, started, ended, goal FROM jobs {which}", values
         )
         return (
             Job(id, turtle, script, msgspec.json.decode(arguments), *rest)
             for id, turtle, script, arguments, *rest in rows
         )
+
+    def _goals(self, which: str, *values: int) -> list[Goal]:
+        rows = self._db.execute(f"SELECT id, name, arguments, state, started, ended FROM goals {which}", values)
+        return [Goal(id, name, msgspec.json.decode(arguments), *rest) for id, name, arguments, *rest in rows]
 
 
 def _encode(value: Any) -> str | None:

@@ -1,0 +1,55 @@
+# Writing a goal
+
+A goal is a Python function that names the jobs that are still left, in a file of the same name in `goals/`.
+Read `docs/scripts.md` first, since a goal hands out scripts.
+
+```python
+# goals/look_around.py
+from collections.abc import Iterator
+
+from scripts.go_home import go_home
+from scripts.go_to import go_to
+from server.goals import NextJob, job
+from server.script import Turtle
+
+
+def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
+    """Looks at four places around home from a height, and brings the turtle back."""
+    x, _, z = turtle.home.place
+    for place in [(x + 20, y, z), (x, y, z + 20), (x - 20, y, z), (x, y, z - 20)]:
+        if turtle.map.at(place) is None:
+            yield job(go_to, *place)
+    if turtle.position != turtle.home:
+        yield job(go_home)
+```
+
+`turtles goal look_around 90` sets it, `turtles goals` shows how far each goal is, and `turtles drop 3` ends goal 3.
+`job` takes the script, and then the values for its parameters after the turtle.
+
+## What happens to it
+
+- Whenever a turtle is idle, the control server runs the function for that turtle and starts the first job it names that no turtle is on.
+  So several turtles can share a goal.
+- The goal is done once it names no job for any idle turtle, none of its jobs is running, and no turtle left one of its jobs unfinished.
+- The function runs anew each time, and nothing tells it which jobs are done.
+  It has to find out what is left from what it can see, such as `turtle.map`, `turtle.position`, `turtle.fuel`, and `turtle.slots`.
+  So name a job only while its work is not visible there yet.
+  A goal that names the job its turtle has just done would go on forever, so the control server waits 5 minutes before it gives that job again, and `turtles goals` says so.
+- It only names jobs, so a call that commands the turtle, such as `turtle.forward()`, fails.
+- It has 20 seconds to name a job, and after a longer one it rests for a minute.
+- Of several goals, the one that was set first gives out its jobs first.
+
+## When something goes wrong
+
+- **A job that fails or is cancelled** parks its turtle, and no goal gives it a job until `turtles resume`, not even one that is set later.
+  A person can still run jobs on it.
+  The job stays with that turtle until then, so that a job nobody can do does not park one turtle after another.
+- **A job that is cut off**, because its turtle lost its connection or the control server stopped, parks nothing.
+  As soon as the turtle is back, it goes on with that job, unless another turtle took it over.
+- **A bug in the goal** shows in `turtles goals`.
+  The control server keeps trying, so the goal carries on once its file is fixed.
+
+## Testing one
+
+`tests/test_in_minecraft.py` has a goal that a real turtle reaches on the private Minecraft server, and `docs/testing.md` says how to run it.
+Keep a goal that holds something private, such as where a base is, in `~/.turtle-gambit/goals/`.

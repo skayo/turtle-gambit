@@ -1,13 +1,10 @@
 import asyncio
 import concurrent.futures
-import ctypes
 import logging
 import threading
 import time
-import traceback
 from collections import defaultdict, deque
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import msgspec
@@ -15,9 +12,10 @@ import msgspec
 from server.connection import CommandFailed, ConnectionLost
 from server.fleet import Turtle, TurtleStopped
 from server.map import Map
-from server.script import FOLDERS, JobRefused, Script, ScriptFailed, arguments_for, load
+from server.script import JobRefused, Script, ScriptFailed, arguments_for, load, where_it_broke
 from server.script import Turtle as ScriptTurtle
 from server.store import Job, JobState, Store
+from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
 
@@ -41,8 +39,12 @@ class Jobs:
             store.save_job(job)
 
     async def start(self, turtle: Turtle, name: str, values: list[Any], options: dict[str, Any]) -> Job:
-        script = await asyncio.to_thread(load, name)
-        job = self._store.add_job(turtle.state.id, name, arguments_for(script, values, options))
+        script = await asyncio.to_thread(load, "scripts", name)
+        return self.add(turtle, name, script, arguments_for(script, values, options))
+
+    def add(self, turtle: Turtle, name: str, script: Script, arguments: dict[str, Any], goal: int | None = None) -> Job:
+        """Starts a script that is loaded, or puts it in line."""
+        job = self._store.add_job(turtle.state.id, name, arguments, goal)
         run = _Run(job, script, turtle, self._map, self._store, self._move_up)
         line = self._lines[turtle.state.id]
         line.append(run)
@@ -75,6 +77,10 @@ class Jobs:
         line = self._lines[turtle.state.id]
         return line[0].job if line else None
 
+    def unfinished(self) -> list[Job]:
+        """The jobs of every turtle that are running or waiting in line."""
+        return [run.job for line in self._lines.values() for run in line]
+
     def described(self, turtle: Turtle) -> dict[str, Any]:
         """All that is known about a turtle, for the programs outside the control server."""
         return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": self._job_of(turtle)}
@@ -82,7 +88,9 @@ class Jobs:
     def _job_of(self, turtle: Turtle) -> Job | None:
         """The job a turtle is busy with, the one that failed and left it parked, or the one that was cut off."""
         job = self._store.last_started_job(turtle.state.id)
-        return job if job is not None and job.state in ("running", "failed", "cut off") else None
+        if job is None or (job.state == "failed" and not turtle.state.parked):
+            return None
+        return job if job.state in ("running", "failed", "cut off") else None
 
     def _move_up(self, ended: Job) -> None:
         line = self._lines[ended.turtle]
@@ -94,10 +102,6 @@ class Jobs:
             line.clear()
         elif line:
             line[0].begin()
-
-
-class _Interrupted(BaseException):
-    """Raised inside a script to end it. A script's `except Exception` does not catch it."""
 
 
 class _Run:
@@ -132,10 +136,7 @@ class _Run:
         if self._pause is not None:
             self._pause.cancel()
         # A script that is busy with something other than a command has to be interrupted.
-        if self._thread.ident is not None and self._thread.is_alive():
-            ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                ctypes.c_ulong(self._thread.ident), ctypes.py_object(_Interrupted)
-            )
+        interrupt(self._thread)
 
     def _end(self, state: JobState, problem: str | None = None) -> None:
         if self.job.state != "running":
@@ -143,13 +144,15 @@ class _Run:
         self.job.state, self.job.problem, self.job.ended = state, problem, time.time()
         log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
         self._store.save_job(self.job)
+        if state in ("failed", "cancelled"):
+            self._turtle.park()
         self._when_ended(self.job)
 
     def _work(self) -> None:
         """Runs in the script's thread."""
         try:
             self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
-        except _Interrupted:
+        except Interrupted:
             return
         except ConnectionLost as loss:
             outcome: tuple[JobState, str | None] = "cut off", str(loss)
@@ -157,7 +160,7 @@ class _Run:
             outcome = "failed", str(failure)
         except BaseException as bug:
             log.exception("job %d ran into a bug in its script", self.job.id)
-            outcome = "failed", _where_it_broke(bug)
+            outcome = "failed", where_it_broke(bug)
         else:
             outcome = "done", None
         self._loop.call_soon_threadsafe(self._end, *outcome)
@@ -167,7 +170,7 @@ class _Run:
         try:
             return asyncio.run_coroutine_threadsafe(self._send(action, arguments, look), self._loop).result()
         except concurrent.futures.CancelledError:
-            raise _Interrupted from None
+            raise Interrupted from None
 
     async def _send(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         while True:
@@ -181,10 +184,3 @@ class _Run:
                 return await self._turtle.command(action, arguments, look=look)
             except TurtleStopped:
                 continue
-
-
-def _where_it_broke(bug: BaseException) -> str:
-    frames = traceback.extract_tb(bug.__traceback__)
-    in_scripts = [frame for frame in frames if Path(frame.filename).parent in FOLDERS]
-    frame = (in_scripts or frames)[-1]
-    return f"{type(bug).__name__} in {Path(frame.filename).name}, line {frame.lineno}: {bug}"

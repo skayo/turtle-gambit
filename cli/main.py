@@ -59,6 +59,23 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(run=_jobs)
 
     command = commands.add_parser(
+        "goal",
+        help="set a goal, which gives idle turtles jobs until it is reached",
+        description="GOAL is a file in goals/. A turtle whose job fails waits until `turtles resume`, and one that loses "
+        "its connection carries on once it is back.",
+    )
+    command.add_argument("goal", metavar="GOAL")
+    command.add_argument("arguments", nargs="*", metavar="ARGUMENT", help="such as 120 -40 167 7 26")
+    command.set_defaults(run=_set_goal)
+
+    command = commands.add_parser("goals", help="show the last goals, and how far they are")
+    command.set_defaults(run=_goals)
+
+    command = commands.add_parser("drop", help="end a goal, and let the jobs it has under way finish")
+    command.add_argument("id", type=int, metavar="ID")
+    command.set_defaults(run=_drop)
+
+    command = commands.add_parser(
         "position",
         help="tell a turtle where it is",
         description="Look at the turtle in the game with F3 open. The lines under Targeted Block show its coordinates "
@@ -81,7 +98,7 @@ def _parser() -> argparse.ArgumentParser:
 
     for switch, help in {
         "stop": "stop a turtle, or every turtle, until it is resumed",
-        "resume": "let a stopped turtle, or every turtle, carry on",
+        "resume": "let a turtle that was stopped or whose job failed carry on, or every such turtle",
     }.items():
         command = commands.add_parser(switch, help=help)
         command.add_argument("id", type=int, metavar="ID", nargs="?")
@@ -137,13 +154,7 @@ def _send(asked: argparse.Namespace) -> int:
 
 
 def _run(asked: argparse.Namespace) -> int:
-    options = dict(argument.split("=", 1) for argument in asked.arguments if "=" in argument)
-    body = {
-        "script": asked.script,
-        "arguments": [_argument(argument) for argument in asked.arguments if "=" not in argument],
-        "options": {name: _argument(value) for name, value in options.items()},
-    }
-    job = _request("POST", f"/turtles/{asked.id}/jobs", body)
+    job = _request("POST", f"/turtles/{asked.id}/jobs", {"script": asked.script} | _given(asked.arguments))
     print(_job(job))
     if not asked.wait:
         return 0
@@ -162,6 +173,26 @@ def _cancel(asked: argparse.Namespace) -> int:
 def _jobs(asked: argparse.Namespace) -> int:
     for job in _request("GET", "/jobs"):
         print(_job(job))
+    return 0
+
+
+def _set_goal(asked: argparse.Namespace) -> int:
+    goal = _request("POST", "/goals", {"goal": asked.goal} | _given(asked.arguments))
+    print(f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}, is set")
+    for id in goal["held_back"]:
+        print(f"turtle {id} waits for `turtles resume {id}`, since its last job ended early")
+    return 0
+
+
+def _goals(asked: argparse.Namespace) -> int:
+    for goal in _request("GET", "/goals"):
+        print(_goal(goal))
+    return 0
+
+
+def _drop(asked: argparse.Namespace) -> int:
+    goal = _request("POST", f"/goals/{asked.id}/drop")
+    print(f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}, is dropped")
     return 0
 
 
@@ -211,9 +242,11 @@ def _described(turtle: dict[str, Any]) -> str:
         parts.append(f"fuel {turtle['fuel']}")
     job = turtle["job"]
     if job and job["state"] == "running":
-        parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job)}")
+        parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job['script'], job['arguments'])}")
     elif job:
         parts.append(f"{'needs help' if job['state'] == 'failed' else 'was cut off'}: {job['problem']}")
+    if turtle["held_back"] and not (job and job["state"] == "running"):
+        parts.append(f"waits for `turtles resume {turtle['id']}`")
     if not turtle["online"] and turtle["last_seen"] is not None:
         parts.append(f"last seen {_time(turtle['last_seen'])}")
     return ", ".join(parts)
@@ -224,11 +257,36 @@ def _job(job: dict[str, Any]) -> str:
         "" if job["started"] is None or job["ended"] is None else f" after {job['ended'] - job['started']:.1f} seconds"
     )
     problem = f": {job['problem']}" if job["problem"] else ""
-    return f"job {job['id']} on turtle {job['turtle']}, {_call(job)}, {job['state']}{took}{problem}"
+    call = _call(job["script"], job["arguments"])
+    goal = f", for goal {job['goal']}" if job["goal"] else ""
+    return f"job {job['id']} on turtle {job['turtle']}{goal}, {call}, {job['state']}{took}{problem}"
 
 
-def _call(job: dict[str, Any]) -> str:
-    return " ".join([job["script"], *(f"{name}={json.dumps(value)}" for name, value in job["arguments"].items())])
+def _goal(goal: dict[str, Any]) -> str:
+    jobs_done = f"{goal['jobs_done']} job{'' if goal['jobs_done'] == 1 else 's'} done"
+    parts = [f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}", jobs_done]
+    if goal["state"] != "active":
+        parts.append(f"{goal['state']} at {_time(goal['ended'])}")
+    elif goal["problem"]:
+        parts.append(f"cannot go on: {goal['problem']}")
+    elif goal["turtles"]:
+        parts.append(f"under way on turtle {', '.join(map(str, goal['turtles']))}")
+    else:
+        parts.append("waiting for an idle turtle")
+    return ", ".join(parts)
+
+
+def _given(arguments: list[str]) -> dict[str, Any]:
+    """Splits what comes after the name of a script or a goal into values in order and values by name."""
+    options = dict(argument.split("=", 1) for argument in arguments if "=" in argument)
+    return {
+        "arguments": [_argument(argument) for argument in arguments if "=" not in argument],
+        "options": {name: _argument(value) for name, value in options.items()},
+    }
+
+
+def _call(name: str, arguments: dict[str, Any]) -> str:
+    return " ".join([name, *(f"{name}={json.dumps(value)}" for name, value in arguments.items())])
 
 
 def _home_of(turtle: dict[str, Any]) -> str:

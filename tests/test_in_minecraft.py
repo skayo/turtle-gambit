@@ -314,6 +314,32 @@ async def test_a_mine_that_cannot_go_on_comes_home_and_says_why(control_server: 
     assert_map_matches(control_server, minecraft)
 
 
+async def test_a_goal_digs_its_mine_by_itself_whatever_cuts_it_off(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 4, -40, 4)
+    minecraft.run("fill 5 -60 5 24 -44 24 minecraft:deepslate")
+    for x, y, z in [(8, -53, 14), (8, -52, 14), (11, -55, 16), (14, -54, 18), (17, -53, 12)]:
+        minecraft.run(f"setblock {x} {y} {z} minecraft:deepslate_iron_ore")
+    await control_server.turtles("goal", "strip_mine", 8, 8, 18, 20, -54)
+
+    # Each of these cuts its job off, and nobody gives it another command.
+    await asyncio.sleep(25)
+    await control_server.crash()
+    await control_server.start()
+    await asyncio.sleep(25)
+    await unload(minecraft)
+    await control_server.wait_for("running dig_strip", seconds=60)
+    minecraft.run("tick rate 200")
+
+    async with asyncio.timeout(120):
+        while "done at" not in (goals := (await control_server.turtles("goals")).text):
+            assert "cannot go on" not in goals
+            await asyncio.sleep(0.5)
+    assert "cut off" in (await control_server.turtles("jobs")).text
+    assert minecraft.turtle_is_at(7, 4, -40, 4, "north")
+    assert "5 minecraft:raw_iron" in (await control_server.turtles("show", 7)).text
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 8)
     for _ in range(3):

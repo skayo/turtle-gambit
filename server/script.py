@@ -4,13 +4,15 @@ import importlib
 import inspect
 import sys
 import threading
+import traceback
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, get_type_hints
+from typing import Any, Literal, get_type_hints
 
 import msgspec
 
+import goals
 import scripts
 from server import config, fleet
 from server.connection import CommandFailed
@@ -18,8 +20,8 @@ from server.fleet import CannotDig, InventoryFull, NothingToDig
 from server.map import Map
 from server.messages import AIR, Block, Move, Position, Stack, failure_in
 
-# The second folder is for scripts that hold something private, since the repo is public.
-FOLDERS = [Path(__file__).parent.parent / "scripts", config.home() / "scripts"]
+# The second folder of each is for what holds something private, since the repo is public.
+FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for kind in ("scripts", "goals")}
 
 GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
@@ -200,22 +202,30 @@ class Turtle:
 _loading = threading.Lock()
 
 
-def load(name: str) -> Script:
-    """Reads a script and every script it calls anew, so that a change to one takes no restart."""
-    names = sorted(path.stem for folder in FOLDERS for path in folder.glob("*.py") if path.stem != "__init__")
+def load(kind: Literal["scripts", "goals"], name: str) -> Callable[..., Any]:
+    """Reads a script or a goal and every script it calls anew, so that a change to one takes no restart."""
+    names = sorted(path.stem for folder in FOLDERS[kind] for path in folder.glob("*.py") if path.stem != "__init__")
     if name not in names:
-        raise JobRefused(f"there is no script called {name}, only {', '.join(names)}")
+        raise JobRefused(f"there is no {kind[:-1]} called {name}, only {', '.join(names)}")
     with _loading:
-        scripts.__path__ = [str(folder) for folder in FOLDERS]
-        for module in [module for module in sys.modules if module.startswith("scripts.")]:
+        for package in (scripts, goals):
+            package.__path__ = [str(folder) for folder in FOLDERS[package.__name__]]
+        for module in [module for module in sys.modules if module.startswith(("scripts.", "goals."))]:
             del sys.modules[module]
         importlib.invalidate_caches()
         try:
-            script = getattr(importlib.import_module(f"scripts.{name}"), name)
-        # A script that exits here would otherwise take the control server with it.
+            return getattr(importlib.import_module(f"{kind}.{name}"), name)
+        # One that exits here would otherwise take the control server with it.
         except BaseException as problem:
             raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
-    return script
+
+
+def where_it_broke(bug: BaseException) -> str:
+    """Names the line of the script or the goal that a bug is in."""
+    frames = traceback.extract_tb(bug.__traceback__)
+    folders = [folder for folders in FOLDERS.values() for folder in folders]
+    frame = ([frame for frame in frames if Path(frame.filename).parent in folders] or frames)[-1]
+    return f"{type(bug).__name__} in {Path(frame.filename).name}, line {frame.lineno}: {bug}"
 
 
 def arguments_for(script: Script, values: list[Any], options: dict[str, Any]) -> dict[str, Any]:

@@ -69,6 +69,7 @@ class ControlServer:
         self._log = home / "control-server.log"
         self.home = home
         (home / "scripts").mkdir()
+        (home / "goals").mkdir()
         (home / "config.toml").write_text(
             f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\npage_port = {self._page_port}\n',
         )
@@ -112,6 +113,9 @@ class ControlServer:
 
     def write_script(self, name: str, text: str) -> None:
         (self.home / f"scripts/{name}.py").write_text(text)
+
+    def write_goal(self, name: str, text: str) -> None:
+        (self.home / f"goals/{name}.py").write_text(text)
 
     async def wait_for(self, pattern: str, seconds: float = 10) -> str:
         """Returns the first line of `turtles list` that matches."""

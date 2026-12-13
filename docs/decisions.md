@@ -47,6 +47,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - Resuming a stopped turtle carries on with its job, so that stopping one to look at it loses no work, and `turtles cancel` ends a job for good.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - The top layer of work is called a goal, since the name "order" was unclear.
+- A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.
+- A turtle whose job failed gets no job from a goal until a person resumes it, since something needs a look, while one that lost its connection carries on by itself.
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
 - Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.

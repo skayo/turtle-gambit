@@ -1,0 +1,203 @@
+"""Hands the jobs that goals name to idle turtles. `docs/goals.md` says how to write a goal."""
+
+import asyncio
+import logging
+import time
+from typing import Any, Literal
+
+import msgspec
+from msgspec import Struct
+
+from server.connection import CommandFailed
+from server.fleet import Fleet, Turtle
+from server.jobs import Jobs
+from server.script import JobRefused, Script, ScriptFailed, arguments_for, load, where_it_broke
+from server.script import Turtle as ScriptTurtle
+from server.store import Goal, Job, Store
+from server.threads import Interrupted, in_a_thread
+
+log = logging.getLogger(__name__)
+
+# All in seconds.
+BETWEEN_ROUNDS = 1.0
+LONGEST_THOUGHT = 20.0
+REST_AFTER_THAT = 60.0  # so that one slow goal leaves time for the others
+BETWEEN_REPEATS = 300.0
+
+
+class NextJob(Struct, frozen=True):
+    """A job that a goal names: a script, and what to run it with."""
+
+    script: str
+    arguments: dict[str, Any]
+
+
+def job(script: Script, *values: Any, **options: Any) -> NextJob:
+    """Names a job, with the values for the script's parameters after the turtle."""
+    return NextJob(script.__name__, msgspec.to_builtins(arguments_for(script, list(values), options)))
+
+
+class Goals:
+    """Asks each goal for its next jobs, gives them to idle turtles, and ends a goal that has none left."""
+
+    def __init__(self, store: Store, fleet: Fleet, jobs: Jobs):
+        self._store = store
+        self._fleet = fleet
+        self._jobs = jobs
+        self._active = store.active_goals()
+        self._problems: dict[int, str] = {}
+        """Why a goal can name no job right now."""
+        self._resting_until: dict[int, float] = {}
+
+    async def set(self, name: str, values: list[Any], options: dict[str, Any]) -> Goal:
+        function = await asyncio.to_thread(load, "goals", name)
+        goal = self._store.add_goal(name, arguments_for(function, values, options))
+        self._active.append(goal)
+        return goal
+
+    def drop(self, id: int) -> Goal:
+        """Ends a goal. A job that it gave runs on to its end."""
+        for goal in self._active:
+            if goal.id == id:
+                self._end(goal, "dropped")
+                return goal
+        raise JobRefused(f"no goal {id} is under way")
+
+    def last(self, count: int) -> list[dict[str, Any]]:
+        return [
+            msgspec.structs.asdict(goal)
+            | {
+                "problem": self._problems.get(goal.id),
+                "jobs_done": self._store.count_done(goal.id),
+                "turtles": [job.turtle for job in self._unfinished(goal)],
+            }
+            for goal in self._store.last_goals(count)
+        ]
+
+    def hold_back(self, turtle: Turtle) -> bool:
+        """Whether the goals give this turtle no job until a person resumes it."""
+        return turtle.state.parked and bool(self._active)
+
+    async def hand_out_jobs(self) -> None:
+        """Goes on until it is cancelled."""
+        while True:
+            for goal in list(self._active):
+                if time.time() >= self._resting_until.get(goal.id, 0):
+                    try:
+                        await self._hand_out(goal)
+                    except Exception:
+                        log.exception("handing out the jobs of goal %d ran into a bug", goal.id)
+            await asyncio.sleep(BETWEEN_ROUNDS)
+
+    async def _hand_out(self, goal: Goal) -> None:
+        idle = [turtle for turtle in self._fleet if self._is_idle(turtle)]
+        if not idle:
+            return
+        # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
+        has_more, problem = bool(self._unfinished(goal)), None
+        for turtle in idle:
+            try:
+                has_more |= await self._give_a_job(goal, turtle)
+            except TimeoutError:
+                problem = f"it took longer than {LONGEST_THOUGHT:g} seconds to name a job"
+                self._resting_until[goal.id] = time.time() + REST_AFTER_THAT
+                break
+            except (CommandFailed, ScriptFailed, JobRefused) as failure:
+                problem = str(failure)
+        self._note(goal, problem)
+        has_more = has_more or any(self._left_off(goal, turtle) for turtle in self._fleet if turtle not in idle)
+        if not has_more and problem is None and goal in self._active:
+            self._end(goal, "done")
+
+    async def _give_a_job(self, goal: Goal, turtle: Turtle) -> bool:
+        """Starts the goal's next job on the turtle, and returns whether the goal has any left for it."""
+        taken = [_named(job) for job in self._taken()]
+        left_off = self._left_off(goal, turtle)
+        if left_off is not None and left_off.state == "cut off" and _named(left_off) not in taken:
+            next_job = _named(left_off)
+        else:
+            next_job, has_more = await in_a_thread(lambda: self._name_next(goal, turtle, taken), LONGEST_THOUGHT)
+            if next_job is None:
+                return has_more
+            self._refuse_to_repeat(goal, turtle, next_job)
+        script = await asyncio.to_thread(load, "scripts", next_job.script)
+        arguments = arguments_for(script, [], next_job.arguments)
+        # A person can have dropped the goal in the meantime, or given the turtle something else to do.
+        if goal in self._active and self._is_idle(turtle):
+            self._jobs.add(turtle, next_job.script, script, arguments, goal.id)
+        return True
+
+    def _name_next(self, goal: Goal, turtle: Turtle, taken: list[NextJob]) -> tuple[NextJob | None, bool]:
+        """Runs the goal's function until it names a job that is not taken. Returns that job, and whether it named any."""
+        function = load("goals", goal.name)
+        arguments = arguments_for(function, [], goal.arguments)
+        has_more = False
+        try:
+            for job in function(ScriptTurtle(turtle, self._fleet.map, _refuse), **arguments):
+                if not isinstance(job, NextJob):
+                    raise ScriptFailed(f"it yields {job!r}, and a goal yields only what `job` returns")
+                if job not in taken:
+                    return job, True
+                has_more = True
+        except CommandFailed, ScriptFailed, JobRefused, Interrupted:
+            raise
+        except BaseException as bug:
+            raise ScriptFailed(where_it_broke(bug)) from bug
+        return None, has_more
+
+    def _taken(self) -> list[Job]:
+        """The jobs that some turtle is on, and those that failed on a turtle that still waits for a person.
+
+        Without the latter, a job that cannot be done would park one turtle after another.
+        """
+        failed = [
+            job
+            for goal in self._active
+            for turtle in self._fleet
+            if turtle.state.parked and (job := self._left_off(goal, turtle))
+        ]
+        return self._jobs.unfinished() + failed
+
+    def _left_off(self, goal: Goal, turtle: Turtle) -> Job | None:
+        """The last job that the goal gave the turtle, if it ended before it was done."""
+        job = self._store.last_started_for(goal.id, turtle.state.id)
+        return job if job is not None and job.state in ("failed", "cut off", "cancelled") else None
+
+    def _refuse_to_repeat(self, goal: Goal, turtle: Turtle, next_job: NextJob) -> None:
+        """Holds up a goal that names a job which changed nothing for it, since it would go on like that forever."""
+        last = self._store.last_started_job(turtle.state.id)
+        if last is None or last.goal != goal.id or last.state != "done" or last.ended is None:
+            return
+        if _named(last) == next_job and time.time() - last.ended < BETWEEN_REPEATS:
+            raise ScriptFailed(f"it names {next_job.script} again, which turtle {turtle.state.id} has just done")
+
+    def _unfinished(self, goal: Goal) -> list[Job]:
+        return [job for job in self._jobs.unfinished() if job.goal == goal.id]
+
+    def _is_idle(self, turtle: Turtle) -> bool:
+        state = turtle.state
+        is_ready = turtle.online and state.position is not None and not state.stopped and not state.parked
+        return is_ready and self._jobs.running(turtle) is None
+
+    def _note(self, goal: Goal, problem: str | None) -> None:
+        if problem is None:
+            self._problems.pop(goal.id, None)
+        elif problem != self._problems.get(goal.id):
+            self._problems[goal.id] = problem
+            log.warning("goal %d, %s, cannot go on: %s", goal.id, goal.name, problem)
+
+    def _end(self, goal: Goal, state: Literal["done", "dropped"]) -> None:
+        goal.state, goal.ended = state, time.time()
+        log.info("goal %d, %s, %s", goal.id, goal.name, state)
+        self._store.save_goal(goal)
+        self._active.remove(goal)
+        self._problems.pop(goal.id, None)
+        self._resting_until.pop(goal.id, None)
+
+
+def _named(job: Job) -> NextJob:
+    return NextJob(job.script, msgspec.to_builtins(job.arguments))
+
+
+def _refuse(action: str, arguments: list[Any], look: bool) -> list[Any]:
+    raise ScriptFailed(f"a goal only names jobs, so it cannot make a turtle {action}")

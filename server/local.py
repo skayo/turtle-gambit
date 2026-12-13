@@ -9,6 +9,7 @@ from msgspec import Struct
 
 from server.connection import CommandFailed
 from server.fleet import DEFAULT_LIMIT, Fleet, Turtle
+from server.goals import Goals
 from server.jobs import Jobs
 from server.messages import Position
 from server.script import JobRefused
@@ -26,8 +27,15 @@ class JobRequest(Struct):
     options: dict[str, Any] = {}
 
 
-def local_app(fleet: Fleet, jobs: Jobs) -> web.Application:
-    described = jobs.described
+class GoalRequest(Struct):
+    goal: str
+    arguments: list[Any] = []
+    options: dict[str, Any] = {}
+
+
+def local_app(fleet: Fleet, jobs: Jobs, goals: Goals) -> web.Application:
+    def described(turtle: Turtle) -> dict[str, Any]:
+        return jobs.described(turtle) | {"held_back": goals.hold_back(turtle)}
 
     def named(request: web.Request) -> Turtle:
         id = int(request.match_info["id"])
@@ -88,6 +96,18 @@ def local_app(fleet: Fleet, jobs: Jobs) -> web.Application:
             raise JobRefused(f"there is no job {id}")
         return _json(found)
 
+    async def set_goal(request: web.Request) -> web.Response:
+        asked = msgspec.json.decode(await request.read(), type=GoalRequest)
+        goal = await goals.set(asked.goal, asked.arguments, asked.options)
+        held_back = [turtle.state.id for turtle in fleet if goals.hold_back(turtle)]
+        return _json(msgspec.structs.asdict(goal) | {"held_back": held_back})
+
+    async def last_goals(request: web.Request) -> web.Response:
+        return _json(goals.last(20))
+
+    async def drop_goal(request: web.Request) -> web.Response:
+        return _json(goals.drop(int(request.match_info["id"])))
+
     async def stop(request: web.Request) -> web.Response:
         for turtle in chosen(request):
             turtle.stop()
@@ -116,6 +136,9 @@ def local_app(fleet: Fleet, jobs: Jobs) -> web.Application:
             web.post(r"/turtles/{id:-?\d+}/cancel", cancel),
             web.get("/jobs", last_jobs),
             web.get(r"/jobs/{id:\d+}", job),
+            web.get("/goals", last_goals),
+            web.post("/goals", set_goal),
+            web.post(r"/goals/{id:\d+}/drop", drop_goal),
             web.post("/stop", stop),
             web.post("/resume", resume),
             web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),

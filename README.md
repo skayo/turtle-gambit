@@ -7,8 +7,9 @@ The aim is a fleet that mines, builds, and grows itself from one turtle, by runn
 
 So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
 It also strip mines an area for hours, on the coal it finds, and stores the rest in chests.
+Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
 A web page shows the turtle on a 3D map of what it has seen.
-Everything above that, from goals to the fleet, is still to be built.
+Everything above that, from crafting to the fleet, is still to be built.
 
 ## Running it
 
@@ -31,6 +32,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    Look at the turtle with F3 open, and the lines under "Targeted Block" show all four.
    That place becomes its home.
 5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
+6. Have it strip mine an area at height Y with `uv run turtles goal strip_mine X1 Z1 X2 Z2 Y`.
 
 `uv run turtles --help` lists the other commands.
 
@@ -57,7 +59,7 @@ At `/?sample`, the page it serves plays a made up mine instead.
 
 - [`docs/design.md`](docs/design.md) says how the system is organized.
 - [`docs/decisions.md`](docs/decisions.md) holds the requirements, the reason for each choice, and the choices still open.
-- [`docs/scripts.md`](docs/scripts.md) says how to write a script for a turtle.
+- [`docs/scripts.md`](docs/scripts.md) says how to write a script for a turtle, and [`docs/goals.md`](docs/goals.md) how to write a goal.
 - [`docs/testing.md`](docs/testing.md) says how to run the tests, also against a real Minecraft server.
 - The rest of [`docs/`](docs/) holds what is known about turtles, the connection, replication, and the pack.
 - [`research/`](research/) holds the dated notes behind those docs, with their sources.

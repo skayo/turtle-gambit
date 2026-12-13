@@ -123,8 +123,13 @@ class Turtle:
         self._store.save(self.state)
 
     def resume(self) -> None:
-        self.state.stopped = False
+        self.state.stopped = self.state.parked = False
         self._resumed.set()
+        self._store.save(self.state)
+
+    def park(self) -> None:
+        """Keeps the turtle from getting jobs from goals until a person has looked at it."""
+        self.state.parked = True
         self._store.save(self.state)
 
     async def until_resumed(self) -> None:

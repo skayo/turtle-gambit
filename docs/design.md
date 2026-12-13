@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, a mine that empties and refuels its turtle, and the GUI for one turtle.
-Not built yet: goals, stopping a turtle from the GUI, and taking chosen items out of a chest.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, and the GUI for one turtle.
+Not built yet: goals and stopping a turtle in the GUI, and taking chosen items out of a chest.
 
 ## The modules
 
@@ -17,7 +17,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The control server** (`server/`, Python) makes the decisions.
   It holds every turtle's connection, runs the jobs, hands jobs from the goals to idle turtles, and checks every command before sending it.
 - **Scripts** (`scripts/`, Python) and **goals** (`goals/`, Python) are written by agents and run by the control server.
-  `docs/scripts.md` says how to write a script.
+  `docs/scripts.md` says how to write a script, and `docs/goals.md` how to write a goal.
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
@@ -47,8 +47,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - A **job** is one script running on one turtle.
   A turtle runs one job at a time, and its other jobs wait in a queue.
   Until its job ends, it takes no single commands, since a move the script did not make would put the script off.
-- A **goal**, such as "strip mine this area", produces jobs.
-  When a turtle is idle, the control server hands it the goal's next job.
+- A **goal**, such as "strip mine this area", names the jobs that are left.
+  When a turtle is idle, the control server hands it the first of them that no turtle is on, until none is left.
 
 Scripts and goals always run inside the control server, and no agent takes part while they run.
 Each job's script has a thread of its own, so one that never returns holds up no other turtle.
@@ -89,9 +89,10 @@ It has three parts:
 
 A script deals with the problems it can.
 When it cannot, the turtle parks, its status says why, and the GUI shows that it needs help.
+Goals give a parked turtle no jobs until someone resumes it.
 
 A job is cut off when its turtle loses its connection and when the control server stops.
-Nothing is wrong in the game then, so it only has to be started again.
+Nothing is wrong in the game then, so a goal carries on as soon as the turtle is back, while a job that a person started has to be started again.
 
 Either way, the jobs waiting behind it are cancelled, since they were counting on it.
 The control server never starts an agent.

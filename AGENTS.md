@@ -8,6 +8,7 @@ Read the doc for the moment you are in, before you act:
 
 - Before you write or move code, read `docs/design.md`, which names the modules and the four layers of work: command, script, job, and goal.
 - Before you write or change a script for a turtle, read `docs/scripts.md`.
+- Before you write or change a goal, read `docs/goals.md`.
 - Before you write Lua for a turtle, read `docs/turtle.md`.
 - Before you work on the connection between a turtle and the control server, read `docs/connection.md`.
 - Before you call a change to the turtle program or the control server done, read `docs/testing.md`, which says how to try it on real turtles without anyone in the game.

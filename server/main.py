@@ -7,6 +7,7 @@ from aiohttp import web
 from server import config
 from server.feed import Feed
 from server.fleet import Fleet
+from server.goals import Goals
 from server.jobs import Jobs
 from server.local import local_app
 from server.map import Map
@@ -32,7 +33,8 @@ async def serve(settings: config.Config) -> None:
     store, map = Store(database, feed), Map(database, feed)
     fleet, jobs = Fleet(store, map, feed, settings.never_dig, settings.dig_in_chunks), Jobs(store, map)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
-    local = web.AppRunner(local_app(fleet, jobs), access_log=None)
+    goals = Goals(store, fleet, jobs)
+    local = web.AppRunner(local_app(fleet, jobs, goals), access_log=None)
     # A page in a tab that sleeps doesn't hear that it's over, and would hold up the end for a minute.
     page = web.AppRunner(page_app(fleet, jobs, store, feed), access_log=None, shutdown_timeout=1)
     try:
@@ -45,7 +47,9 @@ async def serve(settings: config.Config) -> None:
         await web.TCPSite(page, "127.0.0.1", settings.page_port).start()
         log.info("listening to turtles on port %d", settings.port)
         log.info("showing them at http://localhost:%d", settings.page_port)
+        handing_out = asyncio.create_task(goals.hand_out_jobs())
         await stopped.wait()
+        handing_out.cancel()
     finally:
         jobs.close()
         for turtle in fleet:

@@ -39,6 +39,7 @@ The turtle program needs none, since the control server sends nothing while the 
 - That is 2.5 blocks per second through open space, and 1.25 when tunneling, since each block then takes a dig and a move.
 - Looking at one side takes a tick, once the animation is over.
   On the private Minecraft server, looking in front, above, and below added 0.19 seconds to a move.
+- On the pack's server, a turtle that looks around took 1.04 seconds for each block of a tunnel.
 - A turtle refuses new calls once more than 16 are queued.
 - All computers on the server share one Lua thread and 10 milliseconds of the main thread per tick, so every turtle slows down as the fleet grows.
 
@@ -77,6 +78,7 @@ The turtle program needs none, since the control server sends nothing while the 
 
 - Every ore of the game itself has the tag `c:ores` in what `turtle.inspect()` returns.
   In the pack's files, so do the other mods' ores, except a few that only have one below it, such as `c:ores/allthemodium`.
+  On the pack's server, each of the 13 kinds of ore that a turtle met by 2026-12-13 had it, from 8 mods.
 - A block is a peripheral to a turtle beside it if it is a turtle or a computer, or if it holds items, fluids, or energy.
   That goes for a chest, a furnace, and a hopper, and not for an ender chest.
   `turtle.inspect()` does not tell, so the turtle program asks `peripheral.isPresent` and adds the tag `turtle-gambit:peripheral`.
