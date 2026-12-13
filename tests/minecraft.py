@@ -85,7 +85,7 @@ class Minecraft:
         self.run(f"setblock {x} {y} {z} computercraft:turtle_normal[facing=north]{kept}")
 
     def fill_turtle(self, x: int, y: int, z: int, **slots: str) -> None:
-        """Puts these items into a turtle and takes out all others, as in `slot5="minecraft:coal 37"`, counted from 0.
+        """Puts these items into a turtle, as in `slot5="minecraft:coal 37"`, counted from 0. The others stay as is.
 
         What an item carries comes last, as in `slot0="computercraft:turtle_normal 1 {...}"`.
         After `item replace`, the turtle's program hears of the items only once something else happens to the turtle.
