@@ -46,7 +46,7 @@ class TurtleStopped(CommandFailed):
 
 
 class TooLittleFuel(CommandFailed):
-    """The move was never sent, because it would leave too little fuel to get home."""
+    """The move or the trip never began, because it would leave too little fuel to get home."""
 
 
 class CannotDig(CommandFailed):

@@ -28,7 +28,11 @@ Each is one command, and returns once the turtle is done.
 
 - **A call that fails** raises `CommandFailed`.
   Unless the script catches it, the job ends there, the turtle parks, and its status shows the reason.
-  Three kinds of it are worth catching: `Blocked` for a move into something, `CannotDig` for a block that no turtle digs or that nothing can break, and `InventoryFull` for a dig without an empty slot.
+  Some kinds of it are worth catching:
+  - `Blocked` for a move into something
+  - `CannotDig` for a block that no turtle digs or that nothing can break
+  - `InventoryFull` for a dig without an empty slot
+  - `TooLittleFuel` for a move, or a whole trip by `go_to`, that would leave too little fuel to get home
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
@@ -53,15 +57,7 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
 - `strip_mine(turtle, x1, z1, x2, z2, y)` digs tunnels all over an area at one height, takes the ore it sees, and comes home.
   It goes down a shaft at the corner with the lowest x and z, and a corridor leads from there to the tunnels.
   The map tells it what is already dug, so started again after it stopped, it carries on from there.
-
-## What a strip mine finds
-
-These numbers come from a simulation with the pack's ore settings, without caves.
-
-- About 5% of the ground is ore from height -32 to 32, and 4% down to -60, in more than 40 kinds.
-- Tunnels 3 blocks apart, as `strip_mine` digs them, take 10 to 15 ore blocks a minute.
-  Wider apart is at most 14% faster, and takes less from the same area.
-- From height -30 to 0, the 16 slots are full after about 4 minutes, with some 9 kinds of ore and 6 kinds of stone in them.
+  `docs/pack.md` says which ore lies at which height.
 
 ## The map
 

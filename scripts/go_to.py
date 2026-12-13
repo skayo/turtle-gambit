@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from scripts.dig_step import INSPECT, dig_step
 from server.fleet import CannotDig, TooLittleFuel
 from server.messages import Place, written
-from server.script import Blocked, NoWay, ScriptFailed, Turtle
+from server.script import Blocked, NoWay, Turtle
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
 
@@ -95,7 +95,7 @@ def _refuse_if_too_far(turtle: Turtle, goal: Goal, way: list[Step], is_open: IsO
     way_home = find_way(there, home, is_open)
     needed = _moves(way) + (distance(there.place, home) if way_home is None else _moves(way_home))
     if needed > turtle.fuel:
-        raise ScriptFailed(
+        raise TooLittleFuel(
             f"going to {_named(goal)} and then home takes {needed} fuel, and the turtle has {turtle.fuel}"
         )
 
