@@ -34,7 +34,7 @@ class NextJob(Struct, frozen=True):
 
 def job(script: Script, *values: Any, **options: Any) -> NextJob:
     """Names a job, with the values for the script's parameters after the turtle."""
-    return NextJob(script.__name__, msgspec.to_builtins(arguments_for(script, list(values), options)))
+    return NextJob(script.__name__, _as_stored(arguments_for(script, list(values), options)))
 
 
 class Goals:
@@ -206,7 +206,12 @@ def _goes_on(left_off: Job) -> bool:
 
 
 def _named(job: Job) -> NextJob:
-    return NextJob(job.script, msgspec.to_builtins(job.arguments))
+    return NextJob(job.script, _as_stored(job.arguments))
+
+
+def _as_stored(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A job comes back from the database with lists for its tuples, and has to equal the same one before that."""
+    return msgspec.json.decode(msgspec.json.encode(arguments))
 
 
 def _refuse(action: str, arguments: list[Any], look: bool) -> list[Any]:

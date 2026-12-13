@@ -341,6 +341,24 @@ async def test_a_goal_that_names_the_job_just_done_does_not_go_around_in_circles
     assert "1 job done" in (await control_server.turtles("goals")).text
 
 
+async def test_a_job_with_places_still_counts_as_the_same_one_after_it_was_stored(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_script(
+        "tour",
+        "from scripts.go_to import go_to\n\n"
+        "def tour(turtle, places: list[tuple[int, int, int]]):\n"
+        "    for place in places:\n        go_to(turtle, *place)\n",
+    )
+    control_server.write_goal(
+        "again",
+        "from scripts.tour import tour\nfrom server.goals import job\n\n"
+        "def again(turtle):\n    yield job(tour, [(0, 66, 0), (0, 64, 0)])\n",
+    )
+    await control_server.turtles("goal", "again")
+    await goal_says(control_server, "1 job done, cannot go on: it names tour again, which turtle 7 has just done")
+
+
 async def test_a_goal_cannot_command_a_turtle(control_server: ControlServer, turtle: FakeTurtle):
     control_server.write_goal("walk", "def walk(turtle):\n    turtle.forward()\n    yield\n")
     await control_server.turtles("goal", "walk")
