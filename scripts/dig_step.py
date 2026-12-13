@@ -12,7 +12,8 @@ def dig_step(turtle: Turtle, step: Step = "forward") -> None:
     """Takes a step, and digs the block that is in the way."""
     place = turtle.position.after(step).place
     while True:
-        if turtle.map.is_open(place) is False:
+        # A turn stays in place, where another turtle may just have put this one on the map.
+        if step in DIG and turtle.map.is_open(place) is False:
             # The map can be out of date, and taking the step shows what is there next, such as gravel that fell.
             with turtle.not_looking(), suppress(NothingToDig):
                 DIG[step](turtle)

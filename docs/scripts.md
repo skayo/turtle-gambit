@@ -55,7 +55,8 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   It follows ore from face to face only.
   In a simulation with the pack's ore settings, that found 98% or more of a vein of 10 blocks and up, and 75% of the smallest ones.
 - `strip_mine(turtle, x1, z1, x2, z2, y)` digs tunnels all over an area at one height, takes the ore it sees, and comes home.
-  It goes down a shaft at the corner with the lowest x and z, and a corridor leads from there to the tunnels.
+  It flies from home to the corner with the lowest x and z and goes down a shaft there, so the turtle's home has to be in the open.
+  A corridor leads from the shaft to the tunnels, and mines at several heights share the shaft.
   The map tells it what is already dug, so started again after it stopped, it carries on from there.
   `docs/pack.md` says which ore lies at which height.
 

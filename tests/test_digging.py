@@ -173,6 +173,19 @@ async def test_a_turtle_that_may_dig_goes_around_only_what_it_cannot_dig(
     assert home.exit_code == 0, home.text
 
 
+async def test_a_turtle_that_another_one_just_looked_at_can_turn(control_server: ControlServer, turtle: FakeTurtle):
+    other = FakeTurtle(control_server, 8)
+    await other.connect()
+    await control_server.wait_for("turtle 8, online")
+    await control_server.turtles("position", 8, 0, 64, 1, "north")
+    other.blocks[0, 64, 0] = block("computercraft:turtle_normal", "turtle-gambit:peripheral")
+    await control_server.turtles("send", 8, "inspect")
+
+    there = await control_server.turtles("run", 7, "go_to", -2, 64, 0, "dig=true", "--wait")
+    assert there.exit_code == 0, there.text
+    await other.leave()
+
+
 async def test_a_place_that_cannot_be_dug_is_out_of_reach(control_server: ControlServer, turtle: FakeTurtle):
     turtle.blocks = rock(range(-3, 4), range(61, 68), range(-9, 1)) | {(0, 64, -4): CHEST}
     failed = await control_server.turtles("run", 7, "go_to", 0, 64, -4, "dig=true", "--wait")

@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from scripts.dig_strip import Area
+from server.fleet import MOVES
 from server.messages import Place, Position
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import CHEST, IRON, STONE
@@ -13,12 +14,13 @@ from tests.test_digging import CHEST, IRON, STONE
 GROUND = {(x, y, z): STONE for x in range(16) for y in range(45, 62) for z in range(-14, 2)}
 AREA = (3, -12, 12, -2, 52)
 
-# One vein leads up and away from a tunnel, one lies below where the second strip starts, and one in front of a tunnel's
-# end, just outside the area.
+# One vein leads up and away from a tunnel, one lies below where the second strip starts, one in front of a tunnel's end,
+# just outside the area, and one above the corridor between the two strips.
 VEINS: list[Place] = [
     *[(3, 53, -7), (3, 54, -7), (4, 54, -7), (4, 55, -7), (4, 55, -8)],
     *[(9, 51, -12), (9, 50, -12)],
     *[(6, 52, -1), (6, 53, -1)],
+    (7, 53, -12),
 ]
 
 
@@ -105,6 +107,56 @@ async def test_a_strip_mine_carries_on_where_it_stopped(control_server: ControlS
     again = await control_server.turtles("run", 7, "strip_mine", *AREA, "--wait")
     assert re.search(r"done after 0\.\d seconds", again.text)
     assert fuel_used < 1000 - turtle.fuel
+
+
+async def test_a_strip_mine_gets_past_a_chest_that_was_put_into_its_corridor(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    first = await control_server.turtles("run", 7, "dig_strip", *AREA, 0, "--wait")
+    assert first.exit_code == 0, first.text
+    turtle.blocks[6, 52, -12] = CHEST
+    second = await control_server.turtles("run", 7, "dig_strip", *AREA, 1, "--wait")
+    assert second.exit_code == 0, second.text
+    assert turtle.blocks[6, 52, -12] == CHEST
+    assert mine() - dug(turtle) == {(6, 52, -12)}
+
+
+@pytest.mark.parametrize("somewhere", [(3, 52, -6), (4, 54, -7), (6, 52, -12)], ids=["tunnel", "vein", "corridor"])
+async def test_a_strip_mine_gets_past_what_is_not_a_block(
+    control_server: ControlServer, turtle: FakeTurtle, somewhere: Place
+):
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        before = turtle.position
+        if before is not None and command["action"] in MOVES:
+            after = before.after(command["action"])
+            if after.place == somewhere != before.place and somewhere not in turtle.blocks:
+                return {"returned": [False, "Movement obstructed"]}
+        return turtle.obey(command)
+
+    turtle.answers = obey
+    done = await control_server.turtles("run", 7, "strip_mine", *AREA, "--wait")
+    assert done.exit_code == 0, done.text
+    tunnels = {place for strip in (0, 1) for place in Area.between(*AREA).tunnels(strip)}
+    assert tunnels <= dug(turtle)
+    assert turtle.position == Position(0, 64, 0, "north")
+
+
+async def test_mines_at_two_heights_share_a_shaft(control_server: ControlServer, turtle: FakeTurtle):
+    *corners, height = AREA
+    above = await control_server.turtles("run", 7, "dig_strip", *corners, height, 0, "--wait")
+    assert above.exit_code == 0, above.text
+    fuel = turtle.fuel
+    below = await control_server.turtles("run", 7, "dig_strip", *corners, height - 6, 0, "--wait")
+    assert below.exit_code == 0, below.text
+    # The second strip is 26 moves long, and going home on the way to it would take another 50.
+    assert fuel - turtle.fuel < 60
+    assert dug(turtle) >= {(3, y, -12) for y in range(height - 6, 62)}
+
+
+async def test_a_strip_outside_the_area_is_refused(control_server: ControlServer, turtle: FakeTurtle):
+    refused = await control_server.turtles("run", 7, "dig_strip", *AREA, 2, "--wait")
+    assert refused.text.endswith("this area has strips 0 to 1, and no strip 2")
+    assert turtle.position == Position(0, 64, 0, "north")
 
 
 async def test_a_strip_mine_stops_at_a_claim(control_server: ControlServer, turtle: FakeTurtle):

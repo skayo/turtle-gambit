@@ -130,7 +130,8 @@ async def test_a_job_fails_when_its_turtle_goes_offline(control_server: ControlS
     await control_server.turtles("run", 7, "climb", 100)
     await asyncio.sleep(0.5)
     await turtle.leave()
-    await control_server.wait_for("offline, .* needs help: the connection closed before the turtle answered")
+    # The connection closes during a command or between two.
+    await control_server.wait_for("offline, .* needs help: (the connection closed before|turtle 7 is offline)")
 
 
 async def test_a_turtle_with_a_job_takes_no_other_commands(control_server: ControlServer, turtle: FakeTurtle):

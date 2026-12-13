@@ -7,14 +7,14 @@ from scripts.go_to import go_to
 from scripts.vein import dig_vein
 from server.map import Map
 from server.messages import Place
-from server.script import NoWay, Turtle
+from server.script import Blocked, NoWay, ScriptFailed, Turtle
 from server.way import around, distance
 
 # A strip is two tunnels this far apart, and the next strip starts this far from its second tunnel. Closer tunnels take
 # longer for each ore they find, and wider ones miss more of it.
 APART = 3
-# Veins lead this far above and below the tunnels, or a little farther.
-HEIGHT = 8
+# Veins lead this far away from the tunnels, or a little farther.
+REACH = 8
 
 
 class Area(NamedTuple):
@@ -38,7 +38,11 @@ class Area(NamedTuple):
     def holds(self, place: Place) -> bool:
         """Whether a turtle there is in the mine, or in a vein that leads off from it."""
         x, y, z = place
-        return self.x1 <= x <= self.x2 and self.z1 <= z <= self.z2 and abs(y - self.y) <= HEIGHT
+        return (
+            self.x1 - REACH <= x <= self.x2 + REACH
+            and self.z1 - REACH <= z <= self.z2 + REACH
+            and self.y - REACH <= y <= self.y + REACH
+        )
 
     @property
     def strips(self) -> range:
@@ -59,9 +63,13 @@ class Area(NamedTuple):
         return self._along((self.x1, self.z1), (self.x1 + 2 * APART * strip, self.z1))
 
     def box(self, strip: int) -> tuple[Place, Place]:
-        """The corners of the ground that a strip takes the ore from, with what it sees in front of its tunnels' ends."""
+        """The corners of the ground that a strip takes the ore from.
+
+        That includes the strip before it, for ore along the corridor between them and ore that was left there.
+        """
         x = self.x1 + 2 * APART * strip
-        return (x - 1, self.y - HEIGHT, self.z1 - 1), (x + 2 * APART - 2, self.y + HEIGHT, self.z2 + 1)
+        first_x = max(self.x1, x - 2 * APART)
+        return (first_x - 1, self.y - REACH, self.z1 - 1), (x + APART + 1, self.y + REACH, self.z2 + 1)
 
     def _along(self, *corners: tuple[int, int]) -> list[Place]:
         places = [(corners[0][0], self.y, corners[0][1])]
@@ -74,6 +82,8 @@ class Area(NamedTuple):
 def dig_strip(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, strip: int) -> None:
     """Digs one strip of a strip mine, counted from 0, and takes the ore it sees. It carries on where it stopped."""
     area = Area.between(x1, z1, x2, z2, y)
+    if strip not in area.strips:
+        raise ScriptFailed(f"this area has strips 0 to {area.strips[-1]}, and no strip {strip}")
     _enter(turtle, area)
     tried: set[Place] = set()
     _take_ore(turtle, area, strip, tried)
@@ -81,29 +91,36 @@ def dig_strip(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, strip:
         if turtle.map.is_open(place):
             continue
         if turtle.map.is_open(before):
-            go_to(turtle, *before, dig=True)
+            # Someone can have put something there since, and then the turtle starts from where it is.
+            with suppress(NoWay):
+                go_to(turtle, *before, dig=True)
         try:
             go_to(turtle, *place, dig=True)
         except NoWay:
-            # A block that cannot be dug stays, and the next place is reached around it.
-            if turtle.map.is_open(place) is not False:
+            # Something is there that cannot be dug, or that is not a block. The next place is reached around it.
+            if turtle.map.at(place) is None:
                 raise
         _take_ore(turtle, area, strip, tried)
 
 
 def _enter(turtle: Turtle, area: Area) -> None:
     """Brings the turtle into the mine, down a shaft that it digs the first time."""
-    x, y, z = turtle.position.place
-    if area.holds((x, y, z)):
+    has_shaft = turtle.map.is_open(area.shaft)
+    if has_shaft and area.holds(turtle.position.place):
         return
-    shaft_x, _, shaft_z = area.shaft
-    if y < turtle.home.y and (x, z) != (shaft_x, shaft_z):
-        # It can be inside another mine, and a search for a way to unseen ground would try every wall there.
-        go_home(turtle)
-    if turtle.map.is_open(area.shaft):
+    x, _, z = area.shaft
+    height = turtle.position.y
+    if height < turtle.home.y:
+        if turtle.map.is_open((x, height, z)):
+            # The same shaft leads past here, such as to a mine at another height.
+            go_to(turtle, x, height, z, dig=True)
+        else:
+            # It can be inside another mine, and a search for a way to unseen ground would try every wall there.
+            go_home(turtle)
+    if has_shaft:
         go_to(turtle, *area.shaft)
     else:
-        go_to(turtle, shaft_x, None, shaft_z)
+        go_to(turtle, x, None, z)
         go_to(turtle, *area.shaft, dig=True)
 
 
@@ -115,7 +132,8 @@ def _take_ore(turtle: Turtle, area: Area, strip: int, tried: set[Place]) -> None
         tried.add(ore)
         open_places = [place for place in around(ore) if turtle.map.is_open(place)]
         if open_places:
-            with suppress(NoWay):
+            # Something other than a block can be in the way there, and then the rest of the vein stays.
+            with suppress(NoWay, Blocked):
                 go_to(turtle, *min(open_places, key=lambda place: distance(place, here)), dig=True)
                 dig_vein(turtle, [ore])
 

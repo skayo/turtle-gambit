@@ -70,7 +70,7 @@ def _follow(
     """Takes the steps until one turns out to be blocked, and returns how many it tried."""
     for tried, step in enumerate(way):
         place = turtle.position.after(step).place
-        if may_be_open(place) is False:
+        if step in INSPECT and may_be_open(place) is False:
             return tried
         try:
             take(turtle, step)
