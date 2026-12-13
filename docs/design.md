@@ -2,9 +2,9 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, and scripts that run as jobs.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, and a mine that empties and refuels its turtle.
 The GUI is started: it shows a made up mine and is not connected to the control server.
-Not built yet: goals, and everything that empties or sorts an inventory.
+Not built yet: goals, and taking chosen items out of a chest.
 
 ## The modules
 
@@ -64,9 +64,11 @@ The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
 It has three parts:
 
-- **The dig rules** have a turtle look at a block right before it digs it, and refuse two kinds of dig:
+- **The dig rules** have a turtle look at a block right before it digs it, and refuse three kinds of dig:
   - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
+  - One outside the chunks that `dig_in_chunks` in the config file names.
+    A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.

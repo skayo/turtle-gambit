@@ -51,6 +51,8 @@ Out of every 1,000 blocks at a height, these are:
 - From height -30 to 0, a turtle's 16 slots are full after about 4 minutes of mining, with some 9 kinds of ore and 6 kinds of stone in them.
 - A mine of 48 by 48 blocks beside the turtle's home takes 2,700 to 4,600 fuel, with a trip home whenever the slots are full.
   From height 26 up, it finds more than that in coal, and at -10 it finds none.
+- In one simulated run, `mine_levels` kept a turtle that started with 2,200 fuel going for 8 hours, from height 48 down to -18.
+  It burned 370 coal and stored 6,100 items in 5 chests, over 72 trips.
 
 ## Chunk loading
 
@@ -82,6 +84,12 @@ A turtle far from the base can send items home and collect fuel without travelin
 - The chest keeps its frequency when it is broken and placed again, and so does a DimStorage Dimensional Chest.
   **Untested:** whether that holds when a turtle is the one that digs it up.
 - An ender chest costs 4 blaze rods, 2 obsidian, wool, a chest, and an ender pearl.
+
+## Throwing things away
+
+An Item Trash Can, from the mod Trash Cans, destroys whatever a turtle drops into it.
+It costs a wooden chest, 3 stone, and 5 cobblestone.
+On 2026-12-13, a turtle on a private Minecraft server with that mod put one down and emptied itself into it.
 
 ## Server tools that affect the fleet
 

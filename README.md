@@ -5,7 +5,8 @@ A turtle is a robot block from the [CC: Tweaked](https://tweaked.cc) mod that mo
 Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
-So far, a turtle goes to a place and comes home by itself, digs a tunnel, a strip mine, or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
+So far, a turtle goes to a place and comes home by itself, digs a tunnel or a whole ore vein, puts the blocks it sees on a map, and knows where it is after a restart.
+It also strip mines an area for hours, on the coal it finds, and stores the rest in chests.
 A GUI is being built on a made up mine.
 Everything above that, from goals to the fleet, is still to be built.
 
@@ -23,6 +24,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 
    `never_dig = ["minecraft:bookshelf", "#minecraft:logs"]` adds blocks that no turtle digs, by name or by tag.
    Turtles, computers, and containers are safe without it.
+   `dig_in_chunks = [[0, 0], [2, 2]]` keeps every dig inside a rectangle of chunks, named by its northwest and southeast corners.
 2. Start the control server with `uv run control-server`.
 3. Print the line for a turtle with `uv run turtles install`, and type or paste it into the turtle at its normal `>` prompt, not inside `lua`.
 4. Tell the turtle where it is with `uv run turtles position ID X Y Z FACING`.

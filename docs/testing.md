@@ -23,6 +23,7 @@ curl -o $server/mods/cc-tweaked.jar https://maven.squiddev.cc/cc/tweaked/cc-twea
 Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms/MinecraftEULA), by putting `eula=true` in `$server/eula.txt`.
 The tests run in a temporary copy and leave the install as it is.
 To keep it somewhere else, set `MINECRAFT_SERVER` to its folder.
+To try a block from another mod, copy the folder, add the mod's jar and the libraries it needs to `mods/` in the copy, and set `MINECRAFT_SERVER` to that.
 
 ## Testing a script
 

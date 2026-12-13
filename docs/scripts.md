@@ -33,6 +33,7 @@ Each is one command, and returns once the turtle is done.
   - `CannotDig` for a block that no turtle digs or that nothing can break
   - `InventoryFull` for a dig without an empty slot
   - `TooLittleFuel` for a move, or a whole trip by `go_to`, that would leave too little fuel to get home
+  - `ContainerFull` for a drop into a container that has no space for any of it
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
@@ -59,6 +60,20 @@ Underground, go to unseen places only with `dig=True`, as below, since otherwise
   A corridor leads from the shaft to the tunnels, and mines at several heights share the shaft.
   The map tells it what is already dug, so started again after it stopped, it carries on from there.
   `docs/pack.md` says which ore lies at which height.
+- `mine_levels(turtle, x1, z1, x2, z2, top, bottom)` strip mines an area at one height after another, 6 blocks apart.
+  It burns the coal it digs, and unloads by the shaft whenever its slots are full.
+  Give the turtle chests first, and a trash can for the stone.
+  When every chest is full or its fuel runs low, it comes home and the job fails with the reason.
+
+## Emptying a turtle
+
+- `unload(turtle, x, y, z)` empties the turtle into a row of chests in the floor, which runs east from that place.
+  Below the place itself is the trash can, which takes everything in `JUNK` in `scripts/unload.py`.
+  The turtle puts each of them down when it first needs it, from the ones it carries.
+- `burn_coal(turtle)` burns the coal that the turtle holds, as far as its tank has room.
+- `turtle.dropDown()` drops on the ground when no container is below, so check with `inspectDown()` first.
+- `with turtle.keeping_a_way_out():` makes a dig raise `InventoryFull` while a few slots are still empty.
+  Gravel often falls into a tunnel behind a turtle, and one without an empty slot could not dig its way back.
 
 ## The map
 
