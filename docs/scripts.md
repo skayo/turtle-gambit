@@ -105,7 +105,7 @@ Of their hundreds of leaves, it takes only those right around the trunk, which d
 The rest go away by themselves, and what they drop falls down.
 
 With `leaves=False`, it digs only the leaves in its way.
-A spruce with a trunk of 2 by 2 then takes 2 to 3 minutes and 80 to 140 fuel, but drops only about two saplings, and the next one takes four.
+A spruce with a trunk of 2 by 2 then takes 2 to 4 minutes and 80 to 140 fuel, but drops only about two saplings, and the next one takes four.
 
 `plant_tree(turtle, x, y, z, 2)` plants four spruce saplings for such a tree, and without the 2 a single one.
 

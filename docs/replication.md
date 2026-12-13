@@ -57,8 +57,8 @@ What to keep when changing this:
 - **The floppy disk holds only that one line**, since it fits 125,000 bytes and two existing programs outgrew it.
 - **The installer is saved on the child itself**, since one project's children lost a program that lived only on the floppy disk.
 
-It takes about 15 seconds on the private Minecraft server.
-**Untested:** whether it works the same on the pack's server.
+It takes about 15 seconds, and the way there and back.
+A turtle did it on the pack's server on 2026-12-13, and nothing was typed into the new one.
 
 ## Fuel
 
