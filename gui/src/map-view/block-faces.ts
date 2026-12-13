@@ -1,33 +1,17 @@
-import {
-  BufferGeometry,
-  Float32BufferAttribute,
-  type Frustum,
-  Group,
-  Mesh,
-  ShaderMaterial,
-  Sphere,
-  Vector3,
-} from "three";
+import { type Frustum, type Group, ShaderMaterial, type Vector3 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import { CLEAR, type Quad } from "../shape.ts";
-import { keyOf, type Position, plus } from "../world.ts";
-import { FaceBuilder, type Faces, KINDS } from "./faces.ts";
+import { keyOf, type Position } from "../world.ts";
+import { FaceBuilder } from "./faces.ts";
 import { cellsAlong, distanceAlong } from "./ray.ts";
+import { originOf, type Pass, SECTION, Sections } from "./sections.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 
-const SECTION = 16;
 // A face's light depends on the place in front of it, and on what's over that.
 const AROUND = 2;
 const ACROSS = SECTION + 2 * AROUND;
 const REACH = 512;
-
-type Section = {
-  readonly origin: Position;
-  readonly cells: Map<string, Position>;
-  readonly mesh: Mesh<BufferGeometry, ShaderMaterial[]>;
-  moving: ReadonlySet<number>;
-};
 
 const vertexShader = /* glsl */ `
   attribute vec4 tile;
@@ -96,80 +80,65 @@ class SightsAround {
   }
 }
 
-/**
- * The blocks on the map as spectator mode draws them. Like the game, it keeps
- * one mesh for each section of 16 blocks, and makes it again when a block in or
- * beside that section changes.
- */
-export class BlockFaces {
-  readonly object = new Group();
+/** How the blocks look that turtles have seen. */
+export function asSeen({ uniforms }: SheetPictures): Pass {
+  const picture = { uniforms, vertexShader };
+  const solid = new ShaderMaterial({ ...picture, fragmentShader: solidShader });
+  const clear = new ShaderMaterial({
+    ...picture,
+    fragmentShader: clearShader,
+    transparent: true,
+    depthWrite: false,
+  });
+  return { materials: [solid, clear], order: 0 };
+}
 
+/** The blocks on the map as spectator mode draws them. */
+export class BlockFaces {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly shapes: BlockShapes;
-  private readonly materials: ShaderMaterial[];
-  private readonly sections = new Map<string, Section>();
-  private readonly outdated = new Set<Section>();
+  private readonly sections: Sections;
+  /** The places to draw in each section. */
+  private readonly cells = new Map<string, Map<string, Position>>();
 
   constructor(
     seen: Pick<SeenWorld, "blockAt">,
     shapes: BlockShapes,
-    { uniforms }: SheetPictures,
+    passes: readonly Pass[],
   ) {
     this.seen = seen;
     this.shapes = shapes;
-    this.materials = [
-      new ShaderMaterial({
-        uniforms,
-        vertexShader,
-        fragmentShader: solidShader,
-      }),
-      new ShaderMaterial({
-        uniforms,
-        vertexShader,
-        fragmentShader: clearShader,
-        transparent: true,
-        depthWrite: false,
-      }),
-    ];
+    this.sections = new Sections((origin) => {
+      const around = new SightsAround(seen, origin);
+      const cells = this.cells.get(keyOf(origin))?.values() ?? [];
+      return new FaceBuilder(around, shapes).facesOf(cells, origin);
+    }, passes);
+  }
+
+  get object(): Group {
+    return this.sections.object;
   }
 
   changed(position: Position): void {
-    this.sectionAround(position).cells.set(keyOf(position), position);
-
-    // A block changes the faces and the corners' light of all that touch it.
-    const ends = [-1, 1];
-    for (const x of ends)
-      for (const y of ends)
-        for (const z of ends) {
-          const origin = originOf(plus(position, { x, y, z }));
-          const section = this.sections.get(keyOf(origin));
-          if (section) this.outdated.add(section);
-        }
+    const section = keyOf(originOf(position));
+    const cells = this.cells.get(section) ?? new Map<string, Position>();
+    this.cells.set(section, cells.set(keyOf(position), position));
+    this.sections.cover({ low: position, high: position });
+    this.sections.changed(position);
   }
 
-  /** Makes the sections again that changed since the last time. */
+  /** Makes the meshes again that changed since the last time. */
   refresh(): void {
-    for (const section of this.outdated) {
-      const { origin, cells, mesh } = section;
-      const around = new SightsAround(this.seen, origin);
-      const builder = new FaceBuilder(around, this.shapes);
-      const faces = builder.facesOf(cells.values(), origin);
-      mesh.geometry.dispose();
-      mesh.geometry = geometryOf(faces);
-      section.moving = faces.moving;
-    }
-    this.outdated.clear();
+    this.sections.refresh();
   }
 
   /** The animations on the blocks in view, which must be drawn already. */
   movingIn(view: Frustum): Set<number> {
-    const moving = new Set<number>();
-    for (const section of this.sections.values()) {
-      if (section.moving.size === 0) continue;
-      if (!view.intersectsObject(section.mesh)) continue;
-      for (const animation of section.moving) moving.add(animation);
-    }
-    return moving;
+    return this.sections.movingIn(view);
+  }
+
+  dispose(): void {
+    this.sections.dispose();
   }
 
   /** The block that shows in some direction, or the place behind a dark wall. */
@@ -210,49 +179,4 @@ export class BlockFaces {
     }
     return undefined;
   }
-
-  private sectionAround(position: Position): Section {
-    const origin = originOf(position);
-    const key = keyOf(origin);
-    const known = this.sections.get(key);
-    if (known) return known;
-
-    const mesh = new Mesh(new BufferGeometry(), this.materials);
-    mesh.position.set(origin.x, origin.y, origin.z);
-    this.object.add(mesh);
-    const section = {
-      origin,
-      cells: new Map(),
-      mesh,
-      moving: new Set<number>(),
-    };
-    this.sections.set(key, section);
-    return section;
-  }
-}
-
-function originOf({ x, y, z }: Position): Position {
-  const floor = (n: number) => Math.floor(n / SECTION) * SECTION;
-  return { x: floor(x), y: floor(y), z: floor(z) };
-}
-
-function geometryOf({ position, uv, tile, color, triangles }: Faces) {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
-  geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("tile", new Float32BufferAttribute(tile, 4));
-  geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
-  geometry.setIndex(KINDS.flatMap((kind) => triangles[kind]));
-  let start = 0;
-  KINDS.forEach((kind, material) => {
-    const { length } = triangles[kind];
-    if (length > 0) geometry.addGroup(start, length, material);
-    start += length;
-  });
-  const middle = SECTION / 2;
-  geometry.boundingSphere = new Sphere(
-    new Vector3(middle, middle, middle),
-    SECTION,
-  );
-  return geometry;
 }

@@ -5,7 +5,7 @@ import type { Turtle } from "../turtle.ts";
 import { NOT_SEEN } from "../words.ts";
 import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
-import { BlockFaces } from "./block-faces.ts";
+import { asSeen, BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
 import { FlightKeys } from "./flight-keys.ts";
 import { isMotionReduced } from "./motion.ts";
@@ -59,7 +59,8 @@ export class MapView {
     this.textures = textures;
     this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
     const blocks = { blockAt: (position: Position) => this.blockAt(position) };
-    this.faces = new BlockFaces(blocks, textures.shapes, this.pictures);
+    const passes = [asSeen(this.pictures)];
+    this.faces = new BlockFaces(blocks, textures.shapes, passes);
     this.turtles = new ShownTurtles(textures, this.pictures, onOpen, () =>
       this.goBack(),
     );

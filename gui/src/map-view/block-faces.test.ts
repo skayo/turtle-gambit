@@ -6,7 +6,7 @@ import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld } from "../seen-world.ts";
 import { CLEAR, plainBox, WHOLE_BLOCK } from "../shape.ts";
 import type { Position } from "../world.ts";
-import { BlockFaces } from "./block-faces.ts";
+import { asSeen, BlockFaces } from "./block-faces.ts";
 import { FaceBuilder } from "./faces.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 
@@ -28,8 +28,8 @@ const TUNNEL: Position = { x: 900, y: -53, z: 40 };
 function emptyMap(): { seen: SeenWorld; faces: BlockFaces } {
   const seen = new SeenWorld();
   const shapes = new BlockShapes(PACK);
-  const pictures = new SheetPictures([], []);
-  return { seen, faces: new BlockFaces(seen, shapes, pictures) };
+  const passes = [asSeen(new SheetPictures([], []))];
+  return { seen, faces: new BlockFaces(seen, shapes, passes) };
 }
 
 test("a mesh holds the faces of its own blocks, also beside other meshes", () => {
