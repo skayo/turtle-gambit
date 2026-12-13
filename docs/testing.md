@@ -1,11 +1,11 @@
 # Testing
 
-- `uv run pytest` runs the control server and the command line tool against a pretend turtle, in about 20 seconds.
-- `uv run pytest -m minecraft` runs real turtles on a private Minecraft server, in about 3 minutes.
+- `uv run pytest` runs the control server, the command line tool, and the scripts with a pretend turtle, in under a minute.
+- `uv run pytest -m minecraft` runs real turtles on a private Minecraft server, in about 5 minutes.
   It crashes, restarts, and unloads that server while the turtles work, and checks where each one stands.
 - `uv run pyright` and `uv run ruff check` must pass, and `uv run ruff format` sets the layout.
 
-Run the Minecraft tests after every change to the turtle program or to how the control server talks to it.
+Run the Minecraft tests after every change to the turtle program, to how the control server talks to it, or to a script.
 Nothing else runs the Lua.
 
 ## Installing the private Minecraft server
@@ -23,6 +23,14 @@ curl -o $server/mods/cc-tweaked.jar https://maven.squiddev.cc/cc/tweaked/cc-twea
 Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms/MinecraftEULA), by putting `eula=true` in `$server/eula.txt`.
 The tests run in a temporary copy and leave the install as it is.
 To keep it somewhere else, set `MINECRAFT_SERVER` to its folder.
+
+## Testing a script
+
+Write it as a test in `tests/test_in_minecraft.py`, where `run` starts a script on a real turtle and waits until it is done.
+The console commands `setblock` and `fill` build what the script should meet.
+
+`tick rate 1000` runs the game 50 times faster than normal, and a trip of 52 moves then took 0.6 seconds instead of 29.
+The turtle's clock runs faster too, so one that gets no commands hangs up after 2 seconds instead of 90, and connects again.
 
 ## Trying something by hand
 

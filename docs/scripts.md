@@ -4,15 +4,17 @@ A script is a Python function that works one turtle, in a file of the same name 
 
 ```python
 # scripts/climb.py
+from scripts.go_home import go_home
 from server.script import Turtle
 
 
 def climb(turtle: Turtle, height: int) -> None:
-    """Climbs straight up as far as it can."""
+    """Climbs straight up as far as it can, and comes home."""
     for _ in range(height):
         if turtle.detectUp():
             break
         turtle.up()
+    go_home(turtle)
 ```
 
 `turtles run 5 climb 20` starts it as a job on turtle 5, and `--wait` waits until the job ends.
@@ -30,6 +32,11 @@ Each is one command, and returns once the turtle is done.
 - **A script that cannot go on** raises `ScriptFailed`, with a reason that tells a person what is wrong.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
+
+## Going places
+
+Call `go_to` and `go_home` to get anywhere without digging.
+They go around what is in the way, refuse a trip that takes too much fuel, and give up when no way leads to the place.
 
 ## The map
 

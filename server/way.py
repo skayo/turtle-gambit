@@ -3,6 +3,7 @@
 import heapq
 from collections.abc import Callable, Hashable, Iterable, Iterator
 from functools import cache
+from itertools import count
 from typing import Literal
 
 from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Place, Position
@@ -13,6 +14,7 @@ type IsOpen = Callable[[Place], bool | None]
 
 MOST_SEARCHED = 200_000
 LARGEST_ROOM = 2_000
+FAR_MORE_THAN_A_TURN = 1_000_000
 
 
 def find_way(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None:
@@ -22,30 +24,39 @@ def find_way(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None
     such places is taken only when it is less than half as long as a way that is known to be open.
     """
     is_open = cache(is_open)
-    known = _quickest(start, goal, lambda place: is_open(place) is True)
-    guess = _quickest(start, goal, lambda place: is_open(place) is not False)
+    known = _cheapest(start, goal, lambda place: is_open(place) is True)
+    guess = _cheapest(start, goal, lambda place: is_open(place) is not False)
     if known is not None and (guess is None or len(known) <= 2 * len(guess)):
         return known
     return guess
 
 
+def find_way_on_least_fuel(start: Position, goal: Place, is_open: IsOpen) -> list[Step] | None:
+    """The way with the fewest moves through places known to be open, or None if none was found."""
+    is_open = cache(is_open)
+    return _cheapest(start, goal, lambda place: is_open(place) is True, move_cost=FAR_MORE_THAN_A_TURN)
+
+
 def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:
     """The fuel it takes to reach a place through places known to be open, or None if no such way was found."""
 
-    def following(place: Place) -> Iterator[tuple[None, Place]]:
-        return ((None, beside) for beside in _around(place) if is_open(beside))
+    def following(place: Place) -> Iterator[tuple[int, None, Place]]:
+        return ((1, None, beside) for beside in _around(place) if is_open(beside))
 
-    way = _shortest(start, following, lambda place: distance(place, goal))
+    way = _search(start, following, lambda place: distance(place, goal))
     return None if way is None else len(way)
 
 
-def _quickest(start: Position, goal: Place, may_enter: Callable[[Place], bool]) -> list[Step] | None:
+def _cheapest(
+    start: Position, goal: Place, may_enter: Callable[[Place], bool], move_cost: int = 1
+) -> list[Step] | None:
     if not may_enter(goal) or _is_walled_off(goal, start.place, may_enter):
         return None
 
-    def following(pose: tuple[Place, Facing]) -> Iterator[tuple[Step, tuple[Place, Facing]]]:
+    def following(pose: tuple[Place, Facing]) -> Iterator[tuple[int, Step, tuple[Place, Facing]]]:
         (x, y, z), facing = pose
         ahead_x, _, ahead_z = AHEAD[facing]
+        # Up comes before down, since a wall in the open has an end above it and rarely one below.
         moves: list[tuple[Step, Place]] = [
             ("forward", (x + ahead_x, y, z + ahead_z)),
             ("up", (x, y + 1, z)),
@@ -53,38 +64,39 @@ def _quickest(start: Position, goal: Place, may_enter: Callable[[Place], bool]) 
         ]
         for step, place in moves:
             if may_enter(place):
-                yield step, (place, facing)
-        yield "turnLeft", (pose[0], LEFT_OF[facing])
-        yield "turnRight", (pose[0], RIGHT_OF[facing])
+                yield move_cost, step, (place, facing)
+        yield 1, "turnLeft", (pose[0], LEFT_OF[facing])
+        yield 1, "turnRight", (pose[0], RIGHT_OF[facing])
 
     def least_left(pose: tuple[Place, Facing]) -> int:
         place, facing = pose
-        return distance(place, goal) + _fewest_turns(facing, _sign(goal[0] - place[0]), _sign(goal[2] - place[2]))
+        turns = _fewest_turns(facing, _sign(goal[0] - place[0]), _sign(goal[2] - place[2]))
+        return move_cost * distance(place, goal) + turns
 
-    return _shortest((start.place, start.facing), following, least_left)
+    return _search((start.place, start.facing), following, least_left)
 
 
-def _shortest[Spot: Hashable, Label](
-    start: Spot, following: Callable[[Spot], Iterable[tuple[Label, Spot]]], least_left: Callable[[Spot], int]
+def _search[Spot: Hashable, Label](
+    start: Spot, following: Callable[[Spot], Iterable[tuple[int, Label, Spot]]], least_left: Callable[[Spot], int]
 ) -> list[Label] | None:
     """An A* search. `least_left` is 0 only at the goal, and nowhere more than what is really left."""
-    steps_to = {start: 0}
+    cost_to = {start: 0}
     reached_by: dict[Spot, tuple[Label, Spot]] = {}
-    # Of two spots that look equally good, the one with more steps behind it is closer to the goal.
-    ahead = [(least_left(start), 0, start)]
-    while ahead and len(steps_to) < MOST_SEARCHED:
-        _, steps_behind, spot = heapq.heappop(ahead)
-        steps = -steps_behind
+    order = count()
+    # Of two spots that look equally good, the one further along comes first, and then the one found first.
+    ahead = [(least_left(start), 0, next(order), start)]
+    while ahead and len(cost_to) < MOST_SEARCHED:
+        _, negative_cost, _, spot = heapq.heappop(ahead)
         if least_left(spot) == 0:
             return _retraced(spot, reached_by)
-        if steps > steps_to[spot]:
+        if -negative_cost > cost_to[spot]:
             continue
-        for label, following_spot in following(spot):
-            if steps + 1 < steps_to.get(following_spot, MOST_SEARCHED):
-                steps_to[following_spot] = steps + 1
+        for step_cost, label, following_spot in following(spot):
+            cost = step_cost - negative_cost
+            if following_spot not in cost_to or cost < cost_to[following_spot]:
+                cost_to[following_spot] = cost
                 reached_by[following_spot] = label, spot
-                total = steps + 1 + least_left(following_spot)
-                heapq.heappush(ahead, (total, -(steps + 1), following_spot))
+                heapq.heappush(ahead, (cost + least_left(following_spot), -cost, next(order), following_spot))
     return None
 
 

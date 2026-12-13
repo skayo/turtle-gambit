@@ -5,8 +5,8 @@ A turtle is a robot block from the [CC: Tweaked](https://tweaked.cc) mod that mo
 Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
-So far, a turtle connects, does single commands, puts the blocks it sees on a map, and knows where it is after a restart.
-Everything above that, from scripts to the fleet, is still to be built.
+So far, a turtle goes to a place and comes home by itself, puts the blocks it sees on a map, and knows where it is after a restart.
+Everything above that, from digging to the fleet, is still to be built.
 
 ## Running it
 
@@ -24,7 +24,8 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 3. Print the line for a turtle with `uv run turtles install`, and type or paste it into the turtle at its normal `>` prompt, not inside `lua`.
 4. Tell the turtle where it is with `uv run turtles position ID X Y Z FACING`.
    Look at the turtle with F3 open, and the lines under "Targeted Block" show all four.
-5. Move it with `uv run turtles send ID forward`.
+   That place becomes its home.
+5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
 
 `uv run turtles --help` lists the other commands.
 
@@ -32,6 +33,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 
 - [`docs/design.md`](docs/design.md) says how the system is organized.
 - [`docs/decisions.md`](docs/decisions.md) holds the requirements, the reason for each choice, and the choices still open.
+- [`docs/scripts.md`](docs/scripts.md) says how to write a script for a turtle.
 - [`docs/testing.md`](docs/testing.md) says how to run the tests, also against a real Minecraft server.
 - The rest of [`docs/`](docs/) holds what is known about turtles, the connection, replication, and the pack.
 - [`research/`](research/) holds the dated notes behind those docs, with their sources.

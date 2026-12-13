@@ -86,6 +86,55 @@ async def test_the_map_matches_what_stands_around_a_turtle(control_server: Contr
     assert await block(7, -60, 7) == "no turtle has looked there"
 
 
+async def run(control_server: ControlServer, *arguments: object) -> float:
+    """Runs a script on turtle 7 until it is done, and returns how many seconds it took."""
+    ran = await control_server.turtles("run", 7, *arguments, "--wait")
+    assert ran.exit_code == 0, ran.text
+    [seconds] = re.findall(r"done after (.*) seconds", ran.text)
+    return float(seconds)
+
+
+async def test_a_turtle_goes_around_a_wall_and_home_and_is_faster_without_looking(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.run("fill 2 -60 4 14 -56 4 minecraft:stone")
+    await run(control_server, "go_to", 8, -60, 0)
+    assert minecraft.turtle_is_at(7, 8, -60, 0, "north")
+    await run(control_server, "go_home")
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+
+    # The map knows the whole way by now, so both of these trips take the same one.
+    looking = await run(control_server, "go_to", 8, -60, 0)
+    await run(control_server, "go_home")
+    not_looking = await run(control_server, "go_to", 8, -60, 0, "look=false")
+    assert not_looking < 0.8 * looking
+
+    refused = await control_server.turtles("run", 7, "go_to", 8, -60, -1000, "--wait")
+    assert re.search(r"going to 8 -60 -1000 and then home takes 20\d\d fuel, and the turtle has 9\d\d$", refused.text)
+    assert minecraft.turtle_is_at(7, 8, -60, 0, "north")
+
+
+async def test_a_job_stopped_half_way_leaves_the_position_right(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    for _ in range(3):
+        await control_server.turtles("run", 7, "go_to", 4, -56, 0)
+        await asyncio.sleep(random.uniform(1, 5))
+        await control_server.turtles("stop", 7)
+        await asyncio.sleep(1)
+        paused = (await control_server.turtles("list")).text
+        assert "paused in go_to" in paused
+        await assert_right(control_server, minecraft, 7)
+
+        await control_server.turtles("resume", 7)
+        await asyncio.sleep(random.uniform(0.5, 2))
+        await control_server.turtles("cancel", 7)
+        await asyncio.sleep(1)
+        await assert_right(control_server, minecraft, 7)
+        await run(control_server, "go_home")
+        assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+
+
 async def test_a_turtle_comes_back_by_itself_after_the_control_server_restarts(
     control_server: ControlServer, minecraft: Minecraft
 ):

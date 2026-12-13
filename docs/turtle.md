@@ -51,7 +51,8 @@ The turtle program needs none, since the control server sends nothing while the 
 
 ## Moving
 
-- A move fails, with a reason, when a block or an entity is in the way.
+- A move fails, with a reason, when a block is in the way.
+  Pigs, villagers, boats, and minecarts did not stop a turtle on the private Minecraft server, since it pushes them aside.
 - A turtle moves into water, lava, grass, snow, and fire as if they were air.
   Those blocks carry the tag `minecraft:replaceable` in what `turtle.inspect()` returns.
   Water is still there once the turtle has left, and the others are gone.
