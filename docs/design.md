@@ -3,7 +3,8 @@
 The reason for each choice is in `docs/decisions.md`.
 
 Built so far: the turtle program, the control server, the command line tool, the map, the fuel rule, and scripts that run as jobs.
-Not built yet: goals, the GUI, the dig rules, and everything that keeps track of an inventory.
+The GUI is started: it shows a made up mine and is not connected to the control server.
+Not built yet: goals, the dig rules, and everything that keeps track of an inventory.
 
 ## The modules
 
@@ -21,7 +22,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
 - **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching and stopping turtles.
-  It shows a 3D map of every block seen, as plain colored cubes.
+  It shows a 3D map of every block seen, drawn with the game's own textures.
   A block that would hide a tunnel or a turtle shrinks to a small cube.
   Three other views cut those blocks away, draw every block full size, or shrink plain rock to dots so that ore stands out.
   Clicking a turtle shows where it is, what it has done, what it holds, its status, and what it sees around it.

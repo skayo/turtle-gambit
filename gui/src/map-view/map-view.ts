@@ -7,6 +7,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { SeenWorld } from "../seen-world.ts";
+import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { type Position, plus, SIDES } from "../world.ts";
 import { BlockCubes, type View } from "./block-cubes.ts";
@@ -21,23 +22,30 @@ const DRAG_PX = 4;
 export class MapView {
   private readonly container: HTMLElement;
   private readonly seen: SeenWorld;
+  private readonly textures: Textures;
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(30, 1, 1, 4000);
   private readonly controls: OrbitControls;
-  private readonly cubes = new BlockCubes();
+  private readonly cubes: BlockCubes;
   private readonly turtle = new TurtleFigure();
   private readonly tag = document.createElement("button");
+  private readonly label = document.createElement("div");
+  private pointer: { x: number; y: number } | undefined;
+  private isNaming = false;
   private hasTurtle = false;
   private frameRequested = false;
 
   constructor(
     container: HTMLElement,
     seen: SeenWorld,
+    textures: Textures,
     onTurtleClick: () => void,
   ) {
     this.container = container;
     this.seen = seen;
+    this.textures = textures;
+    this.cubes = new BlockCubes(textures);
     this.renderer.setClearColor("#ffffff");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(this.cubes.object, this.turtle.object);
@@ -47,12 +55,14 @@ export class MapView {
     this.tag.hidden = true;
     this.tag.ariaExpanded = "false";
     this.tag.addEventListener("click", onTurtleClick);
-    container.append(this.renderer.domElement, this.tag);
+    this.label.className = "block-label";
+    container.append(this.renderer.domElement, this.tag, this.label);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener("change", () => this.requestFrame());
     this.listenForClicks(onTurtleClick);
+    this.listenForPointing();
 
     new ResizeObserver(() => this.fit()).observe(container);
   }
@@ -116,6 +126,19 @@ export class MapView {
     });
   }
 
+  private listenForPointing(): void {
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener("pointermove", ({ offsetX, offsetY, buttons }) => {
+      const isDrag = buttons !== 0;
+      this.pointer = isDrag ? undefined : { x: offsetX, y: offsetY };
+      this.requestFrame();
+    });
+    canvas.addEventListener("pointerleave", () => {
+      this.pointer = undefined;
+      this.requestFrame();
+    });
+  }
+
   private isTurtleAt(x: number, y: number): boolean {
     if (!this.hasTurtle) return false;
     const turtle = this.turtle.object.position;
@@ -172,7 +195,36 @@ export class MapView {
     this.cubes.keepInView(this.turtle.object.position, this.camera.position);
     this.renderer.render(this.scene, this.camera);
     this.placeTag();
+    this.nameBlockPointedAt();
     if (moving) this.requestFrame();
+  }
+
+  private async nameBlockPointedAt(): Promise<void> {
+    if (this.isNaming) return;
+    this.isNaming = true;
+    const { pointer, camera, renderer } = this;
+    const isOnBlock = pointer && !this.isTurtleAt(pointer.x, pointer.y);
+    const position = isOnBlock
+      ? await this.cubes.blockAt(pointer, camera, renderer)
+      : undefined;
+    this.isNaming = false;
+
+    const block = position && this.seen.blockAt(position);
+    const { x, y, z } = position ?? {};
+    const name = block ? `${this.textures.nameOf(block)} ${x} ${y} ${z}` : "";
+    if (this.label.textContent !== name) {
+      this.label.textContent = name;
+      this.cubes.outline(position);
+      this.requestFrame();
+    }
+    if (pointer) this.placeLabel(pointer.x, pointer.y);
+  }
+
+  private placeLabel(x: number, y: number): void {
+    const { clientWidth, clientHeight } = this.container;
+    this.label.style.translate = `${x}px ${y}px`;
+    this.label.classList.toggle("left", x > clientWidth / 2);
+    this.label.classList.toggle("up", y > clientHeight / 2);
   }
 
   private placeTag(): void {

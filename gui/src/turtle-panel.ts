@@ -1,8 +1,8 @@
-import { colorOf } from "./colors.ts";
 import type { Deeds, Round } from "./deeds.ts";
 import type { SeenWorld } from "./seen-world.ts";
+import type { Textures } from "./textures.ts";
 import type { Stack, Turtle } from "./turtle.ts";
-import { nameOf, statusOf } from "./words.ts";
+import { statusOf } from "./words.ts";
 import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
 
 const ROUNDS_SHOWN = 8;
@@ -12,12 +12,18 @@ type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 /** Everything known about one turtle, in words. It draws only while open. */
 export class TurtlePanel {
   private readonly panel: HTMLElement;
+  private readonly textures: Textures;
   private readonly onToggle: (isOpen: boolean) => void;
   private known: Known | undefined;
   private frameRequested = false;
 
-  constructor(panel: HTMLElement, onToggle: (isOpen: boolean) => void) {
+  constructor(
+    panel: HTMLElement,
+    textures: Textures,
+    onToggle: (isOpen: boolean) => void,
+  ) {
     this.panel = panel;
+    this.textures = textures;
     this.onToggle = onToggle;
     this.part(".close").addEventListener("click", () => this.toggle());
     document.addEventListener("keydown", ({ key }) => {
@@ -72,13 +78,13 @@ export class TurtlePanel {
     refresh(
       this.part(".sees"),
       Object.entries(around).map(([direction, toward]) =>
-        row(direction, sight(seen.blockAt(plus(position, toward)))),
+        row(direction, this.sight(seen.blockAt(plus(position, toward)))),
       ),
     );
 
     refresh(
       this.part(".holds"),
-      slots.map((stack, i) => slot(stack, i + 1 === selectedSlot)),
+      slots.map((stack, i) => this.slot(stack, i + 1 === selectedSlot)),
     );
 
     const lines = deeds
@@ -90,6 +96,27 @@ export class TurtlePanel {
     );
   }
 
+  private sight(block: string | null | undefined): HTMLElement {
+    if (block === undefined) return make("dd", "empty", "not seen");
+    if (block === null) return make("dd", "empty", "nothing");
+    return this.pictured(make("dd", "", this.textures.nameOf(block)), block);
+  }
+
+  private slot(stack: Stack | null, isSelected: boolean): HTMLElement {
+    const selected = isSelected ? "selected" : "";
+    if (!stack) return make("li", selected);
+    const count = make("span", "count", String(stack.count));
+    const name = make("span", "name", this.textures.nameOf(stack.name));
+    return this.pictured(make("li", selected, count, name), stack.name);
+  }
+
+  private pictured(element: HTMLElement, id: string): HTMLElement {
+    element.classList.add("pictured");
+    element.style.setProperty("--icon", this.textures.iconOf(id));
+    element.title = id;
+    return element;
+  }
+
   private part(selector: string): HTMLElement {
     return this.panel.querySelector(selector) as HTMLElement;
   }
@@ -97,26 +124,6 @@ export class TurtlePanel {
 
 function row(label: string, value: HTMLElement): HTMLElement {
   return make("div", "", make("dt", "", label), value);
-}
-
-function sight(block: string | null | undefined): HTMLElement {
-  if (block === undefined) return make("dd", "empty", "not seen");
-  if (block === null) return make("dd", "empty", "nothing");
-  return colored(make("dd", "", nameOf(block)), block);
-}
-
-function slot(stack: Stack | null, isSelected: boolean): HTMLElement {
-  const selected = isSelected ? "selected" : "";
-  if (!stack) return make("li", selected);
-  return colored(
-    make(
-      "li",
-      selected,
-      make("span", "count", String(stack.count)),
-      make("span", "name", nameOf(stack.name)),
-    ),
-    stack.name,
-  );
 }
 
 function line({ deeds, times }: Round, latest?: number): HTMLElement {
@@ -128,13 +135,6 @@ function line({ deeds, times }: Round, latest?: number): HTMLElement {
   });
   if (times > 1) item.append(` ×${times}`);
   return item;
-}
-
-function colored(element: HTMLElement, id: string): HTMLElement {
-  element.classList.add("colored");
-  element.style.setProperty("--color", colorOf(id));
-  element.title = id;
-  return element;
 }
 
 function make(

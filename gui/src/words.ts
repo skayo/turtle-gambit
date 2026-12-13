@@ -1,14 +1,5 @@
 import type { Turtle } from "./turtle.ts";
 
-/** "minecraft:deepslate_iron_ore" is "Deepslate Iron Ore". */
-export function nameOf(id: string): string {
-  return id
-    .slice(id.indexOf(":") + 1)
-    .split(/[_/]/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function statusOf(
   { online, lastSeen, stopped, job }: Turtle,
   now: Date,

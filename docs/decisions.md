@@ -49,6 +49,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The top layer of work is called a goal, since the name "order" was unclear.
 - For now the GUI only watches and stops turtles, so that the command line tool is the one way to command them.
 - A block that would hide a turtle on the map shrinks instead of disappearing, so that every block around the turtle stays in view.
+- The map draws blocks with the game's own textures, so that a player knows each one at a glance, and keeps rock pale, so that ore and turtles stand out.
+- The textures belong to Mojang and the mods' authors, so each person builds them from their own Minecraft install and git ignores them.
 - A turtle looks around after every move by default, so that the GUI can show what it sees, and a script can turn this off for work such as mining.
 
 ## Rejected

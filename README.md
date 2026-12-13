@@ -6,6 +6,7 @@ Each turtle opens a WebSocket to the control server, which sends it commands.
 The aim is a fleet that mines, builds, and grows itself from one turtle, by running scripts that AI agents write.
 
 So far, a turtle goes to a place and comes home by itself, puts the blocks it sees on a map, and knows where it is after a restart.
+A GUI is being built on a made up mine.
 Everything above that, from digging to the fleet, is still to be built.
 
 ## Running it
@@ -28,6 +29,20 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
 
 `uv run turtles --help` lists the other commands.
+
+## The GUI
+
+It needs Node 26.13 or newer, and for now it shows a made up mine.
+In `gui/`, run `npm install`, then `npm run dev`, and open the address it prints.
+
+To see blocks as they look in the game, build their textures from a Minecraft install with the same mods, which takes about 10 seconds:
+
+```sh
+npm run textures -- path/to/1.21.1.jar path/to/mods
+```
+
+The first path is the game's own jar, and the second is the folder of mods.
+Without the textures, blocks are flat colors.
 
 ## Where things are
 

@@ -82,6 +82,34 @@ main {
   color: #fff;
 }
 
+.block-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 4px 8px;
+  background: #000;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(16px, 16px);
+}
+
+.block-label.left {
+  transform: translate(calc(-100% - 12px), 16px);
+}
+
+.block-label.up {
+  transform: translate(16px, calc(-100% - 12px));
+}
+
+.block-label.left.up {
+  transform: translate(calc(-100% - 12px), calc(-100% - 12px));
+}
+
+.block-label:empty {
+  display: none;
+}
+
 #views {
   position: absolute;
   bottom: 24px;
@@ -224,17 +252,22 @@ main {
   color: var(--gray);
 }
 
-#panel .colored::before {
+#panel .pictured::before {
   display: inline-block;
-  width: 12px;
-  height: 12px;
-  background: var(--color);
+  background: var(--icon) center / contain no-repeat;
   content: "";
 }
 
-#panel .sees .colored::before {
+#panel .sees .pictured::before {
+  width: 20px;
+  height: 20px;
   margin-right: 8px;
-  vertical-align: -1px;
+  vertical-align: -5px;
+}
+
+#panel .holds .pictured::before {
+  width: 24px;
+  height: 24px;
 }
 
 #panel .holds {

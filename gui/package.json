@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "textures": "node tools/textures/make.ts",
     "build": "tsc && vite build",
     "typecheck": "tsc",
     "test": "node --test",
@@ -22,7 +23,10 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "26.6.11",
+    "@types/pngjs": "6.0.5",
     "@types/three": "0.187.0",
+    "fflate": "0.8.3",
+    "pngjs": "7.0.0",
     "typescript": "7.0.2",
     "vite": "8.4.1"
   }

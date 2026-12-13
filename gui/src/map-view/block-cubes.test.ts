@@ -3,6 +3,15 @@ import { test } from "node:test";
 import type { Position } from "../world.ts";
 import { BlockCubes } from "./block-cubes.ts";
 
+const PLAIN = {
+  blockSheet: [],
+  tilesAcross: 1,
+  lookOf: () => ({
+    tiles: [0, 0, 0] as const,
+    color: "#ffffff",
+    isGround: false,
+  }),
+};
 const FAR_AWAY: Position = { x: 12_000, y: -53, z: -8_000 };
 
 function inARow(length: number): Position[] {
@@ -20,7 +29,7 @@ function drawnAt(cubes: BlockCubes): Position[] {
 }
 
 test("every block drawn is on the map once, past the first buffer too", () => {
-  const cubes = new BlockCubes();
+  const cubes = new BlockCubes(PLAIN);
   const row = inARow(10_000);
   for (const position of [...row, ...row]) cubes.draw(position, "a:block");
 
@@ -30,7 +39,7 @@ test("every block drawn is on the map once, past the first buffer too", () => {
 test("erasing a block leaves the others in place", () => {
   const row = inARow(4);
   for (const [i, erased] of row.entries()) {
-    const cubes = new BlockCubes();
+    const cubes = new BlockCubes(PLAIN);
     for (const position of row) cubes.draw(position, "a:block");
     cubes.erase(erased);
 
@@ -39,7 +48,7 @@ test("erasing a block leaves the others in place", () => {
 });
 
 test("erasing a block that was never drawn changes nothing", () => {
-  const cubes = new BlockCubes();
+  const cubes = new BlockCubes(PLAIN);
   const [first, second, third] = inARow(3) as [Position, Position, Position];
   cubes.draw(first, "a:block");
   cubes.erase(second);
@@ -49,7 +58,7 @@ test("erasing a block that was never drawn changes nothing", () => {
 });
 
 test("a block keeps its open sides when another is erased", () => {
-  const cubes = new BlockCubes();
+  const cubes = new BlockCubes(PLAIN);
   const [first, second] = inARow(2) as [Position, Position];
   cubes.draw(first, "a:block");
   cubes.draw(second, "a:block");
