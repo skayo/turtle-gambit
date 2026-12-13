@@ -715,6 +715,7 @@ async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
     build_workshop(
         minecraft, spruce_log=2, cobblestone=7, raw_iron=7, sand=6, redstone=1, coal=3, crafting_table=1, dirt=5
     )
+    await run(control_server, "go_to", 8, -58, 6)  # it notices what a command put beside it once it comes back
     minecraft.run("tick rate 1000")
     made = await control_server.turtles("run", 7, "craft", "computercraft:turtle_normal", "--wait")
     assert made.text.endswith("the storage has 1 computercraft:turtle_normal now"), made.text
