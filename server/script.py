@@ -53,6 +53,10 @@ class ContainerFull(CommandFailed):
     """A drop that failed because the container has no space for any of it."""
 
 
+class CannotPlace(CommandFailed):
+    """A block that could not be placed, because something is in the way or it has nothing to hold on to."""
+
+
 class NoPeripheral(CommandFailed):
     """A call to a peripheral on a side where there is none."""
 
@@ -181,10 +185,13 @@ class Turtle:
         self._use("refuel", count)
 
     def place(self) -> None:
-        self._use("place")
+        self._place("place")
+
+    def placeUp(self) -> None:
+        self._place("placeUp")
 
     def placeDown(self) -> None:
-        self._use("placeDown")
+        self._place("placeDown")
 
     def drop(self, count: int = 64) -> None:
         """Raises ContainerFull if nothing fits. Without a container ahead, it all falls on the ground."""
@@ -249,6 +256,13 @@ class Turtle:
                 # Such as a block in someone's claim, where a script should stop instead of trying the one beside it.
                 kind = CommandFailed
         raise kind(f"{action} failed: {reason}")
+
+    def _place(self, action: str) -> None:
+        # It always looks at what it placed, since a turtle that goes by the map has to know that this is in the way.
+        reason = failure_in(self._command(action, [], True))
+        if reason is not None:
+            kind = CannotPlace if reason.startswith("Cannot place") else CommandFailed
+            raise kind(f"{action} failed: {reason}")
 
     def _inspect(self, action: str) -> Block:
         found, block = self._command(action, [], False)

@@ -41,5 +41,4 @@ def plant(turtle: Turtle, trunk: list[Place], sapling: str, digs: Digs | None = 
             turtle.digDown()
         turtle.select(next(slot for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name == sapling))
         turtle.placeDown()
-        turtle.inspectDown()  # puts it on the map, so that no turtle tries to go through it
     return True
