@@ -7,6 +7,8 @@ type Facing = Literal["north", "east", "south", "west"]
 type Side = Literal["front", "up", "down"]
 type Move = Literal["forward", "back", "up", "down", "turnLeft", "turnRight"]
 type Place = tuple[int, int, int]
+type Chunk = tuple[int, int]
+"""The x and z of a chunk, as F3 shows them, which count in steps of 16 blocks."""
 
 # In the game, x grows to the east, y up, and z to the south.
 AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
@@ -75,6 +77,11 @@ class Block(Struct, frozen=True):
 
 
 AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
+
+
+def chunk_of(place: Place) -> Chunk:
+    x, _, z = place
+    return x // 16, z // 16
 
 
 def written(place: Place) -> str:

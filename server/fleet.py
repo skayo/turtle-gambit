@@ -9,7 +9,7 @@ from aiohttp.web import WebSocketResponse
 
 from server.connection import CommandFailed, Connection
 from server.map import Map
-from server.messages import AIR, Block, Command, Move, Place, Position, Result, Side, written
+from server.messages import AIR, Block, Chunk, Command, Move, Place, Position, Result, Side, chunk_of, written
 from server.store import LoggedCommand, State, Store
 from server.way import distance, fewest_moves
 
@@ -50,7 +50,7 @@ class TooLittleFuel(CommandFailed):
 
 
 class CannotDig(CommandFailed):
-    """The block is one that no turtle digs, or one that nothing can break, such as bedrock."""
+    """The block is one that no turtle digs, one where no turtle digs, or one that nothing can break, such as bedrock."""
 
 
 class NothingToDig(CommandFailed):
@@ -62,11 +62,14 @@ class InventoryFull(CommandFailed):
 
 
 class Turtle:
-    def __init__(self, state: State, store: Store, map: Map, never_dig: set[str]):
+    def __init__(
+        self, state: State, store: Store, map: Map, never_dig: set[str], dig_in_chunks: tuple[Chunk, Chunk] | None
+    ):
         self.state = state
         self._store = store
         self._map = map
         self._never_dig = never_dig
+        self._dig_in_chunks = dig_in_chunks
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
         self._resumed = asyncio.Event()
@@ -193,8 +196,16 @@ class Turtle:
             raise NothingToDig(f"there is nothing to dig{where}")
         if block.is_listed(self._never_dig):
             raise CannotDig(f"no turtle digs {block.name}, and there is one{where}")
+        if self.state.position is not None and not self._may_dig_in(chunk_of(self.state.position.beside(side))):
+            raise CannotDig(f"no turtle digs{where}, since `dig_in_chunks` in the config file leaves that chunk out")
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
+
+    def _may_dig_in(self, chunk: Chunk) -> bool:
+        if self._dig_in_chunks is None:
+            return True
+        (west, north), (east, south) = self._dig_in_chunks
+        return west <= chunk[0] <= east and north <= chunk[1] <= south
 
     async def _moves_between(self, start: Place, goal: Place) -> int:
         """Along places known to be open, or in a straight line if those don't connect the two."""
@@ -274,10 +285,13 @@ def _brought_into_view(action: str) -> tuple[Side, ...]:
 
 
 class Fleet:
-    def __init__(self, store: Store, map: Map, never_dig: Iterable[str]):
+    def __init__(
+        self, store: Store, map: Map, never_dig: Iterable[str], dig_in_chunks: tuple[Chunk, Chunk] | None = None
+    ):
         self.map = map
         self._store = store
         self._never_dig = NEVER_DIG.union(never_dig)
+        self._dig_in_chunks = dig_in_chunks
         self._turtles = {state.id: self._turtle(state) for state in store.states()}
 
     def __iter__(self) -> Iterator[Turtle]:
@@ -293,4 +307,4 @@ class Fleet:
         return self._turtles[id]
 
     def _turtle(self, state: State) -> Turtle:
-        return Turtle(state, self._store, self.map, self._never_dig)
+        return Turtle(state, self._store, self.map, self._never_dig, self._dig_in_chunks)

@@ -27,7 +27,7 @@ async def serve(settings: config.Config) -> None:
 
     database = config.home() / "turtles.db"
     store, map = Store(database), Map(database)
-    fleet, jobs = Fleet(store, map, settings.never_dig), Jobs(store, map)
+    fleet, jobs = Fleet(store, map, settings.never_dig, settings.dig_in_chunks), Jobs(store, map)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     local = web.AppRunner(local_app(fleet, jobs), access_log=None)
     try:

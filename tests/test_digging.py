@@ -87,6 +87,28 @@ async def test_the_config_file_adds_to_what_is_never_dug(control_server: Control
     assert (await control_server.turtles("send", 7, "dig")).exit_code == 0
 
 
+async def test_turtles_dig_only_in_the_chunks_that_the_config_names(control_server: ControlServer, turtle: FakeTurtle):
+    await turtle.leave()
+    await control_server.stop()
+    with (control_server.home / "config.toml").open("a") as config:
+        config.write("dig_in_chunks = [[-1, 0], [0, 1]]\n")
+    await control_server.start()
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+
+    async def digs_at(x: int, z: int) -> bool:
+        turtle.blocks = {(x, 64, z - 1): STONE}
+        await control_server.turtles("position", 7, x, 64, z, "north")
+        return (await control_server.turtles("send", 7, "dig")).exit_code == 0
+
+    assert await digs_at(-16, 1)
+    assert await digs_at(15, 32)
+    assert not await digs_at(-17, 1)
+    assert not await digs_at(16, 32)
+    assert not await digs_at(0, 0)
+    assert not await digs_at(0, 33)
+
+
 async def test_a_turtle_without_an_empty_slot_does_not_dig(control_server: ControlServer, turtle: FakeTurtle):
     turtle.slots = [{"name": "minecraft:dirt", "count": 64}] * 16
     turtle.blocks[0, 64, -1] = STONE
