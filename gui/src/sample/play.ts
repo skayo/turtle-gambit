@@ -2,23 +2,25 @@ import type { Update } from "../turtle.ts";
 import { type Step, stripMine } from "./strip-mine.ts";
 
 const TICK_MS = 50;
-const STEPS_ALREADY_TAKEN = 490;
+const WORKED_ALREADY_MS = 220_000;
 
 /** Plays the made up mine as fast as a real turtle works, from part way in. */
 export function playStripMine(receive: (update: Update) => void): void {
   const hasScanner = new URLSearchParams(location.search).has("scanner");
-  const steps = stripMine(hasScanner);
+  let now = Date.now() - WORKED_ALREADY_MS;
+  const steps = stripMine(hasScanner, () => new Date(now));
 
   const take = (): Step | undefined => {
     const step: Step | undefined = steps.next().value;
     step?.updates.forEach(receive);
+    now += (step?.ticks ?? 0) * TICK_MS;
     return step;
   };
   const keepTaking = () => {
     const step = take();
     if (step) setTimeout(keepTaking, step.ticks * TICK_MS);
   };
-  for (let i = 0; i < STEPS_ALREADY_TAKEN; i++) take();
+  while (now < Date.now()) take();
   keepTaking();
   addLinks();
 }

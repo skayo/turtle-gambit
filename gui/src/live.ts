@@ -32,6 +32,7 @@ type ToldTurtle = {
     id: number;
     action: string;
     arguments: readonly unknown[];
+    sent: number;
     result: { returned?: readonly unknown[]; error?: string } | null;
     failure: string | null;
   }[];
@@ -108,6 +109,7 @@ function turtleFrom(
 function commandFrom(told: ToldTurtle["commands"][number]): Command {
   return {
     id: told.id,
+    sent: new Date(told.sent * 1000),
     action: told.action,
     arguments: told.arguments,
     returned: told.result?.returned ?? null,

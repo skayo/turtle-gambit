@@ -52,8 +52,11 @@ const DROPS: Record<string, Stack> = {
 };
 
 /** What the control server would report while a turtle strip mines made up rock. */
-export function* stripMine(hasScanner: boolean): Generator<Step> {
-  const turtle = new PretendTurtle(HOME, "south");
+export function* stripMine(
+  hasScanner: boolean,
+  clock: () => Date,
+): Generator<Step> {
+  const turtle = new PretendTurtle(HOME, "south", clock);
   yield turtle.inspect();
   yield turtle.turnRight();
   yield turtle.turnRight();
@@ -87,10 +90,12 @@ class PretendTurtle {
   private isDone = false;
   private readonly totals: Totals = { moves: 0, dug: 0, placed: 0 };
   private commandsDone = 0;
+  private readonly clock: () => Date;
 
-  constructor(position: Position, facing: Facing) {
+  constructor(position: Position, facing: Facing, clock: () => Date) {
     this.position = position;
     this.facing = facing;
+    this.clock = clock;
     this.dug.add(keyOf(position));
     this.slots[15] = { name: "minecraft:coal", count: 37 };
   }
@@ -206,9 +211,10 @@ class PretendTurtle {
     returned: unknown[] = [true],
   ): Update {
     const id = ++this.commandsDone;
+    const sent = this.clock();
     return {
       kind: "command",
-      command: { id, action, arguments: args, returned, failure: null },
+      command: { id, sent, action, arguments: args, returned, failure: null },
     };
   }
 

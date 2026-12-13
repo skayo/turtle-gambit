@@ -68,7 +68,7 @@ test("air is open space", () => {
 });
 
 test("a command tells what came of it, however it failed", () => {
-  const command = { id: 1, action: "select", arguments: [99] };
+  const command = { id: 1, action: "select", arguments: [99], sent: 0 };
   const commands = [
     { ...command, result: { returned: [true] }, failure: null },
     { ...command, result: { error: "out of range" }, failure: null },
@@ -89,10 +89,19 @@ test("a command tells what came of it, however it failed", () => {
   ]);
 });
 
+test("a command tells when it was sent", () => {
+  const command = { id: 1, action: "up", arguments: [], sent: 1797138000.5 };
+  const commands = [{ ...command, result: null, failure: "offline" }];
+
+  const [update] = updatesFrom({ turtles: [told(5, { commands })] });
+
+  assert.ok(update?.kind === "command");
+  assert.deepEqual(update.command.sent, new Date("2026-12-13T05:00:00.500Z"));
+});
+
 test("the turtle's own news comes after its commands", () => {
-  const commands = [
-    { id: 1, action: "up", arguments: [], result: null, failure: "offline" },
-  ];
+  const command = { id: 1, action: "up", arguments: [], sent: 0 };
+  const commands = [{ ...command, result: null, failure: "offline" }];
 
   const updates = updatesFrom({ turtles: [told(5, { commands })] });
 

@@ -80,7 +80,22 @@ export function inWords({ moves, dug, placed }: Totals): string {
     dug > 0 && `${counted(dug, "block")} dug`,
     placed > 0 && `${counted(placed, "block")} placed`,
   ].filter((words) => words !== false);
-  return done.join(", ") || "nothing yet";
+  return done.join(", ");
+}
+
+const CLOCK = new Intl.DateTimeFormat([], { timeStyle: "short" });
+
+/** The time without AM or PM, which is short enough to stand before a line. */
+export function clockOf(moment: Date): string {
+  return CLOCK.formatToParts(moment)
+    .filter(({ type }) => type !== "dayPeriod")
+    .map(({ value }) => value)
+    .join("")
+    .trim();
+}
+
+export function dayOf(moment: Date): string {
+  return moment.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function counted(count: number, thing: string): string {
@@ -91,5 +106,5 @@ function timeOf(moment: Date, now: Date): string {
   const isToday = moment.toDateString() === now.toDateString();
   return isToday
     ? moment.toLocaleTimeString([], { timeStyle: "short" })
-    : moment.toLocaleDateString([], { month: "short", day: "numeric" });
+    : dayOf(moment);
 }

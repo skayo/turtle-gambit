@@ -36,6 +36,7 @@ export type Turtle = {
 /** A command, with what the turtle's function returned or why there is nothing. */
 export type Command = {
   id: number;
+  sent: Date;
   action: string;
   arguments: readonly unknown[];
   returned: readonly unknown[] | null;

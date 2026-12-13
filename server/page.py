@@ -18,7 +18,7 @@ BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
     "The page is not built yet. Run `npm install` and `npm run build` in gui/, and start the control server again."
 )
-COMMANDS_AT_FIRST = 200
+COMMANDS_AT_FIRST = 5000  # what a mining turtle does in about 45 minutes
 
 
 def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed) -> web.Application:

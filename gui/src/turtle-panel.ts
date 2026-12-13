@@ -1,4 +1,6 @@
-import type { Deeds, Round } from "./deeds.ts";
+import { DeedList } from "./deed-list.ts";
+import type { Deeds } from "./deeds.ts";
+import { make, refresh } from "./elements.ts";
 import { HELD_MS, HeldSights } from "./held-sights.ts";
 import type { SeenWorld, Sight } from "./seen-world.ts";
 import type { Textures } from "./textures.ts";
@@ -14,8 +16,6 @@ import {
 } from "./words.ts";
 import { AHEAD, DOWN, plus, turnedRight, UP } from "./world.ts";
 
-const ROUNDS_SHOWN = 8;
-
 type Known = { turtle: Turtle; seen: SeenWorld; deeds: Deeds };
 
 /**
@@ -28,6 +28,7 @@ export class TurtlePanel {
   private readonly onToggle: (isOpen: boolean) => void;
   private readonly tooltip: Tooltip;
   private readonly sights = new HeldSights();
+  private readonly did: DeedList;
   private known: Known | undefined;
   private frameRequested = false;
   private nextDraw: number | undefined;
@@ -42,6 +43,7 @@ export class TurtlePanel {
     this.tooltip = new Tooltip(tooltip);
     this.textures = textures;
     this.onToggle = onToggle;
+    this.did = new DeedList(this.part(".did"));
     this.part(".close").addEventListener("click", () => this.toggle());
     document.addEventListener("keydown", ({ key }) => {
       if (key === "Escape" && this.isOpen) this.toggle();
@@ -56,6 +58,7 @@ export class TurtlePanel {
   toggle(): void {
     this.panel.inert = this.isOpen;
     this.sights.forget();
+    this.did.follow();
     this.onToggle(this.isOpen);
     this.requestFrame();
   }
@@ -88,19 +91,18 @@ export class TurtlePanel {
     this.part("header").classList.toggle("trouble", isTrouble);
     const end = job && endOf(job);
     const isFailed = job?.state === "failed";
-    refresh(this.part(".facts"), [
-      ...(end
-        ? [row("Why", make("dd", isFailed ? "why bad" : "why", end))]
-        : []),
+    const done = inWords(totals);
+    const facts = [
+      end && row("Why", make("dd", isFailed ? "why bad" : "why", end)),
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
       row("Fuel", make("dd", needsFuel(turtle) ? "bad" : "", fuelOf(turtle))),
-      row("Did", make("dd", "", inWords(totals))),
-    ]);
-
-    const newestFirst = deeds
-      .newestFirst(ROUNDS_SHOWN)
-      .map((round, i) => line(round, i === 0 ? deeds.latest : undefined));
-    refresh(this.part(".did"), newestFirst.reverse());
+      done && row("Did", make("dd", "", done)),
+    ];
+    refresh(
+      this.part(".facts"),
+      facts.filter((fact) => !!fact),
+    );
+    this.did.show(deeds);
 
     const around = {
       Ahead: AHEAD[facing],
@@ -177,36 +179,4 @@ export class TurtlePanel {
 
 function row(label: string, value: HTMLElement): HTMLElement {
   return make("div", "", make("dt", "", label), value);
-}
-
-function line({ deeds, times }: Round, latest?: number): HTMLElement {
-  const item = make("li", "");
-  deeds.forEach(({ text, failed }, i) => {
-    const when = i === latest ? "latest" : "";
-    if (i > 0) item.append(", ");
-    item.append(make("span", failed ? `${when} bad` : when, text));
-  });
-  if (times > 1) item.append(` x${times}`);
-  return item;
-}
-
-function make(
-  tag: string,
-  className: string,
-  ...children: (Node | string)[]
-): HTMLElement {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  element.append(...children);
-  return element;
-}
-
-// Only what changed is swapped in, so text stays selected while the turtle works.
-function refresh(list: HTMLElement, fresh: readonly HTMLElement[]): void {
-  fresh.forEach((element, i) => {
-    const shown = list.children[i];
-    if (!shown) list.append(element);
-    else if (!shown.isEqualNode(element)) shown.replaceWith(element);
-  });
-  while (list.children.length > fresh.length) list.lastElementChild?.remove();
 }

@@ -320,24 +320,49 @@ body {
   -webkit-line-clamp: 5;
 }
 
-/* Fills from the top, and once it's full, the oldest lines leave at the top. */
+/* Its scroll bar is as wide as the terminal's padding, and stands in it. */
 .did {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  justify-content: flex-end;
+  flex: 1;
   min-height: 0;
-  overflow: hidden;
+  margin-right: calc(-2 * var(--px));
+  overflow: hidden scroll;
+  overscroll-behavior: contain;
   color: var(--gray);
 }
 
-.did li {
-  flex: none;
+.did::-webkit-scrollbar {
+  width: calc(2 * var(--px));
+}
+
+/* Looks like the bar beside the game's chat. */
+.did::-webkit-scrollbar-thumb {
+  min-height: calc(9 * var(--px));
+  background: linear-gradient(90deg, #33ab 50%, #cccb 50%);
+}
+
+.minute {
+  display: grid;
+  grid-template-columns: calc(36 * var(--px)) 1fr;
+}
+
+.minute[data-day]::before {
+  grid-column: 2;
+  content: attr(data-day);
+}
+
+.minute time {
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+
+.minute li {
   padding-left: calc(12 * var(--px));
+  overflow-wrap: anywhere;
   text-indent: calc(-12 * var(--px));
 }
 
-.did li::before {
+.minute li::before {
   color: var(--yellow);
   white-space: pre;
   content: "> ";

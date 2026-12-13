@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turtle } from "./turtle.ts";
 import {
+  clockOf,
   endOf,
   fuelOf,
   inWords,
@@ -88,6 +89,10 @@ test("an offline turtle says since when, or since which day", () => {
   assert.equal(since("2026-12-09T19:30:00"), "Offline since Dec 9");
 });
 
+test("the time before a line is short", () => {
+  assert.equal(clockOf(new Date("2026-12-12T19:05:59")), "7:05");
+});
+
 test("a job that ended badly says why", () => {
   assert.equal(endOf(AT_WORK), undefined);
   assert.equal(endOf(FAILED), "go_to failed: no way");
@@ -133,7 +138,7 @@ test("a turtle needs fuel if it has too little to get home, or none", () => {
 });
 
 test("totals name only what the turtle has done", () => {
-  assert.equal(inWords({ moves: 0, dug: 0, placed: 0 }), "nothing yet");
+  assert.equal(inWords({ moves: 0, dug: 0, placed: 0 }), "");
   assert.equal(inWords({ moves: 1, dug: 0, placed: 0 }), "1 move");
   assert.equal(
     inWords({ moves: 845, dug: 1312, placed: 1 }),
