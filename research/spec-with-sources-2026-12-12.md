@@ -13,7 +13,7 @@ The server's own files were not read, so its versions and config may differ.
 
 ## Goals
 
-Nathan's requirements, from 2026-12-12:
+The requirements, from 2026-12-12:
 
 - Command and coordinate many turtles from a program outside the game, without being logged in to the server.
 - Send groups of turtles on mining sessions.
@@ -182,7 +182,7 @@ A move fails, with the reason in the second return value, when:
 ### Who opens the connection
 
 The Minecraft server process opens the WebSocket, because that is where turtle programs run.
-The control server must therefore be reachable from the machine that hosts the Minecraft server, and Nathan's own game client plays no part.
+The control server must therefore be reachable from the machine that hosts the Minecraft server, and a player's game client plays no part.
 
 ### The Lua API
 
@@ -360,7 +360,7 @@ What to know before relying on these:
 - Method names differ from the mod's docs and older versions: the scan is `scanBlocks`, and the list of warp points is `listPoints`.
 - Read from the code and not tested: a Chunk Controller left on a turtle during a warp to another dimension throws an error inside the server's tick (`ap/common/util/ChunkManager.java:135`), a warp does not check that its destination is empty, and a failed warp still spends its fuel.
 
-## Keeping the fleet running while Nathan is offline
+## Keeping the fleet running while its owner is offline
 
 Under the settings the pack ships, a claim stops keeping its chunks loaded once the whole team has logged off.
 The fleet therefore needs either a change by whoever runs the server, or a chunk loader that works without its owner.
@@ -490,7 +490,7 @@ Create Crafts & Additions, Draconic Evolution, Supplementaries, Energy Meter, Lo
 
 ## Choices still open
 
-Each choice below is Nathan's to make.
+Each choice below is still to be made.
 The pick is a recommendation, with its reason.
 
 ### 1. Where the control server runs
@@ -509,19 +509,19 @@ Path finding and the map of seen blocks need a process that stays up, the most d
 - **Jobs.** A job is a Lua program with an ID and a time limit, which the turtle program runs in a protected call beside a small library for moving, tracking position, and digging safely.
 
 Pick: jobs.
-Nathan wants AI agents to write programs, a turtle keeps working through a dropped connection, and every job ends in a result, an error, or a timeout.
+The goals ask for AI agents that write programs, a turtle keeps working through a dropped connection, and every job ends in a result, an error, or a timeout.
 A single step is a job of one line.
 
 ### 3. How a turtle knows where it is
 
 - **GPS hosts.** Four computers with modems in a loaded chunk, and a modem on every turtle.
-- **The turtle tracks itself.** Nathan types the first turtle's coordinates and facing once, the turtle program saves them after every move and turn, and each child gets its position from its parent.
+- **The turtle tracks itself.** The first turtle's coordinates and facing are typed in once, the turtle program saves them after every move and turn, and each child gets its position from its parent.
 
 Pick: the turtle tracks itself.
 It needs no extra blocks and no upgrade slot, and it avoids the drift that existing projects report when the control server does the tracking.
 A compass or a Player Detector can check a turtle whose position is in doubt.
 
-### 4. How the fleet stays loaded while Nathan is offline
+### 4. How the fleet stays loaded while its owner is offline
 
 - **A server setting.** Whoever runs the server sets FTB Chunks `force_load_mode` to `always`, and the fleet works inside 25 force loaded chunks for each player.
 - **A Chunk Controller on each turtle.** The loaded chunk follows the turtle, with no claim and no limit, for an ender eye each.
@@ -539,16 +539,16 @@ Text that comes from the game is always passed to an agent marked as data.
 
 ### 6. How large the fleet may grow
 
-Pick: a limit of 4 turtles until one replication has run from start to finish under watch, raised by Nathan after that.
+Pick: a limit of 4 turtles until one replication has run from start to finish under watch, raised after that.
 
-## Questions only Nathan can answer
+## Questions the sources cannot answer
 
 1. Who runs the Minecraft server, and will they change a setting if asked?
 2. Does the server have rules about automation, lag, or chunk loading, and how many other players share it?
 3. Is there a domain at Cloudflare that the control server's address can sit on?
-4. Which FTB Teams team is Nathan on, and is a teammate usually online?
+4. Which FTB Teams team is the turtles' owner on, and is a teammate usually online?
 5. What is the one turtle today: normal or advanced, which upgrades, how much fuel, and where?
-6. May Nathan hand the first turtle starter items, such as ender eyes and diamonds, or must the fleet start from nothing?
+6. May the first turtle be handed starter items, such as ender eyes and diamonds, or must the fleet start from nothing?
 
 ## Not verified
 
