@@ -38,18 +38,22 @@ The control server sends one command, the turtle carries it out and answers, and
 A turtle only ever answers.
 
 ```json
-{"id": 42, "action": "digUp", "arguments": []}
-{"id": 42, "returned": [true], "position": {"x": 120, "y": 63, "z": -40, "facing": "north"}, "fuel": 911}
+{"id": 42, "action": "turnLeft", "arguments": [], "look": ["front"]}
+{"id": 42, "returned": [true], "position": {"x": 120, "y": 63, "z": -40, "facing": "west"}, "fuel": 911,
+ "seen": {"front": {"name": "minecraft:furnace", "state": {"facing": "east", "lit": false}, "tags": {"minecraft:mineable/pickaxe": true}}}}
 ```
 
 - `action` is a function of the [turtle API](https://tweaked.cc/module/turtle.html), and `returned` holds what that function returned.
   The turtle program adds two actions: `setPosition`, and `status`, which does nothing.
 - An action that raises a Lua error is answered with `error` instead of `returned`.
+- `look` names the sides to look at once the action is done: `front`, `up`, and `down`.
+  `seen` holds the block on each of them as `turtle.inspect()` returns it, or `null` for air.
 - `position` is left out until someone sets it, and the control server refuses to move a turtle that has none.
 
 A turtle answers as soon as it has moved, and then its animation holds it for 0.4 seconds.
 So sending one command at a time costs no speed as long as the answer and the next command take less than that together.
 On the pack's server on 2026-12-12 they took 0.1 seconds, and a turtle driven through the tunnel kept up its top speed of 2.5 moves per second.
+A turtle that looks around answers only after the animation and the looking, so those 0.1 seconds then add to every move.
 
 ## When one side goes quiet
 

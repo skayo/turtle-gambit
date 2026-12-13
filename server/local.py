@@ -57,6 +57,10 @@ def local_app(fleet: Fleet) -> web.Application:
             turtle.resume()
         return _json([_described(turtle) for turtle in chosen(request)])
 
+    async def block(request: web.Request) -> web.Response:
+        x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
+        return _json(fleet.map.at((x, y, z)))
+
     app = web.Application(middlewares=[_report_failures])
     app.add_routes(
         [
@@ -68,6 +72,7 @@ def local_app(fleet: Fleet) -> web.Application:
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
             web.post("/stop", stop),
             web.post("/resume", resume),
+            web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),
         ]
     )
     return app

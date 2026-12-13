@@ -7,6 +7,7 @@ from aiohttp import web
 from server import config
 from server.fleet import Fleet
 from server.local import local_app
+from server.map import Map
 from server.public import public_app
 from server.store import Store
 
@@ -23,7 +24,8 @@ async def serve(settings: config.Config) -> None:
     for number in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(number, stopped.set)
 
-    fleet = Fleet(Store(config.home() / "turtles.db"))
+    database = config.home() / "turtles.db"
+    fleet = Fleet(Store(database), Map(database))
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     local = web.AppRunner(local_app(fleet), access_log=None)
     try:

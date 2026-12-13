@@ -10,6 +10,12 @@ from tests.conftest import ControlServer
 
 type Command = dict[str, Any]
 
+FURNACE = {
+    "name": "minecraft:furnace",
+    "state": {"facing": "east", "lit": False},
+    "tags": {"minecraft:mineable/pickaxe": True},
+}
+
 
 class FakeTurtle:
     """Speaks for a turtle program that knows its position and never bumps into anything."""
@@ -20,6 +26,7 @@ class FakeTurtle:
         self.position: dict[str, Any] | None = None
         self.fuel = 1000
         self.seen: list[Command] = []
+        self.surroundings: dict[str, Any] = {}
         self.answers: Callable[[Command], dict[str, Any] | None] = self.obey
 
     def obey(self, command: Command) -> dict[str, Any] | None:
@@ -52,9 +59,9 @@ class FakeTurtle:
             self.seen.append(command)
             answer = self.answers(command)
             if answer is not None:
-                await self._socket.send_json(
-                    {"id": command["id"], "position": self.position, "fuel": self.fuel} | answer
-                )
+                state = {"position": self.position, "fuel": self.fuel}
+                seen = {side: self.surroundings.get(side) for side in command.get("look", [])}
+                await self._socket.send_json({"id": command["id"], "seen": seen} | state | answer)
 
     async def leave(self) -> None:
         await self._socket.close()
@@ -94,6 +101,32 @@ async def test_a_move_is_refused_until_the_position_is_set(control_server: Contr
     assert sent.exit_code == 1
     assert "has no position yet" in sent.text
     assert "up" not in [command["action"] for command in turtle.seen]
+
+
+async def test_what_a_turtle_sees_after_a_move_goes_on_the_map(control_server: ControlServer, turtle: FakeTurtle):
+    await control_server.turtles("position", 7, 120, 63, -40, "north")
+    turtle.surroundings = {"front": FURNACE}
+    await control_server.turtles("send", 7, "up")
+    await control_server.stop()
+    await control_server.start()
+
+    async def block(x: int, y: int, z: int) -> str:
+        return (await control_server.turtles("block", x, y, z)).text
+
+    assert await block(120, 64, -41) == 'minecraft:furnace {"facing": "east", "lit": false}'
+    assert await block(120, 65, -40) == "minecraft:air"
+    assert await block(120, 64, -40) == "minecraft:air"
+    assert await block(121, 64, -40) == "no turtle has looked there"
+
+
+async def test_what_a_turtle_inspects_goes_on_the_map(control_server: ControlServer, turtle: FakeTurtle):
+    await control_server.turtles("position", 7, 120, 63, -40, "north")
+    turtle.answers = lambda command: {"returned": [True, FURNACE]}
+    await control_server.turtles("send", 7, "inspectDown")
+    assert "minecraft:furnace" in (await control_server.turtles("block", 120, 62, -40)).text
+    turtle.answers = lambda command: {"returned": [False, "No block to inspect"]}
+    await control_server.turtles("send", 7, "inspectDown")
+    assert (await control_server.turtles("block", 120, 62, -40)).text == "minecraft:air"
 
 
 async def test_a_turtle_function_that_fails_exits_with_1(control_server: ControlServer, turtle: FakeTurtle):

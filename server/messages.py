@@ -2,20 +2,52 @@ from typing import Any, Literal
 
 from msgspec import Struct
 
+type Facing = Literal["north", "east", "south", "west"]
+type Side = Literal["front", "up", "down"]
+type Place = tuple[int, int, int]
+
+# In the game, x grows to the east, y up, and z to the south.
+AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
+
 
 class Position(Struct, frozen=True):
     x: int
     y: int
     z: int
-    facing: Literal["north", "east", "south", "west"]
+    facing: Facing
+
+    @property
+    def place(self) -> Place:
+        return self.x, self.y, self.z
+
+    def beside(self, side: Side) -> Place:
+        x, y, z = {"front": AHEAD[self.facing], "up": (0, 1, 0), "down": (0, -1, 0)}[side]
+        return self.x + x, self.y + y, self.z + z
 
 
-class Command(Struct):
+class Command(Struct, omit_defaults=True):
     """What the control server sends to a turtle."""
 
     id: int
     action: str
     arguments: list[Any]
+    look: tuple[Side, ...] = ()
+    """The sides to look at once the action is done."""
+
+
+class Block(Struct, frozen=True):
+    name: str
+    state: dict[str, Any] = {}
+    """What else the game keeps about it, such as which way it faces."""
+    tags: dict[str, bool] = {}
+
+    @property
+    def is_open(self) -> bool:
+        """Whether a turtle can move into it, as it can into water, lava, and grass."""
+        return "minecraft:replaceable" in self.tags
+
+
+AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
 
 
 class Result(Struct, omit_defaults=True):
@@ -26,3 +58,5 @@ class Result(Struct, omit_defaults=True):
     position: Position | None = None
     returned: list[Any] | None = None
     error: str | None = None
+    seen: dict[Side, Block | None] = {}
+    """The block on each side the command asked to look at, or None for air."""

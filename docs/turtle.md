@@ -36,6 +36,8 @@ The turtle program needs none, since the control server sends nothing while the 
 
 - A turtle runs at most one turtle function per tick, and each successful action then blocks it for 8 ticks, which is 0.4 seconds.
 - That is 2.5 blocks per second through open space, and 1.25 when tunneling, since each block then takes a dig and a move.
+- Looking at one side takes a tick, once the animation is over.
+  On the private Minecraft server, looking in front, above, and below added 0.19 seconds to a move.
 - A turtle refuses new calls once more than 16 are queued.
 - All computers on the server share one Lua thread and 10 milliseconds of the main thread per tick, so every turtle slows down as the fleet grows.
 
@@ -50,6 +52,9 @@ The turtle program needs none, since the control server sends nothing while the 
 ## Moving
 
 - A move fails, with a reason, when a block or an entity is in the way.
+- A turtle moves into water, lava, grass, snow, and fire as if they were air.
+  Those blocks carry the tag `minecraft:replaceable` in what `turtle.inspect()` returns.
+  Water is still there once the turtle has left, and the others are gone.
 - A move into a chunk that is not loaded fails with "Cannot leave loaded world".
 - A move into a chunk that is loaded and not running succeeds, and the turtle then stands still there until something runs the chunk.
   This happened two chunks past the last one a `/forceload` covered.

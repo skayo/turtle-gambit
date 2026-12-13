@@ -57,6 +57,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("id", type=int, metavar="ID", nargs="?")
         command.set_defaults(run=_switch, switch=switch)
 
+    command = commands.add_parser("block", help="show the block a turtle last saw at a place")
+    for axis in ("x", "y", "z"):
+        command.add_argument(axis, type=int, metavar=axis.upper())
+    command.set_defaults(run=_block)
+
     command = commands.add_parser("install", help="print the line to type into a new turtle, at its > prompt")
     command.set_defaults(run=_install)
 
@@ -107,6 +112,17 @@ def _switch(asked: argparse.Namespace) -> int:
     path = f"/{asked.switch}" if asked.id is None else f"/turtles/{asked.id}/{asked.switch}"
     for turtle in _request("POST", path):
         print(_described(turtle))
+    return 0
+
+
+def _block(asked: argparse.Namespace) -> int:
+    block = _request("GET", f"/map/{asked.x}/{asked.y}/{asked.z}")
+    if block is None:
+        print("no turtle has looked there")
+    elif block["state"]:
+        print(block["name"], json.dumps(block["state"], sort_keys=True))
+    else:
+        print(block["name"])
     return 0
 
 

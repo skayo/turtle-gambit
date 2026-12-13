@@ -148,11 +148,23 @@ local function json_list(values, first)
   return list
 end
 
+local INSPECT = { front = "inspect", up = "inspectUp", down = "inspectDown" }
+
+local function look(sides)
+  local seen = {}
+  for _, side in ipairs(sides) do
+    local found, block = turtle[INSPECT[side]]()
+    seen[side] = found and block or textutils.json_null
+  end
+  return seen
+end
+
 local function answer(command)
   local outcome = table.pack(pcall(perform, command))
   if outcome[2] == "Terminated" then error("Terminated", 0) end
 
   local result = { id = command.id, position = position, fuel = turtle.getFuelLevel() }
+  if command.look then result.seen = look(command.look) end
   if outcome[1] then
     result.returned = json_list(outcome, 2)
   else

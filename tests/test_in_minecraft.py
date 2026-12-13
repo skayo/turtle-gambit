@@ -67,6 +67,25 @@ async def test_a_turtle_installs_itself_and_does_what_it_is_told(control_server:
     assert '"name": "minecraft:grass_block"' in (await control_server.turtles("send", 7, "inspectDown")).text
 
 
+async def test_the_map_matches_what_stands_around_a_turtle(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.run("setblock 8 -60 6 minecraft:furnace[facing=east]")
+    minecraft.run("setblock 8 -59 7 minecraft:oak_log[axis=x]")
+    await control_server.turtles("send", 7, "forward")
+
+    async def block(x: int, y: int, z: int) -> str:
+        return (await control_server.turtles("block", x, y, z)).text
+
+    assert await block(8, -60, 6) == 'minecraft:furnace {"facing": "east", "lit": false}'
+    assert await block(8, -59, 7) == 'minecraft:oak_log {"axis": "x"}'
+    assert (await block(8, -61, 7)).startswith("minecraft:grass_block")
+    assert await block(8, -60, 8) == "minecraft:air"
+
+    await control_server.turtles("send", 7, "turnRight")
+    assert await block(9, -60, 7) == "minecraft:air"
+    assert await block(7, -60, 7) == "no turtle has looked there"
+
+
 async def test_a_turtle_comes_back_by_itself_after_the_control_server_restarts(
     control_server: ControlServer, minecraft: Minecraft
 ):

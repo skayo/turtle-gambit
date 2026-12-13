@@ -2,8 +2,8 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, and the command line tool, for turtles that take single commands.
-Not built yet: scripts, jobs, goals, the map, the GUI, the dig rules, the fuel rule, and everything that keeps track of an inventory.
+Built so far: the turtle program, the control server, the command line tool, and the map, for turtles that take single commands.
+Not built yet: scripts, jobs, goals, the GUI, the dig rules, the fuel rule, and everything that keeps track of an inventory.
 
 ## The modules
 
@@ -38,11 +38,13 @@ Scripts and goals always run inside the control server, and no agent takes part 
 ## What the control server keeps
 
 - **State**: each turtle's position, facing, fuel, inventory, and job.
-- **The map**: every block any turtle has seen.
+- **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
+  It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
 
 The GUI and the command line tool read all three.
-After every move, a turtle looks at the blocks in front, above, and below, and what it sees goes into the map.
+After every move, a turtle looks at the blocks in front, above, and below, and after every turn at the one in front.
+What it sees goes into the map.
 A script can turn this off to go faster.
 
 ## The check
