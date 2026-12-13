@@ -137,15 +137,15 @@ def load(name: str) -> Script:
         importlib.invalidate_caches()
         try:
             script = getattr(importlib.import_module(f"scripts.{name}"), name)
-        except Exception as problem:
+        # A script that exits here would otherwise take the control server with it.
+        except BaseException as problem:
             raise JobRefused(f"{name}.py cannot be loaded: {type(problem).__name__}: {problem}") from problem
     return script
 
 
 def arguments_for(script: Script, values: list[Any], options: dict[str, Any]) -> dict[str, Any]:
     """Gives each value the name of its parameter, and refuses one of the wrong type."""
-    _, *parameters = inspect.signature(script).parameters.values()
-    signature = inspect.Signature(parameters)
+    signature = inspect.Signature(list(inspect.signature(script).parameters.values())[1:])
     types = get_type_hints(script)
     try:
         arguments = signature.bind(*values, **options).arguments
