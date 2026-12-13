@@ -154,6 +154,7 @@ A spruce with a trunk of 2 by 2 then takes 2 to 4 minutes and 80 to 140 fuel, bu
 
 `tend_trees(turtle, trees, 2)` goes around a list of such trees once, cuts down those that have grown, plants one wherever none stands, and comes home.
 The turtle first burns the coal, charcoal, and lava that it holds.
+Whenever it runs out of room, and at the end, it puts all but its saplings into the storage at home, if there is one.
 When it has fewer saplings than a tree takes, fewer than 3 empty slots, or too little fuel, it comes home and the job fails with the reason.
 
 The goal `tree_farm` has a turtle with an axe do that again and again, 10 minutes after each round, until it is dropped.

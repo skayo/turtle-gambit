@@ -9,7 +9,7 @@ So far, a turtle goes to a place and comes home by itself, digs a tunnel or a wh
 It also strip mines an area for hours, on the coal it finds, and brings the rest home to a storage that every turtle can take items from.
 Given a goal, such as strip mining an area, it works through the jobs on its own, and carries on after a lost connection.
 It sets up another turtle, which then joins the fleet by itself.
-A turtle with an axe goes around its trees, cuts down those that have grown, and plants the next ones.
+A turtle with an axe goes around its trees, cuts down those that have grown, plants the next ones, and brings the wood home.
 Another builds a house or a floor from a plan, with blocks from the storage.
 A web page shows every turtle on a 3D map of what they have seen and what they are going to dig and build, and can stop and resume each of them.
 Crafting, and turtles that make turtles, are still to be built.

@@ -247,26 +247,30 @@ async def test_a_felling_turtle_cuts_a_wide_spruce_and_plants_four_saplings(
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 
-async def test_a_tree_farm_goes_on_whatever_cuts_it_off(control_server: ControlServer, minecraft: Minecraft):
+async def test_a_tree_farm_goes_on_whatever_cuts_it_off_and_stores_every_log(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    def logs() -> int:
+        row = [(x, y, z) for x in (20, 21) for y in range(-60, -25) for z in range(20, 24)]
+        return sum(minecraft.is_block("#minecraft:logs", *place) for place in row)
+
     def grow(z: int) -> None:
         for x in (20, 21):
             minecraft.run(f"fill {x} -60 {z} {x} -60 {z + 1} minecraft:air")
         while "Placed" not in minecraft.run(f"place feature minecraft:mega_spruce 20 -60 {z}"):
             pass
 
-    def is_planted(z: int) -> bool:
-        trunk = [(x, y, b) for x in (20, 21) for y in range(-59, -25) for b in (z, z + 1)]
-        saplings = [(x, -60, b) for x in (20, 21) for b in (z, z + 1)]
-        return not any(minecraft.is_block("#minecraft:logs", *place) for place in trunk) and all(
-            minecraft.is_block("minecraft:spruce_sapling", *place) for place in saplings
-        )
+    def are_planted() -> bool:
+        return all(minecraft.is_block("minecraft:spruce_sapling", x, -60, z) for x in (20, 21) for z in range(20, 24))
 
     await install(control_server, minecraft, 7, 8, -60, 20, tool="diamond_axe")
-    minecraft.fill_turtle(8, -60, 20, slot0="minecraft:spruce_sapling 12")
+    build_storage(minecraft, 8, -60, 21)
+    minecraft.fill_turtle(8, -60, 20, slot0="minecraft:spruce_sapling 24")
     minecraft.run("gamerule randomTickSpeed 0")
     minecraft.run("fill 20 -61 20 21 -61 23 minecraft:dirt")
     grow(20)
     grow(22)
+    grown = logs()
     minecraft.run("tick rate 200")
     await control_server.turtles("goal", "tree_farm", "[[20,-60,20],[20,-60,22]]", 2, "leaves=false")
     async with asyncio.timeout(60):
@@ -277,16 +281,18 @@ async def test_a_tree_farm_goes_on_whatever_cuts_it_off(control_server: ControlS
     await control_server.start()
     await goal_says(control_server, "1 job done, waiting for the trees to grow", seconds=120)
     assert "cut off" in (await control_server.turtles("jobs")).text
-    assert is_planted(20)
-    assert is_planted(22)
+    assert logs() == 0
+    assert are_planted()
     assert minecraft.turtle_is_at(7, 8, -60, 20, "north")
+    assert (await stored(control_server))["minecraft:spruce_log"] == grown
 
     grow(20)  # the other one cannot grow as long as there are saplings to its north
+    grown += logs()
     control_server.let_minutes_pass(10)
     await goal_says(control_server, "2 jobs done, waiting for the trees to grow", seconds=120)
-    assert is_planted(20)
-    assert is_planted(22)
-    assert minecraft.turtle_is_at(7, 8, -60, 20, "north")
+    assert logs() == 0
+    assert are_planted()
+    assert (await stored(control_server))["minecraft:spruce_log"] == grown
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 

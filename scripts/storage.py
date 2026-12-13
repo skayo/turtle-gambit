@@ -17,6 +17,10 @@ SIDES = ("bottom", "top", "front", "back", "left", "right")
 SINGLE_CHEST = 27
 
 
+class NoStorage(ScriptFailed):
+    """Where the turtle stands, no wired modem touches it."""
+
+
 def storage(turtle: Turtle) -> str:
     """Goes home, and tells what is in the storage there."""
     go_home(turtle)
@@ -126,4 +130,4 @@ def _find_modem(turtle: Turtle) -> tuple[str, str]:
         if name is None:
             raise ScriptFailed("the wired modem beside the turtle is off, and a right click turns it on")
         return side, name
-    raise ScriptFailed(f"no wired modem touches the turtle at {written(turtle.position.place)}, so it has no storage")
+    raise NoStorage(f"no wired modem touches the turtle at {written(turtle.position.place)}, so it has no storage")

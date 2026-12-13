@@ -10,6 +10,7 @@ from server.messages import Place, Position
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import PLANKS, STONE, block
 from tests.test_goals import goal_says
+from tests.test_storage import Network, chest
 
 LOG = block("minecraft:birch_log", "minecraft:logs", "minecraft:mineable/axe")
 LEAF = block("minecraft:birch_leaves", "minecraft:leaves") | {"state": {"persistent": False}}
@@ -237,6 +238,47 @@ async def test_a_turtle_comes_home_before_it_says_what_it_is_short_of(
     ), failed.text
     assert feller.position == Position(0, 64, 0, "north")
     assert feller.blocks == {first: SAPLING} | birch(*second)
+
+
+async def test_a_round_puts_the_wood_into_the_storage_and_keeps_the_saplings(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    wood = chest()
+    feller.answers = Network(feller, {"minecraft:chest_0": wood})
+    # Only the slots that the first tree needs are empty, and the second one needs them again.
+    feller.slots[1:13] = [{"name": "minecraft:dirt", "count": 64}] * 12
+    first, second = (0, 64, -5), (0, 64, -10)
+    feller.blocks = birch(*first) | birch(*second)
+    done = await control_server.turtles("run", 7, "tend_trees", *given(first, second), "--wait")
+    assert done.exit_code == 0, done.text
+    assert feller.blocks == {first: SAPLING, second: SAPLING}
+    assert feller.slots == [{"name": "minecraft:birch_sapling", "count": 6}, *[None] * 15]
+    assert {"name": "minecraft:birch_log", "count": 12} in wood
+
+
+async def test_a_round_goes_on_with_a_tree_after_a_trip_home_with_full_slots(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    network = Network(feller, {"minecraft:chest_0": chest()})
+    tree = (0, 64, -5)
+    feller.blocks = birch(*tree)
+    berries = {"name": "rootsclassic:whitecurrant", "count": 64}
+    has_filled_up = False
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        nonlocal has_filled_up
+        if not has_filled_up and feller.blocks.get((0, 68, -5)) != LOG:
+            has_filled_up = True
+            feller.slots = [stack or berries for stack in feller.slots]
+        return network(command)
+
+    feller.answers = obey
+    done = await control_server.turtles("run", 7, "tend_trees", *given(tree), "--wait")
+    assert done.exit_code == 0, done.text
+    assert has_filled_up
+    assert feller.blocks == {tree: SAPLING}
+    assert network.held()["rootsclassic:whitecurrant"] > 0
+    assert network.held()["minecraft:birch_log"] == 6
 
 
 async def test_a_turtle_first_burns_the_fuel_that_a_person_gave_it(control_server: ControlServer, feller: FakeTurtle):

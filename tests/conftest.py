@@ -177,7 +177,7 @@ class FakeTurtle:
         self.position: Position | None = None
         self.fuel = 1000
         self.slots: list[dict[str, Any] | None] = [None] * 16
-        self._selected = 0
+        self.selected = 0
         self.tool = "minecraft:diamond_pickaxe"
         self.other_tool: str | None = None
         self.seconds_per_command = 0.0
@@ -208,15 +208,15 @@ class FakeTurtle:
             block = self.blocks.get(self.position.beside(INSPECTIONS[action]))
             return {"returned": [True, block] if block else [False, "No block to inspect"]}
         elif action == "select":
-            self._selected = command["arguments"][0] - 1
+            self.selected = command["arguments"][0] - 1
             return {"returned": [True]}
         elif action in PLACINGS:
             assert self.position
-            place, stack = self.position.beside(PLACINGS[action]), self.slots[self._selected]
+            place, stack = self.position.beside(PLACINGS[action]), self.slots[self.selected]
             if stack is None or place in self.blocks:
                 return {"returned": [False, "Cannot place block here"]}
             self.blocks[place] = {"name": stack["name"]}
-            self.slots[self._selected] = stack | {"count": stack["count"] - 1} if stack["count"] > 1 else None
+            self.slots[self.selected] = stack | {"count": stack["count"] - 1} if stack["count"] > 1 else None
             return {"returned": [True]}
         elif action == "scan":
             if self.other_tool != SCANNER:
@@ -226,6 +226,8 @@ class FakeTurtle:
             named = command["arguments"]
             tags = {block["name"]: block["tags"] for block in self._around() if block["name"] in named}
             return {"returned": [tags]}
+        elif action == "callPeripheral":
+            return {"returned": [False, "No peripheral to call"]}
         elif action == "status":
             return {"returned": [], "equipment": {"left": self.tool, "right": self.other_tool}}
         return {"returned": []}

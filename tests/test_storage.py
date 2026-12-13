@@ -43,7 +43,6 @@ class Network:
         self.trash_can_takes = True
         self.thrown_away: Counter[str] = Counter()
         self._turtle = turtle
-        self._selected = 0
         self._room = room
         """How many items fit into one slot of a container."""
 
@@ -56,14 +55,11 @@ class Network:
                 return {
                     "returned": [{name: self.system[name] for wanted in filters for name in self._matching(wanted)}]
                 }
-            case "select", [slot]:
-                self._selected = slot - 1
-                return {"returned": [True]}
             case "refuel", [_]:
-                coal = self._turtle.slots[self._selected]
+                coal = self._turtle.slots[self._turtle.selected]
                 assert coal
                 self._turtle.fuel += 80 * coal["count"]
-                self._turtle.slots[self._selected] = None
+                self._turtle.slots[self._turtle.selected] = None
                 return {"returned": [True]}
             case _:
                 return self._turtle.obey(command)

@@ -26,7 +26,7 @@ class Site(Network):
         if command["action"] not in PLACINGS or self._turtle.position is None:
             return super().__call__(command)
         place = self._turtle.position.beside(PLACINGS[command["action"]])
-        held = self._turtle.slots[self._selected]
+        held = self._turtle.slots[self._turtle.selected]
         assert held
         there = self._turtle.blocks.get(place)
         if there and held["name"].endswith("_axe") and there["name"].endswith("_log"):
@@ -38,7 +38,7 @@ class Site(Network):
         state = {"type": "double" if there else "bottom"} if is_slab else {}
         self._turtle.blocks[place] = seen(held["name"]) | {"state": state}
         count = held["count"] - 1
-        self._turtle.slots[self._selected] = held | {"count": count} if count else None
+        self._turtle.slots[self._turtle.selected] = held | {"count": count} if count else None
         return {"returned": [True]}
 
 
