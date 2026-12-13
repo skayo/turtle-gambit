@@ -33,7 +33,7 @@ def add_turtle(turtle: Turtle, x: int, y: int, z: int, gives: dict[str, int] = S
     elif block.is_open:
         _refuse_if_used(_name_in(turtle, _slot_with(turtle, TURTLES)), place)
         for name, count in gives.items():
-            if sum(stack.count for stack in turtle.slots if stack and stack.name == name) < count:
+            if turtle.count(name) < count:
                 raise ScriptFailed(f"the turtle has to carry {count} {name}")
     else:
         raise ScriptFailed(f"no turtle can stand at {written(place)}, where there is {block.name}")

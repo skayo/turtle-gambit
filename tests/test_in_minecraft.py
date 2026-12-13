@@ -13,6 +13,7 @@ import pytest
 
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
+from tests.test_goals import goal_says
 
 
 def turtle_item(name: str) -> str:
@@ -159,6 +160,49 @@ async def test_a_felling_turtle_cuts_a_wide_spruce_and_plants_four_saplings(
     column = [(x, y, z) for x in (20, 21) for y in range(-60, -25) for z in (20, 21)]
     assert not [place for place in column if minecraft.is_block("#minecraft:logs", *place)]
     assert all(minecraft.is_block("minecraft:spruce_sapling", x, -60, z) for x in (20, 21) for z in (20, 21))
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+
+async def test_a_tree_farm_goes_on_whatever_cuts_it_off(control_server: ControlServer, minecraft: Minecraft):
+    def grow(z: int) -> None:
+        for x in (20, 21):
+            minecraft.run(f"fill {x} -60 {z} {x} -60 {z + 1} minecraft:air")
+        while "Placed" not in minecraft.run(f"place feature minecraft:mega_spruce 20 -60 {z}"):
+            pass
+
+    def is_planted(z: int) -> bool:
+        trunk = [(x, y, b) for x in (20, 21) for y in range(-59, -25) for b in (z, z + 1)]
+        saplings = [(x, -60, b) for x in (20, 21) for b in (z, z + 1)]
+        return not any(minecraft.is_block("#minecraft:logs", *place) for place in trunk) and all(
+            minecraft.is_block("minecraft:spruce_sapling", *place) for place in saplings
+        )
+
+    await install(control_server, minecraft, 7, 8, -60, 20, tool="diamond_axe")
+    minecraft.fill_turtle(8, -60, 20, slot0="minecraft:spruce_sapling 12")
+    minecraft.run("gamerule randomTickSpeed 0")
+    minecraft.run("fill 20 -61 20 21 -61 23 minecraft:dirt")
+    grow(20)
+    grow(22)
+    minecraft.run("tick rate 200")
+    await control_server.turtles("goal", "tree_farm", "[[20,-60,20],[20,-60,22]]", 2, "leaves=false")
+    async with asyncio.timeout(60):
+        while minecraft.is_block("#minecraft:logs", 20, -50, 20):
+            await asyncio.sleep(0.05)
+    await control_server.crash()
+    assert minecraft.is_block("#minecraft:logs", 20, -60, 20)
+    await control_server.start()
+    await goal_says(control_server, "1 job done, waiting for the trees to grow", seconds=120)
+    assert "cut off" in (await control_server.turtles("jobs")).text
+    assert is_planted(20)
+    assert is_planted(22)
+    assert minecraft.turtle_is_at(7, 8, -60, 20, "north")
+
+    grow(20)  # the other one cannot grow as long as there are saplings to its north
+    control_server.let_minutes_pass(10)
+    await goal_says(control_server, "2 jobs done, waiting for the trees to grow", seconds=120)
+    assert is_planted(20)
+    assert is_planted(22)
+    assert minecraft.turtle_is_at(7, 8, -60, 20, "north")
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 

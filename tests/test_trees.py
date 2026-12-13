@@ -1,13 +1,15 @@
 """The script fell_tree, on a pretend turtle."""
 
 import asyncio
+import json
 from typing import Any
 
 import pytest
 
-from server.messages import Place
+from server.messages import Place, Position
 from tests.conftest import ControlServer, FakeTurtle
 from tests.test_digging import PLANKS, STONE, block
+from tests.test_goals import goal_says
 
 LOG = block("minecraft:birch_log", "minecraft:logs", "minecraft:mineable/axe")
 LEAF = block("minecraft:birch_leaves", "minecraft:leaves") | {"state": {"persistent": False}}
@@ -188,3 +190,97 @@ async def test_where_no_tree_stands_the_job_says_so(control_server: ControlServe
     failed = await control_server.turtles("run", 7, "fell_tree", 0, 64, -5, "--wait")
     assert failed.text.endswith("no tree stands at 0 64 -5, where there is minecraft:stone")
     assert turtle.blocks == {(0, 64, -5): STONE}
+
+
+@pytest.fixture
+async def feller(control_server: ControlServer, turtle: FakeTurtle) -> FakeTurtle:
+    """A turtle with an axe and saplings."""
+    await turtle.leave()
+    turtle.tool = "minecraft:diamond_axe"
+    turtle.slots[0] = {"name": "minecraft:birch_sapling", "count": 8}
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    return turtle
+
+
+async def test_a_round_cuts_what_has_grown_plants_where_nothing_stands_and_ends_at_home(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    grown, growing, gone, blocked = [(0, 64, -5), (0, 64, -10), (0, 64, -15), (0, 64, -20)]
+    feller.blocks = birch(*grown) | {growing: SAPLING, gone: LEAF, blocked: STONE}
+    done = await control_server.turtles("run", 7, "tend_trees", *given(grown, growing, gone, blocked), "--wait")
+    assert done.exit_code == 0, done.text
+    assert feller.blocks == {grown: SAPLING, growing: SAPLING, gone: SAPLING, blocked: STONE}
+    assert feller.position == Position(0, 64, 0, "north")
+
+
+async def test_a_round_plants_the_rest_of_a_tree_whose_planting_was_cut_off(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    tend = ("run", 7, "tend_trees", *given((0, 64, -5)), 2)
+    await cut_off_once(control_server, feller, SAPLING, 2, *tend)
+    done = await control_server.turtles(*tend, "--wait")
+    assert done.exit_code == 0, done.text
+    assert feller.blocks == dict.fromkeys([(0, 64, -5), (0, 64, -4), (1, 64, -5), (1, 64, -4)], SAPLING)
+    assert feller.slots[0] == {"name": "minecraft:birch_sapling", "count": 4}
+
+
+async def test_a_turtle_comes_home_before_it_says_what_it_is_short_of(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    feller.slots[0] = {"name": "minecraft:birch_sapling", "count": 1}
+    first, second = (0, 64, -5), (0, 64, -10)
+    feller.blocks = birch(*first) | birch(*second)
+    failed = await control_server.turtles("run", 7, "tend_trees", *given(first, second), "--wait")
+    assert failed.text.endswith(
+        "a tree takes 1 minecraft:birch_sapling and 3 empty slots, and the turtle has 0 and 14"
+    ), failed.text
+    assert feller.position == Position(0, 64, 0, "north")
+    assert feller.blocks == {first: SAPLING} | birch(*second)
+
+
+async def test_a_farm_goes_around_again_once_the_trees_had_time_to_grow(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    first, second = (0, 64, -5), (0, 64, -10)
+    feller.blocks = birch(*first) | {second: SAPLING}
+    await control_server.turtles("goal", "tree_farm", *given(first, second))
+    await goal_says(control_server, "1 job done, waiting for the trees to grow")
+    assert feller.blocks == {first: SAPLING, second: SAPLING}
+
+    feller.blocks = {first: SAPLING} | birch(*second)
+    control_server.let_minutes_pass(9)
+    await asyncio.sleep(2)
+    await goal_says(control_server, "1 job done, waiting for the trees to grow")
+    control_server.let_minutes_pass(1)
+    await goal_says(control_server, "2 jobs done, waiting for the trees to grow")
+    assert feller.blocks == {first: SAPLING, second: SAPLING}
+
+
+async def test_a_farm_finishes_a_tree_right_after_the_turtle_was_emptied(
+    control_server: ControlServer, feller: FakeTurtle
+):
+    tree = (0, 64, -5)
+    feller.blocks = birch(*tree)
+    dirt = {"name": "minecraft:dirt", "count": 64}
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        if LOG not in [feller.blocks.get((0, 69, -5)), None]:
+            feller.slots[1:] = [dirt] * 15
+        return feller.obey(command)
+
+    feller.answers = obey
+    await control_server.turtles("goal", "tree_farm", *given(tree))
+    await control_server.wait_for("needs help: a tree takes 1 minecraft:birch_sapling and 3 empty slots, .* 8 and 0")
+    assert feller.position == Position(0, 64, 0, "north")
+    assert feller.blocks[tree] == LOG
+
+    feller.answers = feller.obey
+    feller.slots[1:] = [None] * 15
+    await control_server.turtles("resume", 7)
+    await goal_says(control_server, "1 job done, 2 failed, waiting for the trees to grow")
+    assert feller.blocks == {tree: SAPLING}
+
+
+def given(*trees: Place) -> tuple[str, str]:
+    return json.dumps(trees), "sapling=minecraft:birch_sapling"

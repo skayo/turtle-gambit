@@ -26,7 +26,7 @@ def plant(turtle: Turtle, trunk: list[Place], sapling: str, digs: Digs | None = 
     The place that names the tree comes last. So once a sapling stands there, none is missing, and after a job that was
     cut off, the next one plants only what is left.
     """
-    if sum(stack.count for stack in turtle.slots if stack and stack.name == sapling) < len(trunk):
+    if turtle.count(sapling) < len(trunk):
         return False
     left = set(trunk)
     while left:

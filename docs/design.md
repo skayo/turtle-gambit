@@ -2,7 +2,7 @@
 
 The reason for each choice is in `docs/decisions.md`.
 
-Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a quarry that fills chests with stone, a turtle that sets up another one, a turtle that cuts down a tree, and the GUI.
+Built so far: the turtle program, the control server, the command line tool, the map, the dig rules, the fuel rule, scripts that run as jobs, goals, a mine that empties and refuels its turtle, a quarry that fills chests with stone, a turtle that sets up another one, a turtle that keeps cutting and planting trees, and the GUI.
 Not built yet: goals in the GUI; turtles that refuel with lava by themselves; a way for turtles that meet in a tunnel to get past each other; and taking chosen items out of a chest.
 
 ## The modules
@@ -71,7 +71,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - A **goal**, such as "strip mine this area", names the jobs that are left.
   When a turtle is idle, the control server hands it the first of them that no turtle is on, until none is left.
   A goal can be for turtles with a certain tool only, such as a pickaxe.
-  One that has no end goes on until someone drops it.
+  One that has no end, such as a tree farm, goes on until someone drops it.
 
 Scripts and goals always run inside the control server, and no agent takes part while they run.
 Each job's script has a thread of its own, so one that never returns holds up no other turtle.

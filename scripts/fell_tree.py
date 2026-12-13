@@ -32,7 +32,7 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
     """
     started = time.time()
     # The leaves of a spruce can reach down to the ground, all around its trunk.
-    go_beside(turtle, x, y, z, digs=_is_grown_leaf)
+    go_beside(turtle, x, y, z, digs=is_grown_leaf)
     lowest = turtle.inspect()
     if not lowest.is_log:
         raise ScriptFailed(f"no tree stands at {written((x, y, z))}, where there is {lowest.name}")
@@ -46,8 +46,8 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
         top = max(height for _, height, _ in logs) + 1
         logs = {(a, height, b) for a, _, b in trunk for height in range(y, top + 1)}
     _take_logs(turtle, logs, trunk[0])
-    plant(turtle, trunk, lowest.name.replace("_log", "_sapling"), digs=_is_grown_leaf)
-    go_beside(turtle, x, y, z, digs=_is_grown_leaf)
+    plant(turtle, trunk, lowest.name.replace("_log", "_sapling"), digs=is_grown_leaf)
+    go_beside(turtle, x, y, z, digs=is_grown_leaf)
 
 
 def _climb(turtle: Turtle) -> set[Place]:
@@ -55,7 +55,7 @@ def _climb(turtle: Turtle) -> set[Place]:
     logs: set[Place] = set()
     while (block := turtle.map.at(turtle.position.beside("front"))) is not None and block.is_log:
         logs.add(turtle.position.beside("front"))
-        dig_step(turtle, "up", digs=_is_grown_leaf)
+        dig_step(turtle, "up", digs=is_grown_leaf)
     return logs
 
 
@@ -96,7 +96,7 @@ def _take_leaves(turtle: Turtle, trunk: list[Place], reach: int, started: float)
         if place not in edge or place in kept or not is_near(place) or place[1] < ahead[1]:
             return False
         block = now_at(place)
-        return block is None or _is_grown_leaf(block)
+        return block is None or is_grown_leaf(block)
 
     def side_left(position: Position) -> Side | None:
         return next((side for side in IN_REACH if is_left(position.beside(side))), None)
@@ -154,7 +154,7 @@ def _take_logs(turtle: Turtle, logs: set[Place], last: Place) -> None:
             key=lambda log: (log == last, distance(_above(log), turtle.position.place)),
         )
         left.remove(log)
-        go_to(turtle, *_above(log), look=False, digs=_is_grown_leaf)
+        go_to(turtle, *_above(log), look=False, digs=is_grown_leaf)
         with suppress(NothingToDig):
             turtle.digDown()
 
@@ -164,6 +164,6 @@ def _above(place: Place) -> Place:
     return x, y + 1, z
 
 
-def _is_grown_leaf(block: Block) -> bool:
+def is_grown_leaf(block: Block) -> bool:
     """Whether it grew there, since a leaf that a player put down is marked to stay."""
     return "minecraft:leaves" in block.tags and not block.state.get("persistent")

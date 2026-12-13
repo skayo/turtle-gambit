@@ -5,6 +5,7 @@ import re
 import shutil
 import signal
 import socket
+import sqlite3
 import sys
 import tempfile
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
@@ -107,6 +108,12 @@ class ControlServer:
             page = Page(live)
             page.everything = await page.read()
             yield page
+
+    def let_minutes_pass(self, minutes: int) -> None:
+        """Makes what it remembers of the map and the jobs that much older."""
+        with contextlib.closing(sqlite3.connect(self.home / "turtles.db", autocommit=True)) as db:
+            db.execute("UPDATE map SET seen = seen - ?", (60 * minutes,))
+            db.execute("UPDATE jobs SET started = started - ?1, ended = ended - ?1", (60 * minutes,))
 
     def write_script(self, name: str, text: str) -> None:
         (self.home / f"scripts/{name}.py").write_text(text)

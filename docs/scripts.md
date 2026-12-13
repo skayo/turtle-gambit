@@ -118,6 +118,12 @@ A spruce with a trunk of 2 by 2 then takes 2 to 4 minutes and 80 to 140 fuel, bu
 
 `plant_tree(turtle, x, y, z, 2)` plants four spruce saplings for such a tree, and without the 2 a single one.
 
+`tend_trees(turtle, trees, 2)` goes around a list of such trees once, cuts down those that have grown, plants one wherever none stands, and comes home.
+When the turtle has fewer saplings than a tree takes, fewer than 3 empty slots, or too little fuel, it comes home and the job fails with the reason.
+
+The goal `tree_farm` has a turtle with an axe do that again and again, 10 minutes after each round, until it is dropped.
+`turtles goal tree_farm "[[120,64,-40],[120,64,-38]]" 2 leaves=false` sets it for two trees.
+
 - The leaves go first, and then the logs from the top down.
   So if the job is cut off, the tree still stands on its lowest log, and starting the job again finishes it.
   Leaves that it misses then go away by themselves.
@@ -128,6 +134,9 @@ A spruce with a trunk of 2 by 2 then takes 2 to 4 minutes and 80 to 140 fuel, bu
 - Trees can stand 4 blocks apart.
   On the private Minecraft server, a turtle planted ten spruces in two rows that way, and cut and replanted all of them three times.
 - A sapling grows only while a player is near it, and not in a chunk that only a `/forceload` keeps running.
+- Four spruce saplings do not grow while a sapling or another block stands right to their north or west, except for a trunk.
+  So of big spruces side by side, the one at the north or west end grows first, and then one after another.
+  In a simulation of `tree_farm`, five side by side gave 10 trees an hour by day, and 12 with a row of dirt between them.
 
 ## Setting up a new turtle
 

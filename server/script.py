@@ -88,6 +88,10 @@ class Turtle:
         """What each of its 16 slots holds. The mod counts them from 1, so the first one here is `select(1)`."""
         return self._turtle.state.slots
 
+    def count(self, item: str) -> int:
+        """How many of an item it holds."""
+        return sum(stack.count for stack in self.slots if stack and stack.name == item)
+
     def must_carry(self, tool: str) -> None:
         """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""
         if not self._turtle.carries(tool):
