@@ -123,7 +123,8 @@ It needs no crafting grid or furnace of the system for that.
   It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
   A furnace takes 10 seconds for each item, so several save time.
 - The recipes are in `scripts/recipes.py`, a line for each, copied from the game.
-  It has the parts of a turtle, its Geo Scanner, modems, and cables, a Refined Storage system with its generator and Extractor, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
+  It has the parts of a turtle, its Geo Scanner, modems, and cables, a Refined Storage system with its generator and Extractor, the pots and the altar of a garden that grows resources, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
+  Wool comes out of the fibers of hemp, and red dye out of lead.
   A recipe that is added there works in the next job.
 - Where any wood will do, it takes the one that the storage has most of.
 - The turtle needs a crafting table, which it puts on and off by itself.

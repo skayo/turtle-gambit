@@ -41,6 +41,8 @@ SMELTED_FROM = {
     "gold_ingot": "raw_gold",
     "copper_ingot": "raw_copper",
     "alltheores:aluminum_ingot": "alltheores:raw_aluminum",
+    "alltheores:lead_ingot": "alltheores:raw_lead",
+    "red_dye": "alltheores:lead_nugget",
     "ae2:silicon": "quartz",
     "refinedstorage:basic_processor": "refinedstorage:raw_basic_processor",
     "refinedstorage:improved_processor": "refinedstorage:raw_improved_processor",
@@ -65,6 +67,8 @@ RECIPES = {
     "flower_pot": recipe("B B", " B ", B="brick"),
     "glass_pane": recipe("GGG", "GGG", G="glass", makes=16),
     "paper": recipe("SSS", S="sugar_cane", makes=3),
+    "string": recipe("FFF", F="immersiveengineering:hemp_fiber"),
+    "white_wool": recipe("SS", "SS", S="string"),
     "redstone_block": recipe("RRR", "RRR", "RRR", R="redstone"),
     "redstone_torch": recipe("R", "S", R="redstone", S="stick"),
     "comparator": recipe(" T ", "TQT", "SSS", T="redstone_torch", Q="quartz", S="stone"),
@@ -252,6 +256,7 @@ RECIPES = {
         "ICI", "CDC", "ICI", I="iron_ingot", C="powah:capacitor_basic_tiny", D="powah:dielectric_casing"
     ),
     "alltheores:aluminum_nugget": recipe("I", I="alltheores:aluminum_ingot", makes=9),
+    "alltheores:lead_nugget": recipe("I", I="alltheores:lead_ingot", makes=9),
     "xycraft_machines:port_fluid": recipe("NNB", N="alltheores:aluminum_nugget", B="bucket", makes=4, at_once=16),
     "xycraft_machines:extractor": recipe(
         "KFK",
