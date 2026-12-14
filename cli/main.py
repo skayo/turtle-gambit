@@ -124,6 +124,15 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(run=_wait)
 
     command = commands.add_parser(
+        "storage",
+        help="show what the storage held when a turtle last counted it, as each one does when it comes home",
+        description="The script of the same name has a turtle go home and count right away.",
+    )
+    command.add_argument("word", nargs="?", default="", metavar="WORD", help="only items with this in their name")
+    command.add_argument("--since", type=_clock, metavar="HH:MM", help="what came and what went since this time")
+    command.set_defaults(run=_storage)
+
+    command = commands.add_parser(
         "goal",
         help="set a goal, which gives idle turtles jobs until it is reached or dropped",
         description="GOAL is a file in goals/. A turtle whose job fails waits until `turtles resume`, and one that loses "
@@ -365,6 +374,27 @@ def _wait(asked: argparse.Namespace) -> int:
     states = () if asked.ids else UNDER_WAY
     jobs = _chosen_jobs(ids=asked.ids, turtles=asked.turtles, scripts=asked.scripts, states=states)
     return _tell_end_of([job["id"] for job in jobs])
+
+
+def _storage(asked: argparse.Namespace) -> int:
+    stock = _request("GET", "/stock" if asked.since is None else f"/stock?since={asked.since}")
+    now, before = stock["now"], stock["before"]
+    if now is None:
+        print("no turtle has counted the storage yet")
+        return 1
+    room = "" if now["room"] is None else f", with room for {now['room']} more"
+    print(f"turtle {now['turtle']} counted {sum(now['counts'].values())} items at {_time(now['counted'])}{room}")
+    held = Counter({name: count for name, count in now["counts"].items() if asked.word in name})
+    if before is None:
+        for name, count in held.most_common():
+            print(f"{count} {name}")
+        return 0
+    print(f"since {_time(before['counted'])}:")
+    held.subtract({name: count for name, count in before["counts"].items() if asked.word in name})
+    for name, change in sorted(held.items(), key=lambda item: -abs(item[1])):
+        if change:
+            print(f"{change:+} {name}, {now['counts'].get(name, 0)} now")
+    return 0
 
 
 def _set_goal(asked: argparse.Namespace) -> int:

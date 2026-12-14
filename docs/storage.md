@@ -21,7 +21,9 @@ The scripts work the same with both.
 4. Right click each modem once everything around it stands.
    The chat then names each block that it shares.
 
-`turtles run 5 storage --wait` sends turtle 5 home and prints what is in there.
+Each turtle that comes home counts what is in there, and `turtles storage` shows the last count, with how much more fits into a Refined Storage system.
+`turtles storage iron` shows only the items with that word in their name, and `--since 22:30` what came and what went since then.
+`turtles run 5 storage` has turtle 5 go home and count right away.
 
 - Keep one of those blocks against the modem that touches the turtle.
   A modem turns itself off when it has nothing left to share, and the turtle leaves.
@@ -98,7 +100,7 @@ The first version takes 44 FE a tick, and the 50,000 FE that the controller keep
   So the turtles leave a furnace or a hopper on the same network alone.
 - Two double chests that hold exactly the same count as one, since modems on both halves of a double chest look just like that.
 - Put items where you like, and take them out again.
-  The turtles look into every chest each time they come, and the control server keeps no list.
+  The turtles look into every chest each time they come, and never go by an older count.
 
 ## Stone
 

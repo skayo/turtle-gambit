@@ -40,6 +40,7 @@ def put_away(turtle: Turtle, keep: tuple[str, ...] = ()) -> None:
             storage.throw_away(slot)
         storage.put(slot)
     _take_coal(turtle, storage)
+    storage.take_stock()
 
 
 def _take_coal(turtle: Turtle, storage: Storage) -> None:

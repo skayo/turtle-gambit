@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import msgspec
@@ -25,7 +25,7 @@ from server.script import (
     where_it_broke,
 )
 from server.script import Turtle as ScriptTurtle
-from server.store import Choice, Job, JobState, Store
+from server.store import Choice, Job, JobState, Stock, Store
 from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
@@ -227,7 +227,8 @@ class _Run:
             # The last command of a cancelled job still runs to its end, and can move the turtle.
             asyncio.run_coroutine_threadsafe(self.turtle.until_free(), self._loop).result()
             self._preview()
-            report = self._script(ScriptTurtle(self.turtle, self._map, self._command), **self.job.arguments)
+            turtle = ScriptTurtle(self.turtle, self._map, self._command, self._keep_stock)
+            report = self._script(turtle, **self.job.arguments)
         except Interrupted:
             return
         except ConnectionLost as loss:
@@ -254,6 +255,10 @@ class _Run:
         else:
             if preview is not None:
                 self._loop.call_soon_threadsafe(self._when_previewed, self.job, preview)
+
+    def _keep_stock(self, counts: Mapping[str, int], room: int | None) -> None:
+        """Runs in the script's thread."""
+        self._loop.call_soon_threadsafe(self._store.save_stock, Stock(dict(counts), room, self.job.turtle, time.time()))
 
     def _command(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         """Runs in the script's thread, and returns what the turtle's function returned."""

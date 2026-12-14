@@ -107,8 +107,16 @@ class Turtle:
     A call that fails raises CommandFailed, which ends the script unless it catches that.
     """
 
-    def __init__(self, turtle: fleet.Turtle, map: Map, command: Callable[[str, list[Any], bool], list[Any]]):
+    def __init__(
+        self,
+        turtle: fleet.Turtle,
+        map: Map,
+        command: Callable[[str, list[Any], bool], list[Any]],
+        keep_stock: Callable[[Mapping[str, int], int | None], None] = lambda counts, room: None,
+    ):
         self.map = map
+        self.keep_stock = keep_stock
+        """Takes how many of each item the storage holds, and how many more fit, for whoever asks the control server."""
         self._turtle = turtle
         self._command = command
         self._looks_around = True

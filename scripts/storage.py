@@ -16,6 +16,8 @@ CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
 TRASH_CAN = "item_trash_can"
 SIDES = ("bottom", "top", "front", "back", "left", "right")
 SINGLE_CHEST = 27
+# A bridge takes a tick for each item that it is asked for, and three or four for all it has.
+COUNTED_ONE_BY_ONE = 3
 MOST_LOOKS_AT_A_MODEM = 5
 BETWEEN_LOOKS = 0.2
 
@@ -26,9 +28,9 @@ class NoStorage(ScriptFailed):
 
 @carries_on
 def storage(turtle: Turtle) -> str:
-    """Goes home, and tells what is in the storage there."""
+    """Goes home, and counts what is in the storage there, which `turtles storage` then shows."""
     go_home(turtle)
-    counts = Storage(turtle).counts()
+    counts = Storage(turtle).take_stock()
     return "\n".join(f"{count} {name}" for name, count in counts.most_common()) or "the storage is empty"
 
 
@@ -59,7 +61,10 @@ class Storage:
     def counts(self, *items: str) -> Counter[str]:
         """How many there are of each of these items, or of every item if none is named."""
         if self._bridge is not None:
-            return Counter(self._turtle.countItems(self._bridge, *items))
+            if 0 < len(items) <= COUNTED_ONE_BY_ONE:
+                return Counter(self._turtle.countItems(self._bridge, *items))
+            everything = self.take_stock()
+            return Counter({item: everything[item] for item in items if item in everything}) if items else everything
         counts: Counter[str] = Counter()
         counted: list[list[Stack | None]] = []
         for container, stacks in self._held.items():
@@ -71,6 +76,17 @@ class Storage:
             for stack in stacks:
                 if stack is not None and (not items or stack.name in items):
                     counts[stack.name] += stack.count
+        return counts
+
+    def take_stock(self) -> Counter[str]:
+        """Counts every item that is there now, and has the control server keep that."""
+        if self._bridge is not None:
+            counts = Counter(self._turtle.countItems(self._bridge))
+            room = int(self._call(self._bridge, "getAvailableItemStorage"))
+        else:
+            self._held = {container: self._list(container) for container in self._held}
+            counts, room = self.counts(), None
+        self._turtle.keep_stock(counts, room)
         return counts
 
     def put(self, slot: int) -> None:

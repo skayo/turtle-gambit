@@ -120,10 +120,11 @@ class ControlServer:
             yield page
 
     def let_minutes_pass(self, minutes: int) -> None:
-        """Makes what it remembers of the map and the jobs that much older."""
+        """Makes what it remembers of the map, the jobs, and the storage that much older."""
         with contextlib.closing(sqlite3.connect(self.home / "turtles.db", autocommit=True)) as db:
             db.execute("UPDATE map SET seen = seen - ?", (60 * minutes,))
             db.execute("UPDATE jobs SET started = started - ?1, ended = ended - ?1", (60 * minutes,))
+            db.execute("UPDATE stocks SET counted = counted - ?1, span = span - ?1", (60 * minutes,))
 
     def write_script(self, name: str, text: str) -> None:
         (self.home / f"scripts/{name}.py").write_text(text)

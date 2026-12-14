@@ -58,7 +58,17 @@ CREATE TABLE IF NOT EXISTS goals (
     ended REAL,
     chosen TEXT
 );
+CREATE TABLE IF NOT EXISTS stocks (
+    span INTEGER PRIMARY KEY,
+    counts TEXT NOT NULL,
+    room INTEGER,
+    turtle INTEGER NOT NULL,
+    counted REAL NOT NULL
+);
 """
+
+# In seconds. Of all the counts of the storage in such a span, the last one is kept.
+STOCK_SPAN = 600
 
 # An older database lacks these.
 NEWER_COLUMNS = {
@@ -176,8 +186,18 @@ class Goal(Struct):
         return self.chosen is None or turtle in self.chosen
 
 
+class Stock(Struct):
+    """What the storage held when a turtle counted it."""
+
+    counts: dict[str, int]
+    room: int | None
+    """How many more items fit, if the storage tells that."""
+    turtle: int
+    counted: float
+
+
 class Store:
-    """The state of every turtle, its jobs, the goals, and the log of every command and its result."""
+    """The state of every turtle, its jobs, the goals, the storage, and the log of every command and its result."""
 
     def __init__(self, path: Path, feed: Feed):
         self._feed = feed
@@ -326,6 +346,24 @@ class Store:
 
     def last_goals(self, count: int) -> list[Goal]:
         return self._goals("ORDER BY id DESC LIMIT ?", count)
+
+    def save_stock(self, stock: Stock) -> None:
+        self._db.execute(
+            "INSERT OR REPLACE INTO stocks (span, counts, room, turtle, counted) VALUES (?, ?, ?, ?, ?)",
+            (stock.counted // STOCK_SPAN, _encode(stock.counts), stock.room, stock.turtle, stock.counted),
+        )
+
+    def stock(self) -> Stock | None:
+        """The last count of the storage, or None if no turtle has counted it yet."""
+        return self._stock("ORDER BY counted DESC")
+
+    def stock_at(self, time: float) -> Stock | None:
+        """The last count before that time, or the first one ever if there was none yet."""
+        return self._stock("WHERE counted <= ? ORDER BY counted DESC", time) or self._stock("ORDER BY counted")
+
+    def _stock(self, which: str, *values: float) -> Stock | None:
+        rows = self._db.execute(f"SELECT counts, room, turtle, counted FROM stocks {which} LIMIT 1", values)
+        return next((Stock(msgspec.json.decode(counts), *rest) for counts, *rest in rows), None)
 
     def _end_command(self, id: int, column: str, value: str | None) -> None:
         [(turtle,)] = self._db.execute(f"UPDATE commands SET {column} = ? WHERE id = ? RETURNING turtle", (value, id))

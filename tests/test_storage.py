@@ -1,7 +1,10 @@
 """The storage at a turtle's home, and the scripts that use it, on a pretend turtle and pretend chests."""
 
 import asyncio
+import json
+import re
 from collections import Counter
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -113,6 +116,8 @@ class Network:
         match method, arguments:
             case "isOnline", []:
                 return self.system_has_power
+            case "getAvailableItemStorage", []:
+                return self.system_room - self.system.total()
             case "importItem", ["turtle_0", wanted]:
                 slot: int = wanted["fromSlot"] - 1
                 given = self._turtle.slots[slot]
@@ -261,8 +266,9 @@ async def test_a_turtle_carries_on_when_another_one_takes_the_last_coal_first(
 
     def answer(command: Command) -> dict[str, Any] | None:
         answered = network(command)
-        if command["arguments"] == ["minecraft:chest_1", "list"]:
-            network.containers["minecraft:chest_0"][0] = None
+        slots = network.containers["minecraft:chest_0"]
+        if command["arguments"] == ["minecraft:chest_1", "list"] and slots[0] == stack("coal", 5):
+            slots[0] = None
         return answered
 
     turtle.answers = answer
@@ -379,6 +385,57 @@ async def test_a_turtle_says_when_the_system_is_full_or_has_no_power(control_ser
 
     network.system_has_power = False
     assert await failure_of(control_server, "put_away") == "the Refined Storage system has no power"
+
+
+async def test_whoever_comes_home_counts_the_storage_for_everyone(control_server: ControlServer, turtle: FakeTurtle):
+    nobody_yet = await control_server.turtles("storage")
+    assert (nobody_yet.text, nobody_yet.exit_code) == ("no turtle has counted the storage yet", 1)
+
+    turtle.answers = network = Network(turtle, {}, system={"minecraft:raw_iron": 60, "minecraft:raw_gold": 5})
+    turtle.fuel = 9000
+    await run(control_server, "put_away")
+    first, *held = (await control_server.turtles("storage")).text.splitlines()
+    assert re.fullmatch(r"turtle 7 counted 65 items at \S+, with room for 9935 more", first)
+    assert held == ["60 minecraft:raw_iron", "5 minecraft:raw_gold"]
+    assert (await control_server.turtles("storage", "raw_g")).text.splitlines()[1:] == ["5 minecraft:raw_gold"]
+
+    control_server.let_minutes_pass(20)
+    carries(turtle, stack("raw_iron", 10), stack("diamond", 3))
+    network.system = Counter({"minecraft:raw_iron": 60})
+    await run(control_server, "put_away")
+    ten_minutes_ago = f"{datetime.now() - timedelta(minutes=10):%H:%M}"
+    _, since, *changes = (await control_server.turtles("storage", "--since", ten_minutes_ago)).text.splitlines()
+    assert re.fullmatch(r"since \S+:", since)
+    assert changes == ["+10 minecraft:raw_iron, 70 now", "-5 minecraft:raw_gold, 0 now", "+3 minecraft:diamond, 3 now"]
+    iron = await control_server.turtles("storage", "iron", "--since", ten_minutes_ago)
+    assert iron.text.splitlines()[2:] == ["+10 minecraft:raw_iron, 70 now"]
+
+
+async def test_a_storage_of_chests_is_counted_too(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Network(turtle, {"minecraft:chest_0": chest(stack("dirt", 5))})
+    turtle.fuel = 9000
+    carries(turtle, stack("raw_iron", 10))
+    await run(control_server, "put_away")
+    first, *held = (await control_server.turtles("storage")).text.splitlines()
+    assert re.fullmatch(r"turtle 7 counted 15 items at \S+", first)
+    assert held == ["10 minecraft:raw_iron", "5 minecraft:dirt"]
+
+
+async def test_a_bridge_counts_everything_at_once_for_many_items(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Network(turtle, {}, system={"minecraft:coal": 7, "minecraft:dirt": 5})
+    control_server.write_script(
+        "counts",
+        "from scripts.storage import Storage\n\n\n"
+        "def counts(turtle, items: list[str]) -> str:\n    return str(dict(Storage(turtle).counts(*items)))\n",
+    )
+
+    async def asks_for(*items: str) -> list[Any]:
+        told = await run(control_server, "counts", json.dumps(items))
+        assert told == "{'minecraft:coal': 7}"
+        return [command["arguments"][1] for command in turtle.seen if command["action"] == "countItems"][-1]
+
+    assert await asks_for("minecraft:coal", "a:b") == [{"name": "minecraft:coal"}, {"name": "a:b"}]
+    assert await asks_for("minecraft:coal", "a:b", "a:c", "a:d") == [{}]
 
 
 async def test_an_empty_storage_says_so(control_server: ControlServer, turtle: FakeTurtle):

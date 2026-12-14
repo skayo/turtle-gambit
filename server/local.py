@@ -16,7 +16,7 @@ from server.jobs import Jobs
 from server.messages import Position
 from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe
-from server.store import Choice
+from server.store import Choice, Store
 
 
 class CommandRequest(Struct):
@@ -38,7 +38,7 @@ class GoalRequest(Struct):
     turtles: list[int] | None = None
 
 
-def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web.Application:
+def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Previews) -> web.Application:
     def described(turtle: Turtle) -> dict[str, Any]:
         return jobs.described(turtle) | {"held_back": goals.hold_back(turtle)}
 
@@ -116,6 +116,10 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         if found is None:
             raise JobRefused(f"there is no job {id}")
         return _json(found)
+
+    async def stock(request: web.Request) -> web.Response:
+        before = store.stock_at(float(request.query["since"])) if "since" in request.query else None
+        return _json({"now": store.stock(), "before": before})
 
     async def set_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
@@ -216,6 +220,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
             web.get("/base", whole_base),
             web.get("/jobs", chosen_jobs),
             web.get(r"/jobs/{id:\d+}", job),
+            web.get("/stock", stock),
             web.get("/goals", last_goals),
             web.post("/goals", set_goal),
             web.post(r"/goals/{id:\d+}/drop", drop_goal),
