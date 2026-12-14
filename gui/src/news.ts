@@ -27,7 +27,7 @@ export type EndedGoal = {
 export function newsOfJob(job: EndedJob): News {
   const { turtle, state, problem, report, ended } = job;
   const isTrouble = state === "failed";
-  const how = isTrouble ? "needs help with" : "is done with";
+  const how = isTrouble ? "failed at" : "is done with";
   const words = `${nameOf({ id: turtle })} ${how} ${calledBy(job)}`;
   const why = isTrouble ? problem : report;
   return {

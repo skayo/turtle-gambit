@@ -24,7 +24,7 @@ test("a job that's over says whose it was, and how it went", () => {
   assert.equal(quiet.words, "Turtle 14 is done with build");
 
   const failed = newsOfJob({ ...BUILT, state: "failed", problem: "no stone" });
-  assert.equal(failed.words, "Turtle 14 needs help with build house: no stone");
+  assert.equal(failed.words, "Turtle 14 failed at build house: no stone");
   assert.equal(failed.isTrouble, true);
 });
 

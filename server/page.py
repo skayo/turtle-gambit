@@ -6,6 +6,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+from textwrap import shorten
 from typing import Any
 
 import msgspec
@@ -163,7 +164,7 @@ def _in_one_line(report: str) -> str:
     """The first line, with what comes after it if that one ends in a colon."""
     first, *others = report.splitlines()
     line = f"{first} {', '.join(others)}" if first.endswith(":") else first
-    return line if len(line) <= LONGEST_REPORT else f"{line[:LONGEST_REPORT].rstrip(' ,')}..."
+    return shorten(line, LONGEST_REPORT, placeholder="...")
 
 
 def _told_once(blocks: dict[Place, Block]) -> list[dict[str, Any]]:
