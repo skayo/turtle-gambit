@@ -56,6 +56,10 @@ has_scanners = pytest.mark.skipif(
     not any(INSTALL.glob("mods/AdvancedPeripherals*.jar")), reason=f"no Advanced Peripherals in {INSTALL}/mods"
 )
 
+has_extractors = pytest.mark.skipif(
+    not any(INSTALL.glob("mods/xycraft_machines*.jar")), reason=f"no XyCraft in {INSTALL}/mods"
+)
+
 
 async def install(
     control_server: ControlServer,
@@ -840,6 +844,43 @@ async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
     both = '{"computercraft:turtle_normal": 1, "chest": 1}'
     lacks = await control_server.turtles("run", 7, "craft_all", both, "--wait")
     assert lacks.text.endswith(": the storage lacks 2 minecraft:oak_log")
+
+
+@has_extractors
+async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_storage(minecraft, 8, -60, 9)
+    parts = {
+        "xycraft_machines:extractor": 1,
+        "minecraft:dripstone_block": 1,
+        "minecraft:copper_trapdoor": 8,
+        "minecraft:cut_copper_slab": 1,
+        "minecraft:lava_bucket": 1,
+        "minecraft:water_bucket": 1,
+        "minecraft:cauldron": 1,
+    }
+    for slot, (item, count) in enumerate(parts.items()):
+        minecraft.run(f"item replace block 7 -60 9 container.{slot} with {item} {count}")
+    minecraft.run("fill 10 -61 2 18 -61 10 minecraft:spruce_planks")
+    minecraft.run("tick rate 200")
+
+    await run(control_server, "lava_tower", 14, -60, 6, "dripstones=2")
+
+    for block, *place in (
+        ("xycraft_machines:extractor[direction=up]", 14, -59, 6),
+        ("minecraft:copper_trapdoor[facing=west,half=bottom,open=false]", 13, -57, 6),
+        ("minecraft:lava[level=0]", 14, -57, 6),
+        ("minecraft:cut_copper_slab[type=bottom]", 14, -56, 6),
+    ):
+        assert minecraft.is_block(block, *place), block
+    for item in ("water", "fire"):
+        assert "No blocks" in minecraft.run(f"fill 10 -60 2 18 -52 10 minecraft:air replace minecraft:{item}")
+    left = {"minecraft:pointed_dripstone": 2, "minecraft:water_bucket": 1, "minecraft:bucket": 1}
+    assert await stored(control_server) == left
+
+    await run(control_server, "fetch", "bucket")
+    await run(control_server, "refuel_with_lava", 14, -60, 6)
+    assert re.search(r", fuel 1[5-9]\d\d", (await control_server.turtles("show", 7)).text)
 
 
 async def test_crafting_that_was_cut_off_carries_on_with_what_is_in_the_furnaces(

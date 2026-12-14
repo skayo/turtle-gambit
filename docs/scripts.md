@@ -187,6 +187,10 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
 In a script, `build_blocks(turtle, {(x, y, z): Block("minecraft:stone")})` builds whatever the script lists.
 `place_block(turtle, (x, y, z), Block("minecraft:spruce_log", {"axis": "x"}))` places a single block that the turtle holds, so that it comes out in that state if there is a way.
 
+`lava_tower(turtle, x, y, z)` builds the stack that "Lava as fuel" in `docs/pack.md` describes, with copper trapdoors around the lava, and puts a cauldron or another `foot` at that place.
+A person then opens the trapdoors, so that they stand up.
+With `dripstones=5`, the tower first makes the pointed dripstones for the next one out of water, which takes a minute for each.
+
 ## Felling trees
 
 `fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one.
