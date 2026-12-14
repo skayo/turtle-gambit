@@ -1,3 +1,4 @@
+import random
 import time
 from collections import Counter
 from typing import Any
@@ -14,6 +15,10 @@ RS_BRIDGE = "rs_bridge"
 CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
 # Not the trash cans for liquids and energy.
 TRASH_CAN = "item_trash_can"
+BUCKET, LAVA_BUCKET = "minecraft:bucket", "minecraft:lava_bucket"
+# In the name of every block that holds lava and fills buckets with it, such as a `basicFluidTank`.
+TANK = "tank"
+LOOKS_AT_A_BUCKET = 5
 SIDES = ("bottom", "top", "front", "back", "left", "right")
 # A modem that is no full block shares its place with a cable, and then goes by that name.
 MODEMS = ("computercraft:wired_modem", "computercraft:cable")
@@ -59,6 +64,12 @@ class Storage:
             if not self._call(self._bridge, "isOnline"):
                 raise ScriptFailed("the Refined Storage system has no power")
         self._held = {name: self._list(name) for name in containers}
+        # Only a bridge gets buckets into and out of every kind of tank.
+        self._tanks = [name for name in names if TANK in name.lower()] if self._bridge is not None else []
+
+    @property
+    def has_lava_tank(self) -> bool:
+        return bool(self._tanks)
 
     def counts(self, *items: str) -> Counter[str]:
         """How many there are of each of these items, or of every item if none is named."""
@@ -134,6 +145,23 @@ class Storage:
                     left -= moved
                     here -= moved
         return count - left
+
+    def fill_bucket(self) -> bool:
+        """Has a tank on the network fill one of the storage's empty buckets with lava.
+
+        Returns False if none of them has a whole bucket of it, or the storage has no bucket.
+        """
+        if self._bridge is None:
+            return False
+        # In any order, so that no tank is always full while turtles empty another.
+        for tank in random.sample(self._tanks, len(self._tanks)):
+            self._call(self._bridge, "exportItem", tank, {"name": BUCKET, "count": 1})
+            for _ in range(LOOKS_AT_A_BUCKET):  # the tank fills it on the next tick
+                if self._call(self._bridge, "importItem", tank, {"name": LAVA_BUCKET, "count": 1}):
+                    return True
+                time.sleep(BETWEEN_LOOKS)
+            self._call(self._bridge, "importItem", tank, {"name": BUCKET, "count": 1})
+        return False
 
     def _push(self, container: str, slot: int, count: int, into: int | None) -> int:
         target = () if into is None else (into,)

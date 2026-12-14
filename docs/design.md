@@ -18,7 +18,6 @@ Built so far:
 Not built yet:
 
 - goals in the GUI
-- turtles that refuel with lava by themselves
 - a way for turtles that meet in a tunnel to get past each other
 - several turtles on one build
 - turtles that reach the storage without going home

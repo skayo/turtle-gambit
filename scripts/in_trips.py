@@ -4,7 +4,8 @@ from typing import Any
 
 from scripts.burn_fuel import burn_fuel
 from scripts.go_home import go_home
-from scripts.put_away import ENOUGH_FUEL, put_away
+from scripts.put_away import put_away
+from scripts.refuel import ENOUGH_FUEL, refuel
 from server.connection import CommandFailed, ConnectionLost
 from server.fleet import InventoryFull, TooLittleFuel
 from server.script import Script, ScriptFailed, Turtle, carries_on
@@ -48,10 +49,13 @@ def _is_done(turtle: Turtle, script: Script, values: tuple[Any, ...], options: d
                 continue
             if not _is_home(turtle):
                 return False
-            # It has just taken all the fuel that it gets there.
-            if turtle.fuel < ENOUGH_FUEL:
-                raise ScriptFailed(f"the storage has no coal left, and {lack}") from None
-            raise
+            if turtle.fuel >= ENOUGH_FUEL:
+                raise
+            # It has just taken all the fuel that was there, so it waits for more.
+            try:
+                refuel(turtle)
+            except ScriptFailed as problem:
+                raise ScriptFailed(f"{problem}, and {lack}") from None
         else:
             return True
 

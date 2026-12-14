@@ -29,7 +29,19 @@ Each turtle that comes home counts what is in there, and `turtles storage` shows
   A modem turns itself off when it has nothing left to share, and the turtle leaves.
 - Turtles whose homes touch the same network share the storage, and can all use it at the same time.
   For a row of turtles, put a barrel behind each one and a modem on top of it, since modems side by side join.
-- Leave some coal in it, since the turtles take it from there when their fuel runs low.
+- Leave some coal in it, since the turtles take it from there when their fuel runs low, unless there is a lava tank.
+
+## A lava tank
+
+With a tank of lava on their network, all turtles refuel at home, and the coal is left for the furnaces.
+"Lava as fuel" in `docs/pack.md` says how to build a tower that keeps one full.
+
+- It takes a Refined Storage system, since the turtles have its RS Bridge put an empty bucket into the tank and take the full one out.
+  So leave a few buckets in the storage.
+- Put a modem against the tank, join it to the others, and right click it once the tank stands.
+- A turtle that comes home with less than 3,000 fuel burns one bucket after another until it has that much.
+- Several tanks can be on the network.
+  Every block there with `tank` in its name counts as one, so keep one with another liquid off it.
 
 ## A Refined Storage system
 
@@ -163,7 +175,7 @@ What another machine makes, such as Create's Mechanical Mixer, is left out, and 
 - Every script with `@in_trips` above it, such as a mine or a quarry, brings its loads here, as `docs/scripts.md` says.
 - `put_away(turtle)` goes home and puts everything the turtle holds into the storage.
   With `keep=("minecraft:bucket",)`, an item that the turtle needs for its work stays in it.
-  It burns the coal and lava that the turtle holds, and takes coal out of the storage while the turtle has less than 3,000 fuel.
+  It also refuels the turtle, as "Refueling" in `docs/scripts.md` says.
 - `fetch(turtle, item, count)` goes home and takes exactly that many out, or fails and takes none if there are fewer.
   An item of the game itself goes by its short name, as in `turtles run 5 fetch coal 16`.
 - `storage(turtle)` goes home and returns how many there are of each item.

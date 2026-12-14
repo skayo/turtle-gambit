@@ -30,6 +30,8 @@ top = 62
 shafts = [[8, -6]]
 """
 
+EMPTY, FULL = "minecraft:bucket", "minecraft:lava_bucket"
+
 type Slots = list[dict[str, Any] | None]
 
 
@@ -41,11 +43,20 @@ class Network:
     """What a wired modem at home gives the turtle. Give it to the turtle as its `answers`."""
 
     def __init__(
-        self, turtle: FakeTurtle, containers: dict[str, Slots], room: int = 64, system: dict[str, int] | None = None
+        self,
+        turtle: FakeTurtle,
+        containers: dict[str, Slots],
+        room: int = 64,
+        system: dict[str, int] | None = None,
+        lava: dict[str, int] | None = None,
     ):
         self.containers = containers
         self.system = None if system is None else Counter(system)
         """What a Refined Storage system holds, if its bridge is on the network too."""
+        self.lava = lava or {}
+        """How many buckets of lava are in each tank on the network."""
+        self.in_the_tanks: Counter[tuple[str, str]] = Counter()
+        """How many of which bucket are in which tank."""
         self.system_room = 10_000
         self.system_has_power = True
         self.modem_is_on = True
@@ -64,6 +75,8 @@ class Network:
                 return {
                     "returned": [{name: self.system[name] for wanted in filters for name in self._matching(wanted)}]
                 }
+            case "getFuelLimit", []:
+                return {"returned": [20000]}
             case "refuel", [_]:
                 fuel = self._turtle.slots[self._turtle.selected]
                 assert fuel
@@ -89,7 +102,8 @@ class Network:
             return {"error": f"No such method {method}"}  # a chest that is not on the network, or a tank
         if name == "back":
             if method == "getNamesRemote":
-                return {"returned": [[*self.containers, *(["rs_bridge_0"] if self.system is not None else [])]]}
+                bridge = ["rs_bridge_0"] if self.system is not None else []
+                return {"returned": [[*self.containers, *bridge, *self.lava]]}
             return {"returned": ["turtle_0"] if self.modem_is_on else []}
         if name == "rs_bridge_0":
             return {"returned": [self._call_bridge(method, arguments)]}
@@ -118,6 +132,19 @@ class Network:
                 return self.system_has_power
             case "getAvailableItemStorage", []:
                 return self.system_room - self.system.total()
+            case "exportItem", [tank, {"name": item, "count": 1}] if tank in self.lava:
+                moved = min(1, self.system[item])
+                self.system[item] -= moved
+                self.in_the_tanks[tank, item] += moved
+                return moved
+            case "importItem", [tank, {"name": item, "count": 1}] if tank in self.lava:
+                if self.in_the_tanks[tank, EMPTY] and not self.in_the_tanks[tank, FULL] and self.lava[tank]:
+                    self.lava[tank] -= 1
+                    self.in_the_tanks.update({(tank, EMPTY): -1, (tank, FULL): 1})
+                moved = min(1, self.in_the_tanks[tank, item])
+                self.in_the_tanks[tank, item] -= moved
+                self.system[item] += moved
+                return moved
             case "importItem", ["turtle_0", wanted]:
                 slot: int = wanted["fromSlot"] - 1
                 given = self._turtle.slots[slot]

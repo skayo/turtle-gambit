@@ -73,14 +73,14 @@ Two turtles dug stone with the script `quarry` on the pack's server on 2026-12-1
 
 ## Lava as fuel
 
-An Extractor, from the mod XyCraft, fills a cauldron with lava every 100 seconds.
+An Extractor, from the mod XyCraft, makes a bucket of lava every 100 seconds.
 It needs no power and uses nothing up.
 That is 36,000 fuel an hour, as much as 450 coal gives.
 A turtle that strip mined for a night on the pack's server burned 4,000 an hour.
 
 These blocks go on top of each other, from the floor up:
 
-1. A cauldron, with at least one side free for a turtle.
+1. A tank or a cauldron, with at least one side free for a modem or a turtle.
 2. The Extractor, placed against the underside of the dripstone.
    Placed from the side, it faces the wrong way and does nothing.
 3. A block of dripstone.
@@ -89,15 +89,19 @@ These blocks go on top of each other, from the floor up:
 
 - The Extractor costs 2 kivi, 4 aluminum ingots, a piston, a pointed dripstone, and a port, which takes a bucket and 2 aluminum nuggets.
   None of them comes from the Nether.
-- Once the cauldron is full, the Extractor keeps one more bucket, so a turtle that comes by every few minutes gets two.
+- **A tank** keeps the lava that comes while no turtle does.
+  PneumaticCraft's Small Fluid Tank holds 32 buckets, and takes 4 compressed iron ingots, 4 iron bars, and a glass block.
+  Ender IO's Fluid Tank holds 16, and takes 4 iron ingots in place of the compressed ones.
+  Mekanism's Basic Fluid Tank holds 32, but takes an alloy from a Metallurgic Infuser.
+- **A cauldron** holds one bucket, and the Extractor keeps one more, so a turtle that comes by every few minutes gets two.
 - It needs no player near it, only a chunk that runs.
   On a private Minecraft server with nobody online, it filled cauldrons up to 2 chunks away from a World Spike.
   After a restart of the pack's server, it does nothing until the first player joins.
 - A redstone signal turns it off.
-- No turtle digs the cauldron or the Extractor.
+- With water in place of the lava, it makes a pointed dripstone every minute, which a turtle right below it gets.
+- No turtle digs the tank, the cauldron, or the Extractor.
   With `minecraft:dripstone_block` in `never_dig` in the config file, no turtle digs the dripstone either, or any other.
-- On 2026-12-13, turtles refueled this way on a private Minecraft server that ran the whole pack.
-  **Untested:** whether it works the same on the pack's server.
+- On 2026-12-13, turtles refueled this way on a private Minecraft server that ran the whole pack, and from a Small Fluid Tank on the pack's server.
 
 ## Chunk loading
 

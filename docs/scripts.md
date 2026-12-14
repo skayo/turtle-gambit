@@ -58,15 +58,18 @@ All of them go around the places that `leave_alone` in the config file names, an
 
 ## Refueling
 
-`refuel_with_lava(turtle, x, y, z)` goes to a cauldron at that place, burns the lava in it, and comes home.
+A turtle that puts its things away at home also refuels there if it has less than 3,000 fuel.
+It burns lava from the tanks on the storage's network, or coal out of the storage if there is no tank.
+So a script that ends with `put_away`, or has `@in_trips` above it, needs nothing more.
 
-- The turtle has to carry an empty bucket.
-  A turtle that works in trips puts its bucket into the storage, and `fetch bucket` gets one back.
-- It waits until it has got at least one bucket of lava, which is 1,000 fuel.
-  With `at_least=20000`, it waits for more until it has that much or its tank is full.
-- If no lava comes for 10 minutes, the job fails.
-- With the cauldron right beside its home, a turtle can refuel there even when its tank is empty.
-- "Lava as fuel" in `docs/pack.md` says how to build a cauldron that keeps filling up.
+- `refuel(turtle, at_least=20000)` goes home and does only that, up to this much fuel or a full tank.
+  It waits while the lava tanks are empty, and fails if none comes for 10 minutes.
+- `refuel_with_lava(turtle, x, y, z)` needs no storage.
+  It goes to a cauldron at that place, burns the lava in it, and comes home.
+  The turtle has to carry an empty bucket, and `fetch bucket` gets one out of a storage.
+  It waits for at least one bucket of lava, or for as much fuel as `at_least` says, and gives up as above.
+  With the cauldron right beside its home, a turtle can refuel there even without any fuel.
+- "Lava as fuel" in `docs/pack.md` says how to build a cauldron or a tank that keeps filling up.
 
 ## Working in trips
 
@@ -92,8 +95,10 @@ def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> None:
   It looks at what is open, and not at what was seen, since a turtle with a Geo Scanner sees rock that nobody has dug.
 - **At the end**, and before the job fails for any reason, the turtle comes home too.
   So every such job starts and ends at home with an empty turtle, and any other can follow it.
-- **Without coal in the storage**, the turtle goes on until its fuel no longer lasts for the way there and back, and then the job fails and says so.
-  Lava and coal that someone puts into the turtle are burned when it carries on.
+- **Without fuel at home**, the turtle goes on until what it has no longer lasts for the way there and back.
+  Then it waits at home for lava, and the job fails if none comes for 10 minutes.
+  Without a lava tank it fails right away.
+  Lava that someone puts into the turtle is burned when it carries on, and so is coal if there is no lava tank.
 - **Without room in the storage**, the job fails right away.
 - `docs/storage.md` says what a home needs for this.
 
