@@ -30,6 +30,8 @@ class Site(Network):
         assert held
         there = self._turtle.blocks.get(place)
         if there and held["name"].endswith("_axe") and there["name"].endswith("_log"):
+            if there["name"].startswith("minecraft:stripped_"):
+                return {"returned": [False, "Cannot place item here"]}
             there["name"] = there["name"].replace("minecraft:", "minecraft:stripped_")
             return {"returned": [True]}
         is_slab = held["name"].endswith("_slab")
@@ -257,6 +259,22 @@ async def test_a_turtle_strips_logs_with_an_axe_from_the_storage(control_server:
     site.containers["minecraft:chest_0"] = chest(stack("spruce_log", 2), stack("iron_axe", 1))
     assert (await run(control_server, "build", "logs", 3, 64, -4)).startswith("2 blocks are in place")
     assert built(turtle) == {(3, 64, -4): "stripped_spruce_log", (4, 64, -4): "spruce_log"}
+
+
+async def test_a_log_that_was_stripped_since_the_turtle_saw_it_is_done(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.answers = Site(turtle, {"minecraft:chest_0": chest(stack("spruce_log", 2), stack("stone_axe", 1))})
+    write_plan(
+        control_server.home / "plans/beam.nbt",
+        {(0, 0, 0): block("stripped_spruce_log", axis="x"), (1, 0, 0): block("spruce_log", axis="x")},
+    )
+    turtle.blocks[3, 64, -4] = seen("minecraft:spruce_log") | {"state": {"axis": "x"}}
+    await run(control_server, "go_to", 3, 64, -3)
+    await run(control_server, "turn_to", "north")
+    # The job before this one can have been cut off right after it used the axe.
+    turtle.blocks[3, 64, -4] = seen("minecraft:stripped_spruce_log") | {"state": {"axis": "x"}}
+    assert (await run(control_server, "build", "beam", 3, 64, -4)).startswith("2 blocks are in place")
 
 
 async def test_a_plan_that_cannot_be_read_says_why(control_server: ControlServer):

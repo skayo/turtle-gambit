@@ -116,19 +116,19 @@ def _take(turtle: Turtle, way: Way, block: Block, digs: Digs | None) -> bool:
             time.sleep(1)  # a fish or a player in the way moves on
         else:
             if is_stripped(block):
-                with suppress(CannotPlace):  # a log that stays as it is shows on the map
-                    strip(turtle, way.action)
+                strip(turtle, way.action)
             return True
     return False
 
 
 def strip(turtle: Turtle, action: Action) -> None:
-    """Strips the log that is there, by using an axe on it that the turtle carries."""
+    """Strips the log that is there, by using an axe on it that the turtle carries, unless it is stripped already."""
     axe = next((name for name in AXES if turtle.count(name)), None)
     if axe is None:
         raise ScriptFailed("the turtle has to carry an axe, which strips the logs")
     _select(turtle, axe)
-    PLACE[action](turtle)
+    with suppress(CannotPlace):  # a log that stays as it is shows on the map
+        PLACE[action](turtle)
 
 
 def _stand(turtle: Turtle, way: Way, digs: Digs | None) -> None:
