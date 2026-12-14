@@ -19,6 +19,7 @@ function workOn(
   const whole: Preview = {
     id: "job 1",
     name: "quarry",
+    arguments: {},
     turtle: 7,
     stage: "under way",
     areas: [],

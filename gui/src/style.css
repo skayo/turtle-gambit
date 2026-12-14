@@ -542,7 +542,8 @@ body {
   grid-template-columns: repeat(4, calc(18 * var(--px)));
 }
 
-:is(.sides, .holds, .tools, #storage) li {
+:is(.sides, .holds, .tools, .grid) li,
+.row .slot {
   position: relative;
   width: calc(18 * var(--px));
   height: calc(18 * var(--px));
@@ -834,7 +835,7 @@ body {
   visibility: hidden;
 }
 
-#storage :is(h2, p, ol) {
+#storage :is(h2, h3, p, ol) {
   margin: 0;
   padding: 0;
   font: inherit;
@@ -865,7 +866,6 @@ body {
   border-color: #fff;
 }
 
-#storage .only-changes,
 #storage .close {
   height: calc(12 * var(--px));
   padding: 0 calc(3 * var(--px));
@@ -876,24 +876,61 @@ body {
   cursor: pointer;
 }
 
-#storage .only-changes {
-  border: var(--px) solid;
-  border-color: #fff #555 #555 #fff;
+#storage .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--px));
 }
 
-#storage .only-changes[aria-pressed="true"] {
+#storage .tabs button {
+  padding: 0 calc(3 * var(--px));
+  border: var(--px) solid;
+  border-color: #fff #555 #555 #fff;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#storage .tabs [aria-pressed="true"] {
   border-color: #373737 #fff #fff #373737;
   background: #8b8b8b;
   color: #fff;
 }
 
-#storage ol {
+#storage .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, calc(18 * var(--px)));
   align-content: start;
-  height: calc(162 * var(--px));
+}
+
+#storage :is(.grid, .takes) {
+  max-height: calc(162 * var(--px));
   overflow: hidden auto;
   overscroll-behavior: contain;
+}
+
+#storage :is(.grid, .takes):empty {
+  display: none;
+}
+
+#storage .row {
+  display: grid;
+  grid-template-columns: calc(18 * var(--px)) 1fr auto calc(48 * var(--px));
+  gap: calc(4 * var(--px));
+  align-items: center;
+}
+
+#storage .row :last-child {
+  text-align: right;
+}
+
+#storage .short {
+  color: #a00;
+}
+
+#storage .takes h3:not(:first-child) {
+  margin-top: calc(4 * var(--px));
 }
 
 /* As small as a storage system's own screen has them, so that four digits fit. */

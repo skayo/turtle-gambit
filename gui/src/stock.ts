@@ -9,6 +9,22 @@ export type Stock = {
   counted: Date;
 };
 
+/** A build that the map shows, such as a draft, and what it takes. */
+export type Build = {
+  id: string;
+  name: string;
+  /** The items for every block that isn't there yet. */
+  needed: Readonly<Record<string, number>>;
+  /** What somebody has to bring, since turtles can't make it from the storage. */
+  toGather: Readonly<Record<string, number>>;
+};
+
+export type Storage = {
+  now: Stock | null;
+  before: Stock | null;
+  builds: readonly Build[];
+};
+
 /** An item in the storage, and how many came or went since another count. */
 export type Held = { id: string; count: number; change: number };
 

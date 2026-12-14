@@ -5,7 +5,7 @@ import {
   newsOfJob,
 } from "./news.ts";
 import type { Region } from "./region.ts";
-import type { Stock } from "./stock.ts";
+import type { Build, Stock, Storage } from "./stock.ts";
 import type {
   Command,
   Control,
@@ -15,6 +15,7 @@ import type {
   Turtle,
   Update,
 } from "./turtle.ts";
+import { calledBy } from "./words.ts";
 import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
@@ -39,7 +40,10 @@ export type Told = {
     goals: readonly (Omit<EndedGoal, "ended"> & { ended: number })[];
   };
   /** Left out unless they changed. */
-  previews?: readonly (Pick<Preview, "id" | "name" | "turtle" | "stage"> & {
+  previews?: readonly (Pick<
+    Preview,
+    "id" | "name" | "arguments" | "turtle" | "stage"
+  > & {
     areas: readonly ToldBox[];
     sites: readonly ToldBox[];
     digs: readonly ToldBox[];
@@ -100,17 +104,39 @@ export async function send(control: Control, id: number): Promise<void> {
 
 type ToldStock = Omit<Stock, "counted"> & { counted: number };
 
-/** What the storage held at the last count, and at the last one before a time. */
-export async function askStock(
-  since: Date,
-): Promise<{ now: Stock | null; before: Stock | null }> {
+type ToldStorage = {
+  now: ToldStock | null;
+  before: ToldStock | null;
+  builds: readonly {
+    id: string;
+    name: string;
+    arguments: Job["arguments"];
+    needed: Build["needed"];
+    to_gather: Build["toGather"];
+  }[];
+};
+
+/**
+ * What the storage held at the last count, and at the last one before a time,
+ * with what each build on the map still takes.
+ */
+export async function askStorage(since: Date): Promise<Storage> {
   const answer = await fetch(`/storage?since=${since.getTime() / 1000}`, {
     signal: AbortSignal.timeout(LONGEST_WAIT_MS),
   });
-  const told: Record<"now" | "before", ToldStock | null> = await answer.json();
+  const { now, before, builds }: ToldStorage = await answer.json();
   const read = (stock: ToldStock | null) =>
     stock && { ...stock, counted: dateOf(stock.counted) };
-  return { now: read(told.now), before: read(told.before) };
+  return {
+    now: read(now),
+    before: read(before),
+    builds: builds.map(({ id, name, arguments: given, needed, to_gather }) => ({
+      id,
+      name: calledBy({ script: name, arguments: given }),
+      needed,
+      toGather: to_gather,
+    })),
+  };
 }
 
 /** The first time, what ended isn't new, since it's all of a day. */

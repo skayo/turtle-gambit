@@ -4,6 +4,7 @@ import json
 import sqlite3
 import time
 from collections import Counter
+from typing import Any
 
 import aiohttp
 import pytest
@@ -150,18 +151,30 @@ async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: 
 
 
 async def test_a_page_asks_what_the_storage_holds_and_held(control_server: ControlServer, turtle: FakeTurtle):
-    async def asked(since: float) -> dict[str, dict[str, int] | None]:
+    async def asked(since: float) -> list[Any]:
         async with aiohttp.ClientSession() as client, client.get(f"{control_server.page}/storage?since={since}") as got:
-            return {when: stock and stock["counts"] for when, stock in (await got.json()).items()}
+            told = await got.json()
+            return [*(told[when] and told[when]["counts"] for when in ("now", "before")), told["builds"]]
 
-    assert await asked(0) == {"now": None, "before": None}
+    assert await asked(0) == [None, None, []]
     await control_server.turtles("position", 7, 0, 64, 0, "north")
     turtle.answers = network = Network(turtle, {}, system={"minecraft:coal": 7})
     await control_server.turtles("run", 7, "storage", "--wait")
     control_server.let_minutes_pass(30)
     network.system = Counter({"minecraft:coal": 2})
     await control_server.turtles("run", 7, "storage", "--wait")
-    assert await asked(time.time() - 600) == {"now": {"minecraft:coal": 2}, "before": {"minecraft:coal": 7}}
+    half_an_hour = time.time() - 600
+    assert await asked(half_an_hour) == [{"minecraft:coal": 2}, {"minecraft:coal": 7}, []]
+
+    # Of 20 stones, one is there already, and the two pieces of coal smelt only 16 of the others.
+    turtle.blocks[0, 64, -1] = STONE
+    await control_server.turtles("send", 7, "inspect")
+    draft = await control_server.turtles("run", 7, "fill", "stone", 0, 64, -1, 0, 64, -20, "--preview")
+    assert draft.exit_code == 0, draft.text
+    [*_, [build]] = await asked(half_an_hour)
+    assert (build["name"], build["arguments"]["block"]) == ("fill", "stone")
+    assert build["needed"] == {"minecraft:stone": 19}
+    assert build["to_gather"] == {"minecraft:cobblestone": 19, "minecraft:coal": 1}
 
 
 async def test_the_control_server_stops_with_a_page_open(control_server: ControlServer, turtle: FakeTurtle):

@@ -89,7 +89,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Each job or goal that ends passes by in the lower left corner, where the game has its chat, and one that failed is red.
   The jobs of a goal and those that took less than a minute pass by only if they fail, since agents do most things in many small steps.
   E opens what the storage held at the last count, on a screen like a chest's, with a search.
-  It can also show only what came and what went since someone was at the page last.
+  It can also show only what came and what went since someone was at the page last, or what each build on the map still takes, in stacks.
+  For a build, what is left to gather comes first, after what the storage holds and what turtles make out of it.
   T shows the news of the last day, and whoever comes back to the page after 10 minutes sees how much there was in the meantime.
   A button on its screen stops the turtle, and resumes it once it is stopped or parked.
   Presses in quick succession all do what the first one did, and a press right after the button changed does what it did before.

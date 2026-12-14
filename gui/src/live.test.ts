@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { send, type Told, updatesFrom } from "./live.ts";
+import { askStorage, send, type Told, updatesFrom } from "./live.ts";
 
 type ToldTurtle = Told["turtles"][number];
 
@@ -109,6 +109,7 @@ test("the work ahead comes last, and only when it changed", () => {
     {
       id: "job 3",
       name: "build",
+      arguments: { plan: "house" },
       turtle: 5,
       stage: "under way",
       areas: [
@@ -153,6 +154,7 @@ test("the work ahead comes last, and only when it changed", () => {
       {
         id: "job 3",
         name: "build",
+        arguments: { plan: "house" },
         turtle: 5,
         stage: "under way",
         areas: [{ low: { x: 0, y: 2, z: 3 }, high: { x: 9, y: 5, z: 6 } }],
@@ -247,4 +249,42 @@ test("what the control server refuses fails", async ({ mock }) => {
   const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
   assert.deepEqual([address, options?.method], ["/turtles/5/stop", "POST"]);
   await assert.rejects(send("resume", 5), /403/);
+});
+
+test("what a build takes comes with the storage, by the name of its plan", async ({
+  mock,
+}) => {
+  const stock = { counts: { "a:iron": 4 }, room: null, turtle: 5 };
+  const told = {
+    now: { ...stock, counted: 1797138000 },
+    before: null,
+    builds: [
+      {
+        id: "job 3",
+        name: "build",
+        arguments: { plan: "house" },
+        needed: { "a:iron": 9 },
+        to_gather: { "a:iron": 5 },
+      },
+    ],
+  };
+  const addresses: string[] = [];
+  mock.method(globalThis, "fetch", async (address: string) => {
+    addresses.push(address);
+    return { json: async () => told };
+  });
+
+  assert.deepEqual(await askStorage(new Date(1797130000_500)), {
+    now: { ...stock, counted: new Date("2026-12-13T05:00:00Z") },
+    before: null,
+    builds: [
+      {
+        id: "job 3",
+        name: "build house",
+        needed: { "a:iron": 9 },
+        toGather: { "a:iron": 5 },
+      },
+    ],
+  });
+  assert.deepEqual(addresses, ["/storage?since=1797130000.5"]);
 });

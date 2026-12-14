@@ -1,11 +1,12 @@
 import { make, refresh } from "./elements.ts";
 import {
   aboutStock,
+  type Build,
   changedOf,
   type Held,
   heldIn,
   inStacks,
-  type Stock,
+  type Storage,
   shortCount,
   signed,
 } from "./stock.ts";
@@ -16,41 +17,44 @@ import { clockOf } from "./words.ts";
 const BETWEEN_LOOKS_MS = 5000;
 const HALF_A_DAY_MS = 12 * 3_600_000;
 const NOT_COUNTED = "No turtle has counted the storage yet";
-
-export type Counts = { now: Stock | null; before: Stock | null };
+const ALL = "all";
+const CHANGES = "changes";
 
 /**
- * What the storage holds, on a screen like a chest's, with a search. It can also
- * show only what came and went since somebody was here last.
+ * What the storage holds, on a screen like a chest's, with a search. Its tabs
+ * show everything, what came and went since somebody was here last, and what
+ * each build on the map still takes.
  */
 export class StorageWindow {
   /** What came and went is counted from here. */
   since = new Date(Date.now() - HALF_A_DAY_MS);
   private readonly element: HTMLElement;
   private readonly search: HTMLInputElement;
-  private readonly onlyChanges: HTMLElement;
   private readonly textures: Textures;
   private readonly tooltip: Tooltip;
-  private readonly load: (since: Date) => Promise<Counts>;
-  private counts: Counts = { now: null, before: null };
+  private readonly load: (since: Date) => Promise<Storage>;
+  private storage: Storage = { now: null, before: null, builds: [] };
+  /** The tab that's open, where a build goes by its ID. */
+  private tab = ALL;
   private nextLook: number | undefined;
 
   constructor(
     element: HTMLElement,
     textures: Textures,
     tooltip: Tooltip,
-    load: (since: Date) => Promise<Counts>,
+    load: (since: Date) => Promise<Storage>,
   ) {
     this.element = element;
     this.textures = textures;
     this.tooltip = tooltip;
     this.load = load;
     this.search = this.part("input") as HTMLInputElement;
-    this.onlyChanges = this.part(".only-changes");
-    this.onlyChanges.ariaPressed = "false";
     this.search.addEventListener("input", () => this.draw());
-    this.onlyChanges.addEventListener("click", () => {
-      this.onlyChanges.ariaPressed = `${!this.showsChanges}`;
+    // Not on each button, since `refresh` swaps those.
+    this.part(".tabs").addEventListener("click", ({ target }) => {
+      const { tab } = (target as HTMLElement).dataset;
+      if (!tab) return;
+      this.tab = tab;
       this.draw();
     });
   }
@@ -61,22 +65,11 @@ export class StorageWindow {
     this.look();
   }
 
-  private get showsChanges(): boolean {
-    return this.onlyChanges.ariaPressed === "true";
-  }
-
-  /** The time of the first count ever, if somebody was here last before that. */
-  private get start(): string {
-    const { since, counts } = this;
-    const first = counts.before?.counted;
-    return clockOf(first && first > since ? first : since);
-  }
-
   /** Asks what is there now, and again for as long as the screen is open. */
   private async look(): Promise<void> {
     clearTimeout(this.nextLook);
     try {
-      this.counts = await this.load(this.since);
+      this.storage = await this.load(this.since);
     } catch {} // the corner says already that the control server is gone
     if (this.element.inert) return;
     this.draw();
@@ -84,42 +77,101 @@ export class StorageWindow {
   }
 
   private draw(): void {
-    const { now, before } = this.counts;
-    const asked = this.search.value.trim().toLowerCase();
-    const all = now ? heldIn(now, before) : [];
-    const shown = this.showsChanges
-      ? changedOf(all)
-      : all.filter(({ count }) => count > 0);
-    const found = shown.filter(({ id }) => this.isCalled(id, asked));
-    this.onlyChanges.textContent = `Changes since ${this.start}`;
+    const { now, builds } = this.storage;
+    const build = builds.find(({ id }) => id === this.tab);
+    if (!build && this.tab !== CHANGES) this.tab = ALL; // it can be done by now
     this.part(".about").textContent = now ? aboutStock(now) : NOT_COUNTED;
-    refresh(
-      this.part("ol"),
-      found.map((held) => this.slot(held)),
-    );
+    refresh(this.part(".tabs"), this.tabs());
+    refresh(this.part(".grid"), build ? [] : this.slots());
+    refresh(this.part(".takes"), build ? this.takes(build) : []);
     this.tooltip.refresh();
   }
 
-  private isCalled(id: string, asked: string): boolean {
-    const names = `${this.textures.nameOf(id)}\n${id}`.toLowerCase();
-    return names.includes(asked);
+  private tabs(): HTMLElement[] {
+    const { builds } = this.storage;
+    const all = [
+      { id: ALL, name: "Everything" },
+      { id: CHANGES, name: `Changes since ${this.start}` },
+      ...builds.map(({ id, name }) => ({ id, name: `For ${name}` })),
+    ];
+    return all.map(({ id, name }) => {
+      const tab = make("button", "", name);
+      tab.dataset.tab = id;
+      tab.ariaPressed = `${id === this.tab}`;
+      return tab;
+    });
   }
 
-  private slot({ id, count, change }: Held): HTMLElement {
-    const { textures, showsChanges } = this;
-    const told = showsChanges ? signed(change, true) : shortCount(count);
-    const grows = change > 0 ? "count more" : "count less";
-    const slot = make(
-      "li",
-      "pictured",
-      make("span", "name", textures.nameOf(id)),
-      make("span", showsChanges ? grows : "count", told),
-    );
-    slot.style.setProperty("--icon", textures.iconOf(id));
+  /** The time of the first count ever, if somebody was here last before that. */
+  private get start(): string {
+    const first = this.storage.before?.counted;
+    return clockOf(first && first > this.since ? first : this.since);
+  }
+
+  private slots(): HTMLElement[] {
+    const { now, before } = this.storage;
+    const all = now ? heldIn(now, before) : [];
+    const showsChanges = this.tab === CHANGES;
+    const shown = showsChanges
+      ? changedOf(all)
+      : all.filter(({ count }) => count > 0);
+    const found = shown.filter(({ id }) => this.isAskedFor(id));
+    return found.map((held) => this.slot(held, showsChanges));
+  }
+
+  private slot({ id, count, change }: Held, showsChange: boolean): HTMLElement {
+    const told = showsChange ? signed(change, true) : shortCount(count);
+    const direction = change > 0 ? "count more" : "count less";
+    const slot = this.pictured(make("li", ""), id);
+    slot.append(make("span", showsChange ? direction : "count", told));
     const since = change && `${signed(change)} since ${this.start}`;
-    const lines = [textures.nameOf(id), inStacks(count), since, id];
+    const lines = [this.textures.nameOf(id), inStacks(count), since, id];
     slot.dataset.tooltip = lines.filter(Boolean).join("\n");
     return slot;
+  }
+
+  /** What to bring comes first, since the turtles do the rest. */
+  private takes({ needed, toGather }: Build): HTMLElement[] {
+    const title = (words: string) => make("h3", "", words);
+    const left = Object.keys(toGather).length > 0;
+    return [
+      title(left ? "Left to gather" : "Turtles have or make all it takes"),
+      ...this.rows(toGather),
+      title("It takes"),
+      ...this.rows(needed),
+    ];
+  }
+
+  private rows(items: Build["needed"]): HTMLElement[] {
+    const { now } = this.storage;
+    return Object.entries(items)
+      .filter(([id]) => this.isAskedFor(id))
+      .sort(([, a], [, b]) => b - a)
+      .map(([id, count]) => {
+        const has = now?.counts[id] ?? 0;
+        const row = make(
+          "div",
+          "row",
+          this.pictured(make("span", "slot"), id),
+          make("span", "", this.textures.nameOf(id)),
+          make("span", "", inStacks(count)),
+          make("span", has < count ? "short" : "", `has ${has}`),
+        );
+        row.dataset.tooltip = `${this.textures.nameOf(id)}\n${id}`;
+        return row;
+      });
+  }
+
+  private pictured(element: HTMLElement, id: string): HTMLElement {
+    element.classList.add("pictured");
+    element.style.setProperty("--icon", this.textures.iconOf(id));
+    return element;
+  }
+
+  private isAskedFor(id: string): boolean {
+    const asked = this.search.value.trim().toLowerCase();
+    const names = `${this.textures.nameOf(id)}\n${id}`.toLowerCase();
+    return names.includes(asked);
   }
 
   private part(selector: string): HTMLElement {

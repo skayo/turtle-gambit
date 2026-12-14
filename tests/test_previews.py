@@ -100,7 +100,13 @@ async def test_a_page_hears_what_a_job_is_going_to_dig_and_place(control_server:
     async with control_server.open_page() as page:
         assert page.previews == []
         await control_server.turtles("run", 7, "renovate", 4)
-        under_way = {"id": "job 1", "name": "renovate", "turtle": 7, "stage": "under way"} | RENOVATED
+        under_way = {
+            "id": "job 1",
+            "name": "renovate",
+            "arguments": {"x": 4},
+            "turtle": 7,
+            "stage": "under way",
+        } | RENOVATED
         assert await page.wait_for_previews("under way") == [under_way]
         async with control_server.open_page() as later:
             assert later.previews == [under_way]
@@ -180,7 +186,8 @@ async def test_a_job_is_shown_without_starting_until_it_is_started(control_serve
             "The same line without --preview starts it, and `turtles hide 7` takes it off the map."
         )
         assert await page.wait_for_previews("not started") == [
-            {"id": "not started 1", "name": "renovate", "turtle": 7, "stage": "not started"} | RENOVATED
+            {"id": "not started 1", "name": "renovate", "arguments": {"x": 4}, "turtle": 7, "stage": "not started"}
+            | RENOVATED
         ]
         assert len(turtle.seen) == commands
         assert (await control_server.turtles("jobs")).text == ""

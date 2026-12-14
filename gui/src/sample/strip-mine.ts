@@ -72,6 +72,7 @@ export function workOf({ id, home }: Miner): Preview {
   return {
     id: `job ${id}`,
     name: JOB.script,
+    arguments: JOB.arguments,
     turtle: id,
     stage: "under way",
     areas: [boundsOf(digs)].filter((area) => area !== undefined),

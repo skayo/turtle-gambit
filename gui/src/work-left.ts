@@ -8,6 +8,7 @@ export type Preview = {
   id: string;
   /** The script or the goal. */
   name: string;
+  arguments: Readonly<Record<string, unknown>>;
   /** The ID of the turtle that does the job, or null for a goal. */
   turtle: number | null;
   stage: "under way" | "later" | "not started";

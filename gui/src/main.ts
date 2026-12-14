@@ -5,7 +5,7 @@ import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { keyList } from "./key-list.ts";
-import { askStock, follow, send } from "./live.ts";
+import { askStorage, follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
 import { SeenWorld } from "./seen-world.ts";
@@ -37,7 +37,12 @@ const chat = new Chat(chatElement, textures, (turtle) => {
   showFollowed();
 });
 const storageElement = document.getElementById("storage") as HTMLElement;
-const storage = new StorageWindow(storageElement, textures, tooltip, askStock);
+const storage = new StorageWindow(
+  storageElement,
+  textures,
+  tooltip,
+  askStorage,
+);
 new Absence(document, localStorage, (since) => {
   chat.sumUp(since);
   storage.since = since;

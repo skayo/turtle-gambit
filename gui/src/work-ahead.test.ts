@@ -11,7 +11,7 @@ function preview(id: string, rest: Partial<Preview> = {}): Preview {
   const digs = [{ low: at(0), high: at(3) }];
   const nothing = { areas: [], sites: [], blocks: [] };
   const job = { name: "quarry", turtle: 7, stage: "under way" } as const;
-  return { id, ...job, digs, ...nothing, ...rest };
+  return { id, arguments: {}, ...job, digs, ...nothing, ...rest };
 }
 
 test("a turtle's job is as far as the turtles have seen", () => {

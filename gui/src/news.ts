@@ -1,5 +1,5 @@
 import type { Job } from "./turtle.ts";
-import { aboutOf, nameOf } from "./words.ts";
+import { calledBy, nameOf } from "./words.ts";
 
 /** Something that a person wants to hear about, such as a job that's done. */
 export type News = {
@@ -28,7 +28,7 @@ export function newsOfJob(job: EndedJob): News {
   const { turtle, state, problem, report, ended } = job;
   const isTrouble = state === "failed";
   const how = isTrouble ? "needs help with" : "is done with";
-  const words = `${nameOf({ id: turtle })} ${how} ${called(job)}`;
+  const words = `${nameOf({ id: turtle })} ${how} ${calledBy(job)}`;
   const why = isTrouble ? problem : report;
   return {
     at: ended,
@@ -39,7 +39,7 @@ export function newsOfJob(job: EndedJob): News {
 }
 
 export function newsOfGoal({ name, ended, ...goal }: EndedGoal): News {
-  const words = `The goal ${called({ script: name, ...goal })} is done`;
+  const words = `The goal ${calledBy({ script: name, ...goal })} is done`;
   return { at: ended, words, isTrouble: false };
 }
 
@@ -54,8 +54,4 @@ export function summaryOf(
   const parts = [done > 0 && `${done} done`, failed > 0 && `${failed} failed`];
   const counts = parts.filter(Boolean).join(" and ");
   return counts && `While you were away: ${counts}. Press T to read`;
-}
-
-function called(job: Pick<Job, "script" | "arguments">): string {
-  return [job.script, aboutOf(job)].filter(Boolean).join(" ");
 }

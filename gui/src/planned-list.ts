@@ -1,5 +1,5 @@
 import { make, refresh } from "./elements.ts";
-import { plannedName } from "./words.ts";
+import { calledBy, plannedName } from "./words.ts";
 import type { Preview } from "./work-left.ts";
 
 /** The jobs and goals that somebody only asked to see. A click leads to one. */
@@ -25,7 +25,8 @@ export class PlannedList {
 
 function rowFor(preview: Preview): HTMLElement {
   const name = make("span", "", plannedName(preview));
-  const status = make("span", "status", `${preview.name}, not started`);
+  const work = calledBy({ ...preview, script: preview.name });
+  const status = make("span", "status", `${work}, not started`);
   const button = make("button", "planned-row", name, status);
   button.dataset.tooltip = "Click to see all of it";
   button.dataset.tooltipSide = "beside";

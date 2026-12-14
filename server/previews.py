@@ -16,6 +16,7 @@ from server.fleet import Fleet, Turtle
 from server.goals import LONGEST_THOUGHT, Goals, NextJob, Waiting, next_job_of
 from server.jobs import Jobs
 from server.messages import Place
+from server.plan import Plan
 from server.script import (
     Box,
     JobRefused,
@@ -43,11 +44,17 @@ class Shown(Struct, frozen=True):
     """Never the same for two that differ in anything."""
     name: str
     """The script or the goal."""
+    arguments: dict[str, Any]
     turtle: int | None
     """The one that does the job, or None for a goal."""
     stage: Literal["under way", "later", "not started"]
     previews: Sequence[Preview]
     """One for each job."""
+
+    @property
+    def plan(self) -> Plan:
+        """Every block that it places, with the place in the world."""
+        return {place: block for preview in self.previews for place, block in preview.places.items()}
 
     @property
     def bounds(self) -> Box | None:
@@ -59,6 +66,7 @@ class Shown(Struct, frozen=True):
         return {
             "id": self.id,
             "name": self.name,
+            "arguments": without_lists(self.arguments),
             "turtle": self.turtle,
             "stage": self.stage,
             "areas": self._areas,
@@ -103,7 +111,7 @@ class Previews:
 
     def all(self) -> list[Shown]:
         under_way = [
-            Shown(f"job {job.id}", job.script, job.turtle, "under way", [preview])
+            Shown(f"job {job.id}", job.script, job.arguments, job.turtle, "under way", [preview])
             for job, preview in filter(None, map(self._jobs.preview, self._fleet))
         ]
         later = [shown for goal in self._goals.active if (shown := self._later.get(goal.id, ([], None))[1])]
@@ -131,7 +139,7 @@ class Previews:
         preview = await _asked(lambda: preview_of(script, turtle, self._fleet.map, arguments))
         if preview is None:
             raise JobRefused(f"{name}.py has no function called preview, so nothing tells what it is going to do")
-        return self._show(turtle.state.id, name, turtle.state.id, [preview])
+        return self._show(turtle.state.id, name, arguments, turtle.state.id, [preview])
 
     async def show_goal(
         self, name: str, values: list[Any], options: dict[str, Any], turtles: Iterable[Turtle]
@@ -140,7 +148,8 @@ class Previews:
         function = await asyncio.to_thread(load, "goals", name)
         arguments = arguments_for(function, values, options)
         placed = [turtle for turtle in turtles if turtle.state.position is not None]
-        return self._show(name, name, None, await _asked(lambda: self._jobs_ahead(name, arguments, placed, [])))
+        previews = await _asked(lambda: self._jobs_ahead(name, arguments, placed, []))
+        return self._show(name, name, arguments, None, previews)
 
     def hide(self, what: int | str) -> None:
         """Takes the job that was shown for a turtle off the map, or the goal with this name."""
@@ -155,8 +164,10 @@ class Previews:
         if shown is not None and shown.name == name:
             self.hide(what)
 
-    def _show(self, what: int | str, name: str, turtle: int | None, previews: list[Preview]) -> Shown:
-        shown = Shown(f"not started {next(self._numbers)}", name, turtle, "not started", previews)
+    def _show(
+        self, what: int | str, name: str, arguments: dict[str, Any], turtle: int | None, previews: list[Preview]
+    ) -> Shown:
+        shown = Shown(f"not started {next(self._numbers)}", name, arguments, turtle, "not started", previews)
         if shown.bounds is None:
             raise JobRefused(f"{name} tells of nothing that it would dig or place, so there is nothing to show")
         self._not_started[what] = shown
@@ -177,7 +188,8 @@ class Previews:
                 lambda: self._jobs_ahead(goal.name, goal.arguments, turtles, under_way), LONGEST_THOUGHT
             )
             if previews:
-                shown = Shown(f"goal {goal.id}, {next(self._numbers)}", goal.name, None, "later", previews)
+                id = f"goal {goal.id}, {next(self._numbers)}"
+                shown = Shown(id, goal.name, goal.arguments, None, "later", previews)
         finally:
             self._later[goal.id] = ids, shown
             self._feed.previews_changed()
@@ -208,6 +220,11 @@ class Previews:
         if problem is not None and not previews:
             raise problem
         return previews
+
+
+def without_lists(arguments: dict[str, Any]) -> dict[str, Any]:
+    """What a job was started with that says what it is about. A list of places can hold thousands."""
+    return {name: value for name, value in arguments.items() if not isinstance(value, (list, tuple, dict))}
 
 
 async def _asked[T](work: Callable[[], T]) -> T:

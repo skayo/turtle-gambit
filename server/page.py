@@ -16,8 +16,10 @@ from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
 from server.messages import Block, Place
-from server.previews import Previews
-from server.store import Choice, Goal, Job, LoggedCommand, Store
+from server.plan import checked
+from server.previews import Previews, Shown, without_lists
+from server.script import lacking
+from server.store import Choice, Goal, Job, LoggedCommand, Stock, Store
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
@@ -94,9 +96,21 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             await socket.close()
 
     async def storage(request: web.Request) -> web.Response:
-        """The last count of the storage, and the one from before a time, to see what came and went since."""
-        counts = {"now": store.stock(), "before": store.stock_at(float(request.query["since"]))}
-        return web.json_response(body=msgspec.json.encode(counts))
+        """The last count of the storage, the one from before a time, and what each build on the map takes of it."""
+        now, before = store.stock(), store.stock_at(float(request.query["since"]))
+        builds = [shown for shown in previews.all() if shown.plan]
+        takes = await asyncio.to_thread(lambda: [takes_of(shown, now) for shown in builds])
+        return web.json_response(body=msgspec.json.encode({"now": now, "before": before, "builds": takes}))
+
+    def takes_of(shown: Shown, stock: Stock | None) -> dict[str, Any]:
+        needed = checked(shown.plan, fleet.map).needed
+        return {
+            "id": shown.id,
+            "name": shown.name,
+            "arguments": without_lists(shown.arguments),
+            "needed": needed,
+            "to_gather": lacking(needed, stock.counts if stock else {}),
+        }
 
     def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
@@ -141,9 +155,8 @@ def _is_news(job: Job) -> bool:
 
 def _told_job(job: Job) -> dict[str, Any]:
     """Without long lists, such as of places, and with no more than the first line of what it told."""
-    short = {name: value for name, value in job.arguments.items() if not isinstance(value, (list, dict))}
     report = job.report and job.report.partition("\n")[0][:LONGEST_REPORT]
-    return msgspec.structs.asdict(job) | {"arguments": short, "report": report}
+    return msgspec.structs.asdict(job) | {"arguments": without_lists(job.arguments), "report": report}
 
 
 def _told_once(blocks: dict[Place, Block]) -> list[dict[str, Any]]:

@@ -6,6 +6,7 @@ import re
 import sys
 import threading
 import traceback
+from collections import Counter
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -368,6 +369,17 @@ def load(kind: Kind, name: str) -> Callable[..., Any]:
     with _loading:
         _forget_all()
         return _import(kind, name)
+
+
+def lacking(wanted: Mapping[str, int], stock: Mapping[str, int]) -> dict[str, int]:
+    """What has to be gathered before turtles can make these items out of a stock, by the recipes that they know."""
+    with _loading:
+        crafting = importlib.import_module("scripts.craft")
+    try:
+        crafting.steps_to_have(wanted, Counter(stock))
+    except crafting.Lacking as lack:
+        return lack.missing
+    return {}
 
 
 def describe(kind: Kind) -> list[dict[str, str]]:

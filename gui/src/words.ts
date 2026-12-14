@@ -87,7 +87,7 @@ export function statusOf(
   if (needsFuel(turtle)) return trouble("Needs fuel");
   if (job?.state === "running") {
     const share = percentOf(shareDone);
-    const work = [job.script, aboutOf(job), share].filter(Boolean).join(" ");
+    const work = [calledBy(job), share].filter(Boolean).join(" ");
     return stopped ? calm("Stopped", `Stopped in ${work}`) : calm("", work);
   }
   if (stopped) return calm("Stopped");
@@ -96,6 +96,11 @@ export function statusOf(
     "Idle",
     idleSince ? `Idle since ${timeOf(idleSince, now)}` : "Idle",
   );
+}
+
+/** A script with what it works on, such as "build house". */
+export function calledBy(job: Pick<Job, "script" | "arguments">): string {
+  return [job.script, aboutOf(job)].filter(Boolean).join(" ");
 }
 
 /**
