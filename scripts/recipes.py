@@ -1,4 +1,5 @@
-"""What turtles make things out of.
+"""What turtles make things out of before anything else. With the file that `server/recipes.js` writes, they know every
+recipe of the pack, and these here say which of several comes first.
 
 To add a recipe, copy it from the game: up to three rows of the crafting grid, with a letter for each item and a space for
 an empty place. An item of the game itself goes by its short name, and one of a mod by its ID. WOOD stands for any wood.
@@ -7,6 +8,9 @@ an empty place. An item of the game itself goes by its short name, and one of a 
 from collections import Counter
 
 from msgspec import Struct
+
+from server.recipes import Choice, Way, book
+from server.script import ScriptFailed
 
 WOODS = ("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry")
 
@@ -24,12 +28,30 @@ class Recipe(Struct, frozen=True):
 
 
 def named(item: str) -> str:
-    return item if ":" in item else f"minecraft:{item}"
+    """The ID of an item. One of the game itself goes by its short name, and so does one that only a single mod has."""
+    if ":" in item:
+        return item
+    of_the_game, all_called_so = f"minecraft:{item}", book().called(item)
+    if of_the_game in all_called_so or not all_called_so:
+        return of_the_game
+    if len(all_called_so) > 1:
+        raise ScriptFailed(f"several mods have something called {item}: {', '.join(sorted(all_called_so))}")
+    [its_id] = all_called_so
+    return its_id
+
+
+def named_in_a_recipe(item: str) -> str:
+    """The same for an item to make, where a name that no recipe has is a wrong one."""
+    its_id = named(item)
+    if names := book().names_like(its_id):
+        raise ScriptFailed(f"no recipe of the pack has {its_id}. These come close: {', '.join(names)}")
+    return its_id
 
 
 def recipe(*rows: str, makes: int = 1, at_once: int = 64, **items: str) -> Recipe:
     letters = "".join(row.ljust(3) for row in rows).ljust(9)
-    return Recipe(tuple(named(items[letter]) if letter != " " else None for letter in letters), makes, at_once)
+    ids = {letter: item if ":" in item else f"minecraft:{item}" for letter, item in items.items()}
+    return Recipe(tuple(ids[letter] if letter != " " else None for letter in letters), makes, at_once)
 
 
 SMELTED_FROM = {
@@ -303,6 +325,20 @@ OF_STONE = {
     "stairs": recipe("S", "SS", "SSS", S="STONE", makes=4),
     "wall": recipe("SSS", "SSS", S="STONE", makes=6),
 }
+
+
+def ways_to_make(item: str) -> list[Way]:
+    """The ways to make an item that this file has."""
+    if (source := smelted_from(item)) is not None:
+        return [Way(((source,),), is_smelted=True)]
+    found = RECIPES.get(item.removeprefix("minecraft:")) or recipe_for(item, WOODS[0])
+    return [] if found is None else [Way(tuple(map(_choice, found.grid)), found.makes)]
+
+
+def _choice(part: str | None) -> Choice | None:
+    if part is None:
+        return None
+    return tuple(part.replace("WOOD", wood) for wood in WOODS) if "WOOD" in part else (part,)
 
 
 def smelted_from(item: str) -> str | None:

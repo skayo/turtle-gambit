@@ -20,6 +20,7 @@ from server.way import around
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
 from tests.test_goals import goal_says
+from tests.test_recipes import grid, write_recipes
 
 
 def turtle_item(name: str) -> str:
@@ -943,6 +944,37 @@ async def test_a_turtle_smelts_in_every_furnace_and_puts_its_upgrade_back_on_aft
     }
     worn = 'LeftUpgrade:{id:"computercraft:wireless_modem_normal"},RightUpgrade:{id:"minecraft:diamond_pickaxe"}'
     assert minecraft.is_block(f"computercraft:turtle_normal{{{worn}}}", 8, -60, 8)
+
+
+async def test_a_turtle_goes_by_the_recipes_of_the_pack_and_smelts_over_lava(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    milk, rest = ["minecraft:milk_bucket"], (["minecraft:sugar"], ["minecraft:egg"], ["minecraft:sugar"])
+    write_recipes(
+        control_server.home,
+        [grid("minecraft:cake", 1, milk, milk, milk, *rest, *[["minecraft:wheat"]] * 3)],
+        smelted={},
+        stacks={"minecraft:milk_bucket": 1, "minecraft:cake": 1, "minecraft:egg": 16},
+        leaves={"minecraft:milk_bucket": "minecraft:bucket"},
+    )
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_workshop(minecraft, sugar=4, egg=2, wheat=6, raw_iron=10, lava_bucket=1, crafting_table=1)
+    for slot in range(10, 16):
+        minecraft.run(f"item replace block 7 -60 9 container.{slot} with minecraft:milk_bucket")
+    await run(control_server, "go_to", 8, -58, 6)
+    minecraft.run("tick rate 1000")
+    await run(control_server, "craft", "cake", 2)
+    there = {"minecraft:cake": 2, "minecraft:bucket": 6}
+    assert await stored(control_server) == there | {"minecraft:raw_iron": 10, "minecraft:lava_bucket": 1}
+
+    await run(control_server, "smelt", "raw_iron", 10)
+    assert await stored(control_server) == there | {"minecraft:iron_ingot": 10}
+    # The bucket that was left in the furnace makes room for coal.
+    minecraft.run("item replace block 7 -60 9 container.20 with minecraft:raw_iron 16")
+    minecraft.run("item replace block 7 -60 9 container.21 with minecraft:coal 2")
+    await run(control_server, "smelt", "raw_iron", 16)
+    assert await stored(control_server) == {"minecraft:cake": 2, "minecraft:bucket": 7, "minecraft:iron_ingot": 26}
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
 
 
 async def test_a_mine_brings_all_it_finds_home_and_lives_on_coal(control_server: ControlServer, minecraft: Minecraft):

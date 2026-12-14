@@ -6,7 +6,6 @@ import re
 import sys
 import threading
 import traceback
-from collections import Counter
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,6 +20,7 @@ import scripts
 from server import config, fleet
 from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig
+from server.making import Step
 from server.map import Map
 from server.messages import AIR, Block, Box, Equipment, Move, Place, Position, Stack, failure_in
 
@@ -373,13 +373,23 @@ def load(kind: Kind, name: str) -> Callable[..., Any]:
 
 def lacking(wanted: Mapping[str, int], stock: Mapping[str, int]) -> dict[str, int]:
     """What has to be gathered before turtles can make these items out of a stock, by the recipes that they know."""
+    return steps_to_have(wanted, stock)[1]
+
+
+def steps_to_have(wanted: Mapping[str, int], stock: Mapping[str, int]) -> tuple[list[Step], dict[str, int]]:
+    """What turtles craft and smelt for a stock to have these items, or else what has to be gathered first."""
     with _loading:
         crafting = importlib.import_module("scripts.craft")
     try:
-        crafting.steps_to_have(wanted, Counter(stock))
+        return crafting.steps_to_have(wanted, stock), {}
     except crafting.Lacking as lack:
-        return lack.missing
-    return {}
+        return [], lack.missing
+
+
+def full_name(item: str) -> str:
+    """The ID of an item to make that a person calls by its short name."""
+    with _loading:
+        return importlib.import_module("scripts.recipes").named_in_a_recipe(item)
 
 
 def describe(kind: Kind) -> list[dict[str, str]]:

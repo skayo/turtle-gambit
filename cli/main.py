@@ -135,6 +135,15 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(run=_storage)
 
     command = commands.add_parser(
+        "recipe",
+        help="show how turtles would make an item, or what is left to gather for it",
+        description="It goes by the last count of the storage, so it takes no turtle. The script `craft` makes the item.",
+    )
+    command.add_argument("item", metavar="ITEM", help="such as hopper, or the ID of a mod's item")
+    command.add_argument("count", nargs="?", type=int, default=1, metavar="COUNT", help="how many more, 1 if left out")
+    command.set_defaults(run=_recipe)
+
+    command = commands.add_parser(
         "goal",
         help="set a goal, which gives idle turtles jobs until it is reached or dropped",
         description="GOAL is a file in goals/. A turtle whose job fails waits until `turtles resume`, and one that loses "
@@ -412,6 +421,19 @@ def _storage(asked: argparse.Namespace) -> int:
     return 0
 
 
+def _recipe(asked: argparse.Namespace) -> int:
+    answer = _request("GET", f"/making/{quote(asked.item, safe='')}?count={asked.count}")
+    if answer["to_gather"]:
+        return _print_left_to_gather(answer["to_gather"], answer["stock"])
+    for step in answer["steps"]:
+        parts = Counter(choice[0] for choice in step["way"]["parts"] if choice)
+        taken = ", ".join(f"{count * step['times']} {part}" for part, count in parts.items())
+        does, over = ("smelt", f" over {step['fuel']}") if step["way"]["is_smelted"] else ("craft", "")
+        print(f"{does} {step['times'] * step['way']['makes']} {step['item']} out of {taken}{over}")
+    print(f"`turtles run ID craft {answer['item']} {asked.count}` has a turtle do that")
+    return 0
+
+
 def _set_goal(asked: argparse.Namespace) -> int:
     body = {"goal": asked.goal, "turtles": asked.turtles} | _given(asked.arguments)
     if asked.preview:
@@ -517,12 +539,20 @@ def _check(asked: argparse.Namespace) -> int:
     if stock is None:
         print("no turtle has counted the storage yet, so this takes:")
         return _print_stacks(check["needed"])
-    counted = f"when turtle {stock['turtle']} counted it at {_time(stock['counted'])}"
     if to_gather:
-        print(f"left to gather, after what the storage held {counted}:")
-        return _print_stacks(to_gather)
-    print(f"turtles have or make all that it takes, by what the storage held {counted}")
+        return _print_left_to_gather(to_gather, stock)
+    print(f"turtles have or make all that it takes, by what the storage held {_when_counted(stock)}")
     return 1
+
+
+def _print_left_to_gather(items: Mapping[str, int], stock: dict[str, Any] | None) -> int:
+    held = "no turtle has counted the storage yet" if stock is None else f"what the storage held {_when_counted(stock)}"
+    print(f"left to gather, {'since' if stock is None else 'after'} {held}:")
+    return _print_stacks(items)
+
+
+def _when_counted(stock: dict[str, Any]) -> str:
+    return f"when turtle {stock['turtle']} counted it at {_time(stock['counted'])}"
 
 
 def _print_stacks(items: Mapping[str, int]) -> int:

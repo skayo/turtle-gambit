@@ -119,6 +119,7 @@ Each job's script has a thread of its own, so one that never returns holds up no
   Where a turtle is, it holds what stays there once the turtle has moved on, which is water in the sea and open air elsewhere.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
+- **The recipes**: every one of the pack for the crafting grid and the furnace, if someone has written them down as `docs/storage.md` says.
 - **The base**: where turtles can live, and where the mines and their shafts are.
   People and agents write it down in `base.toml`, as `docs/jobs.md` says, and the control server only reads it.
 

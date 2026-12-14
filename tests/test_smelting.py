@@ -10,8 +10,22 @@ import pytest
 from tests.conftest import Command, ControlServer, FakeTurtle
 from tests.test_storage import HOME, Network, Slots, chest, failure_of, run, stack
 
-SMELTED = {"raw_iron": "iron_ingot", "raw_copper": "copper_ingot"}
+SMELTED = {
+    "minecraft:raw_iron": "minecraft:iron_ingot",
+    "minecraft:raw_copper": "minecraft:copper_ingot",
+    "a_mod:raw_zinc": "a_mod:zinc_ingot",
+}
+SMELTS = {"minecraft:coal": 8, "minecraft:lava_bucket": 100, "minecraft:oak_planks": 1}
 INPUT, FUEL, OUTPUT = 0, 1, 2
+
+# What the parts in the grid make, and how many of it.
+CRAFTED = {
+    (*["minecraft:iron_ingot"] * 3,): ("minecraft:bucket", 1),
+    (*["minecraft:cobblestone"] * 3, *["minecraft:stick"] * 2): ("minecraft:stone_axe", 1),
+    (*["minecraft:oak_planks"] * 4,): ("minecraft:crafting_table", 1),
+    (*["minecraft:string"] * 2,): ("a_mod:rope", 2),
+    ("a_mod:rope", "a_mod:zinc_ingot"): ("a_mod:bell", 1),
+}
 
 MAKE = """
 from scripts.craft import craft
@@ -33,7 +47,7 @@ def smelt_soon(turtle, item: str, count: int):
 
 
 class Furnace:
-    """Smelts an item every so many seconds, and 8 over each coal."""
+    """Smelts an item every so many seconds."""
 
     def __init__(self, *held: dict[str, Any] | None, seconds: float = 0.05):
         self._slots: Slots = [*held, *[None] * (3 - len(held))]
@@ -52,14 +66,14 @@ class Furnace:
                 break
             self._burns -= 1
             self._slots[INPUT] = less(loaded, 1)
-            made = SMELTED[loaded["name"].removeprefix("minecraft:")]
-            self._slots[OUTPUT] = more(self._slots[OUTPUT], stack(made, 1))
+            self._slots[OUTPUT] = more(self._slots[OUTPUT], {"name": SMELTED[loaded["name"]], "count": 1})
         return self._slots
 
     def _is_lit(self) -> bool:
-        coal = self._slots[FUEL]
-        if not self._burns and coal is not None:
-            self._slots[FUEL], self._burns = less(coal, 1), 8
+        fuel = self._slots[FUEL]
+        if not self._burns and fuel is not None and fuel["name"] in SMELTS:
+            is_lava = fuel["name"] == "minecraft:lava_bucket"
+            self._slots[FUEL], self._burns = stack("bucket", 1) if is_lava else less(fuel, 1), SMELTS[fuel["name"]]
         return self._burns > 0
 
 
@@ -72,7 +86,7 @@ def more(held: dict[str, Any] | None, added: dict[str, Any]) -> dict[str, Any]:
 
 
 class Workshop(Network):
-    """A storage with furnaces, and a turtle there that can craft two things."""
+    """A storage with furnaces, and a turtle there that can craft a few things."""
 
     def __init__(self, turtle: FakeTurtle, chests: dict[str, Slots], furnaces: dict[str, Furnace]):
         super().__init__(turtle, chests)
@@ -94,7 +108,8 @@ class Workshop(Network):
             case "callPeripheral", [name, "pushItems", "turtle_0", slot, count, into]:
                 return {"returned": [self._move(self.containers[name], slot, self._worker.slots, into, count)]}
             case "craft", [times]:
-                self._worker.slots = [stack(self._made(), times), *[None] * 15]
+                item, count = CRAFTED[tuple(sorted(held["name"] for held in self._worker.slots if held))]
+                self._worker.slots = [{"name": item, "count": count * times}, *[None] * 15]
                 return {"returned": [True]}
             case _:
                 return super().__call__(command)
@@ -108,10 +123,6 @@ class Workshop(Network):
         target[into - 1] = more(there, given | {"count": moved})
         source[slot - 1] = less(given, moved)
         return moved
-
-    def _made(self) -> str:
-        uses = sorted(held["name"].removeprefix("minecraft:") for held in self._worker.slots if held)
-        return {("iron_ingot",) * 3: "bucket", (*("cobblestone",) * 3, *("stick",) * 2): "stone_axe"}[tuple(uses)]
 
 
 @pytest.fixture(autouse=True)
@@ -185,6 +196,17 @@ async def test_two_turtles_smelt_different_things_at_the_same_time(
     assert iron.exit_code == 0, iron.text
     assert copper.exit_code == 0, copper.text
     assert +workshop.held() == {"minecraft:iron_ingot": 100, "minecraft:copper_ingot": 100}
+
+
+async def test_without_coal_the_furnaces_burn_lava_and_then_planks(control_server: ControlServer, turtle: FakeTurtle):
+    stored = chest(stack("raw_iron", 40), stack("lava_bucket", 1), stack("oak_planks", 64))
+    turtle.answers = workshop = Workshop(turtle, {"minecraft:chest_0": stored}, {"minecraft:furnace_0": Furnace()})
+    await run(control_server, "smelt", "raw_iron", 32)
+    assert +workshop.held() == {"minecraft:iron_ingot": 32, "minecraft:raw_iron": 8, "minecraft:oak_planks": 64}
+
+    # The bucket that the lava left in the furnace would keep the planks out.
+    await run(control_server, "smelt", "raw_iron", 8)
+    assert +workshop.held() == {"minecraft:iron_ingot": 40, "minecraft:bucket": 1, "minecraft:oak_planks": 56}
 
 
 async def test_a_turtle_gives_up_on_furnaces_that_stand_still(control_server: ControlServer, turtle: FakeTurtle):

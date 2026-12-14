@@ -126,18 +126,37 @@ It needs no crafting grid or furnace of the system for that.
 - `craft_all(turtle, items)` makes as many of several items as the storage lacks, as in `turtles run 9 craft_all '{"chest": 2, "barrel": 4}'`.
   So it also tells what is left to gather for everything on such a list, and started again after it was cut off, it carries on.
 - `smelt(turtle, item, count)` smelts an item, as in `turtles run 9 smelt raw_iron 64`.
-  It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
+  It spreads the items over the furnaces that stand against the turtles' modems, and burns charcoal, coal, lava, or planks, whichever of them the storage has enough of first.
   A furnace takes 10 seconds for each item, so several save time.
   Several turtles can smelt at the same time, each in the furnaces that nobody else uses, and one waits while all are in use.
   What a job that was cut off left in a furnace goes into the storage.
-- The recipes are in `scripts/recipes.py`, a line for each, copied from the game.
-  It has the parts of a turtle, its Geo Scanner, modems, and cables, a Refined Storage system with its generator and Extractor, the pots and the altar of a garden that grows resources, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
-  Wool comes out of the fibers of hemp, and red dye out of lead.
-  A recipe that is added there works in the next job.
 - Where any wood will do, it takes the one that the storage has most of.
 - The turtle needs a crafting table, which it puts on and off by itself.
-  One that stands at the storage for good can wear it all the time.
+  One that stands at the storage for good can wear it all the time, and leaves a spare table in the storage for the others.
 - It puts everything that it holds into the storage first.
+
+`turtles recipe hopper 4` shows how turtles would make four more hoppers out of what the storage held at the last count, or what is left to gather for them.
+
+## Every recipe of the pack
+
+`scripts/recipes.py` has some hundred recipes, such as those for a turtle, its Geo Scanner, a Refined Storage system, and the pots and the altar of a garden that grows resources.
+Turtles know all others as well once the file `recipes.json` lies beside the config file.
+It is about 10 megabytes, and has no place in this repo, since its content belongs to the mods.
+To make it for the pack's version:
+
+1. Copy `server/recipes.js` into `kubejs/server_scripts/` of an install of the pack, on a server or for a single player.
+2. Open any world once, which makes `kubejs/turtle-gambit-recipes.json` within some 20 seconds.
+3. Move that file to `~/.turtle-gambit/recipes.json`, and take the script out again.
+
+The control server reads the file anew when it changes.
+On All the Mods 10 at version 8.7, it had 44,946 recipes for the crafting grid and 736 for a furnace on 2026-12-14.
+What another machine makes, such as Create's Mechanical Mixer, is left out, and so is an item that differs from another only in its components, such as a potion.
+
+- Of several ways to make something, a turtle takes the one in `scripts/recipes.py` first, and then one that the storage has the parts for.
+  So it makes string and wool out of the fibers of hemp and red dye out of lead, and it takes a block of iron apart when there are no ingots.
+- What it cannot make is named by what a person has to gather, such as raw zinc for an ingot of it, or an andesite casing that only a player can make.
+- An item of a mod goes by its short name too, as in `turtles run 9 craft andesite_alloy`, unless several mods have one with that name.
+- A tool that stays in the grid, such as an infusion crystal, is needed only once.
 
 ## Scripts that use it
 

@@ -28,6 +28,7 @@ The control server keeps a database, and these commands read it, so nobody has t
   Without a number, it waits for all that run or wait in line, or with `--turtles 5 8` for those of these two.
 - `uv run turtles show 7 --last 100` shows the last 100 commands of turtle 7, with what each returned.
 - `uv run turtles storage iron` shows how much iron the storage held when a turtle last counted it, and `--since 22:30` what came and went since then.
+- `uv run turtles recipe hopper 4` shows how turtles would make four more hoppers, step by step, or what is left to gather for them.
 - `uv run turtles map 120 60 -44 136 66 -30` draws what turtles have seen between these two places, one height after another, and counts each kind of block.
   With `--list`, it names each block that is not air, with its place and its state.
 - `uv run turtles check house 120 64 -40` shows how far the plan `house` is at that place, what is in its way, and what is left to gather for the rest, in stacks.

@@ -1,21 +1,25 @@
 import time
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from math import ceil
 from typing import Any, NamedTuple
 
 import msgspec
 
 from scripts.go_home import go_home
-from scripts.recipes import named
+from scripts.recipes import WOODS, named
 from scripts.storage import Storage
 from server.messages import Stack
 from server.script import ScriptFailed, Turtle
 
 INPUT, FUEL, OUTPUT = 1, 2, 3  # the slots of a furnace
 A_STACK = 64
-SMELTED_BY_ONE_COAL = 8
-COAL = ("minecraft:charcoal", "minecraft:coal")
+COAL = "minecraft:coal"
+# How many items one of each smelts, with what is burned first at the top. A bucket of lava would do for 100, but that
+# many take one furnace 17 minutes. A plank would do for one and a half.
+FUELS = {"minecraft:charcoal": 8, COAL: 8, "minecraft:lava_bucket": 32} | {
+    f"minecraft:{wood}_planks": 1 for wood in WOODS
+}
 
 # In seconds. A furnace takes 10 for each item, and longer on a busy server.
 BETWEEN_LOOKS = 1.0
@@ -24,11 +28,11 @@ LONGEST_STANDSTILL = 60.0
 LEFT_BEHIND_AFTER = 5.0
 
 
-def smelt(turtle: Turtle, item: str, count: int = 1) -> None:
+def smelt(turtle: Turtle, item: str, count: int = 1, fuel: str | None = None) -> None:
     """Smelts this many of an item from the storage at home, such as `raw_iron`, and puts what comes out there.
 
-    It spreads them over the furnaces on the storage's network that no other turtle uses, or waits for one, and takes
-    the coal out of the storage.
+    It spreads them over the furnaces on the storage's network that no other turtle uses, or waits for one. It burns
+    charcoal, coal, lava, or planks, whichever of them the storage has enough of first.
     """
     go_home(turtle)
     storage = Storage(turtle)
@@ -37,16 +41,18 @@ def smelt(turtle: Turtle, item: str, count: int = 1) -> None:
     if not furnaces:
         raise ScriptFailed("no furnace is on the wired network that touches the turtle")
 
+    burned = fuel or fuel_for([count], storage.counts(*FUELS))[0]
+    smelts = FUELS[burned]
     left = count
     changed = time.monotonic()
     while left or any(furnace.due for furnace in furnaces):
         idle = [furnace for furnace in furnaces if furnace.is_free]
         for number, furnace in enumerate(idle):
             # Whole coals only, so that it takes as few of them for several furnaces as for one.
-            coals = ceil(left / SMELTED_BY_ONE_COAL / (len(idle) - number))
-            load = min(left, A_STACK, SMELTED_BY_ONE_COAL * coals)
+            coals = ceil(left / smelts / (len(idle) - number))
+            load = min(left, A_STACK, smelts * coals)
             if load:
-                left -= furnace.load(named(item), load)
+                left -= furnace.load(named(item), load, burned)
 
         # Until it has a furnace, it waits for any of the others.
         watched = [furnace for furnace in furnaces if furnace.due] or furnaces
@@ -76,10 +82,11 @@ def finish_smelting(turtle: Turtle, items: Collection[str]) -> bool:
     return bool(furnaces)
 
 
-def fuel_for(count: int, stock: Counter[str]) -> tuple[str, int]:
-    """The kind of coal and how many of it smelt this many items. It is charcoal only if there is enough of that."""
-    needed = ceil(count / SMELTED_BY_ONE_COAL)
-    return next((coal for coal in COAL if stock[coal] >= needed), COAL[-1]), needed
+def fuel_for(loads: Iterable[int], stock: Counter[str]) -> tuple[str, int]:
+    """What to burn for these loads, and how many of it are missing. It is coal unless there is enough of something."""
+    needed = {fuel: sum(ceil(count / smelts) for count in loads) for fuel, smelts in FUELS.items()}
+    enough = next((fuel for fuel, number in needed.items() if stock[fuel] >= number), None)
+    return (COAL, needed[COAL] - stock[COAL]) if enough is None else (enough, 0)
 
 
 def _furnaces_of(turtle: Turtle, storage: Storage) -> list[_Furnace]:
@@ -115,14 +122,17 @@ class _Furnace:
     def has_any(self, items: Collection[str]) -> bool:
         return any(stack is not None and stack.name in items for stack in (self._held.input, self._held.output))
 
-    def load(self, item: str, count: int) -> int:
-        """Puts this many of an item in, and the coal for them, and returns how many it took."""
-        fuel, coals = fuel_for(count, self._storage.counts(*COAL))
-        self._take(fuel, coals)
+    def load(self, item: str, count: int, fuel: str) -> int:
+        """Puts this many of an item in, and the fuel for them, and returns how many it took."""
+        pieces = ceil(count / FUELS[fuel])
+        self._take(fuel, pieces)
         self._take(item, count)
         self.due = self._put(INPUT, item, count)
         if self.due:
-            self._put(FUEL, fuel, coals)
+            # Something else keeps it out, such as the bucket that is left of lava.
+            if self._held.fuel is not None and self._held.fuel.name != fuel:
+                self._call("pushItems", self._storage.turtle_name, FUEL)
+            self._put(FUEL, fuel, pieces)
         self._storage.put_everything()  # another turtle can have loaded it first
         return self.due
 

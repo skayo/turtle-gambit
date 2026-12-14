@@ -16,7 +16,7 @@ from server.jobs import Jobs
 from server.messages import Position
 from server.plan import checked, read_plan
 from server.previews import Previews, Shown
-from server.script import JobRefused, ScriptFailed, describe, lacking
+from server.script import JobRefused, ScriptFailed, describe, full_name, lacking, steps_to_have
 from server.store import Choice, Store
 
 
@@ -121,6 +121,14 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
     async def stock(request: web.Request) -> web.Response:
         before = store.stock_at(float(request.query["since"])) if "since" in request.query else None
         return _json({"now": store.stock(), "before": before})
+
+    async def making(request: web.Request) -> web.Response:
+        """How turtles make that many more of an item, or what is left to gather for it."""
+        item, count, stock = full_name(request.match_info["item"]), int(request.query["count"]), store.stock()
+        there = stock.counts if stock else {}
+        wanted = {item: there.get(item, 0) + count}
+        steps, to_gather = await asyncio.to_thread(steps_to_have, wanted, there)
+        return _json({"item": item, "steps": steps, "to_gather": to_gather, "stock": stock})
 
     async def set_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
@@ -231,6 +239,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.get("/jobs", chosen_jobs),
             web.get(r"/jobs/{id:\d+}", job),
             web.get("/stock", stock),
+            web.get("/making/{item}", making),
             web.get("/goals", last_goals),
             web.post("/goals", set_goal),
             web.post(r"/goals/{id:\d+}/drop", drop_goal),
