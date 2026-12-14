@@ -1,3 +1,4 @@
+import { isField } from "../shortcuts.ts";
 import type { Flight } from "./viewpoint.ts";
 
 // By their places on the keyboard, as in the game, and not by their letters.
@@ -99,6 +100,7 @@ export class FlightKeys {
   private isTaken(code: string): boolean {
     const { focused } = this;
     if (!focused) return false;
+    if (isField(focused)) return true;
     const scrolls = code.startsWith("Arrow") && !focused.matches("button");
     const goesBack = code === "ShiftLeft"; // with Tab
     return scrolls || goesBack || code === "Space";

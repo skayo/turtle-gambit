@@ -1,4 +1,5 @@
 import { arrange, make, refresh } from "./elements.ts";
+import { isPlainPress } from "./shortcuts.ts";
 import type { Textures } from "./textures.ts";
 import type { Turtle } from "./turtle.ts";
 import { nameOf, type Status, statusOf } from "./words.ts";
@@ -29,8 +30,7 @@ export class TurtleList {
     this.textures = textures;
     this.onPick = onPick;
     document.addEventListener("keydown", (event) => {
-      const isShortcut = event.metaKey || event.ctrlKey || event.altKey;
-      if (isShortcut || event.repeat) return;
+      if (!isPlainPress(event)) return;
       const turtle = this.turtles[numberOn(event.code) - 1];
       if (turtle) onPick(turtle.id);
     });

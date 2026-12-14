@@ -624,6 +624,104 @@ body {
   content: "";
 }
 
+/* What a key opens over the map, as dark as the game's chat. */
+.sheet {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  height: fit-content;
+  max-width: calc(100% - 8 * var(--px));
+  max-height: calc(100% - 8 * var(--px));
+  margin: auto;
+  background: rgb(0 0 0 / 85%);
+  text-shadow: var(--ink-shadow);
+}
+
+.sheet[inert] {
+  visibility: hidden;
+}
+
+.sheet :where(h2, h3, p, dl, dd, ol) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+
+.sheet > header {
+  display: flex;
+  gap: calc(8 * var(--px));
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(3 * var(--px)) calc(4 * var(--px));
+  background: rgb(255 255 255 / 10%);
+}
+
+.sheet > header button {
+  padding: 0 calc(6 * var(--px));
+  border: 0;
+  background: none;
+  color: #aaa;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sheet > header button:hover {
+  color: #fff;
+}
+
+.sheet .content {
+  overflow: auto;
+  padding: calc(4 * var(--px));
+  overscroll-behavior: contain;
+}
+
+.key {
+  color: #ffff55;
+  font: inherit;
+}
+
+#keys h3 {
+  color: #aaa;
+}
+
+#keys h3:not(:first-child) {
+  margin-top: calc(6 * var(--px));
+}
+
+#keys dl > div {
+  display: grid;
+  grid-template-columns: calc(84 * var(--px)) 1fr;
+}
+
+#keys dt {
+  display: flex;
+  gap: calc(4 * var(--px));
+}
+
+#windows {
+  display: flex;
+  gap: calc(2 * var(--px));
+}
+
+#windows button {
+  height: calc(11 * var(--px));
+  padding: 0 calc(3 * var(--px));
+  border: 0;
+  background: rgb(0 0 0 / 60%);
+  color: #aaa;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+#windows button:is(:hover, [aria-expanded="true"]) {
+  background: #000;
+  color: #fff;
+}
+
 /* Looks like the game's list of players, but darker, to be read on any sky. */
 #turtles,
 #planned {

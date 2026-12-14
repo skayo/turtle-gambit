@@ -135,6 +135,11 @@ export class Viewpoint {
     return narrowest(beside) > narrowest(above) ? beside : above;
   }
 
+  /** The place that the view looks at and turns around. */
+  get middle(): Vector3 {
+    return this.controls.target;
+  }
+
   /** Whether a turtle is in the middle, or on its way there. */
   get isFollowing(): boolean {
     return !this.isLetGo;

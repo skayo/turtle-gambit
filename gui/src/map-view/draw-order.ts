@@ -10,6 +10,7 @@ export const ORDER = {
   nearestPlanned: 2,
   planned: 3,
   outlines: 4,
+  middleChunk: 5,
   /** Each turtle has a few layers of its own. */
-  turtles: 5,
+  turtles: 6,
 } as const;

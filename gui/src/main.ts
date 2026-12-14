@@ -2,6 +2,7 @@ import "./style.css";
 import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
+import { keyList } from "./key-list.ts";
 import { follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
@@ -11,6 +12,7 @@ import { Tooltip } from "./tooltip.ts";
 import type { Update } from "./turtle.ts";
 import { TurtleList } from "./turtle-list.ts";
 import { TurtlePanel } from "./turtle-panel.ts";
+import { WindowKeys } from "./window-keys.ts";
 import { type Notice, noticesOf, titleOf, troublesOf } from "./words.ts";
 import { WorkAhead } from "./work-ahead.ts";
 
@@ -22,6 +24,18 @@ const fleet = new Fleet();
 const work = new WorkAhead(seen);
 const tooltip = new Tooltip(document.getElementById("tooltip") as HTMLElement);
 let sendControl = send;
+
+// Before the rest, so that Escape closes what is on top.
+const keys = document.getElementById("keys") as HTMLElement;
+keys.querySelector(".content")?.append(...keyList());
+const windows = new WindowKeys(document, [
+  { code: "KeyH", element: keys, onOpen: () => {} },
+]);
+for (const button of document.querySelectorAll<HTMLElement>(
+  "#windows button",
+)) {
+  windows.connect(button.dataset.code ?? "", button);
+}
 
 const map = new MapView(
   document.getElementById("map") as HTMLElement,

@@ -2,6 +2,7 @@ import { type Frustum, Scene, Vector3, WebGLRenderer } from "three";
 import { boundsOf } from "../region.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import type { Quad } from "../shape.ts";
+import { isPlainPress } from "../shortcuts.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { NOT_PLACED, NOT_SEEN } from "../words.ts";
@@ -10,6 +11,7 @@ import type { Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { asSeen, BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
+import { ChunkBorders, chunkOf } from "./chunk-borders.ts";
 import { FlightKeys } from "./flight-keys.ts";
 import { isMotionReduced } from "./motion.ts";
 import { SheetPictures } from "./sheet-picture.ts";
@@ -46,6 +48,7 @@ export class MapView {
   private readonly faces: BlockFaces;
   private readonly work: ShownWork;
   private readonly outline = new BlockOutline();
+  private readonly borders = new ChunkBorders();
   private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
   private readonly label = document.createElement("div");
@@ -84,6 +87,7 @@ export class MapView {
       this.faces.object,
       this.work.object,
       this.outline.object,
+      this.borders.object,
       this.turtles.object,
     );
 
@@ -110,7 +114,7 @@ export class MapView {
     this.keys = new FlightKeys(document, () => this.requestFrame());
     this.listenForClicks(onOpen);
     this.listenForPointing();
-    this.listenForWayBack();
+    this.listenForKeys();
 
     new ResizeObserver(() => this.fit()).observe(container);
   }
@@ -204,8 +208,30 @@ export class MapView {
   }
 
   private tellWayBack(): void {
-    this.hint.textContent = `Press F to go back to ${this.followed?.tag.name}`;
+    this.say(`Press F to go back to ${this.followed?.tag.name}`);
+  }
+
+  private say(words: string): void {
+    this.hint.textContent = words;
     this.hint.animate({ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, HINT_MS);
+  }
+
+  private toggleBorders(): void {
+    this.borders.toggle();
+    this.say(`Chunk borders: ${this.borders.areShown ? "shown" : "hidden"}`);
+    this.requestFrame();
+  }
+
+  private async copyPlace(): Promise<void> {
+    const pointedAt = this.pointer && this.pointedAt(this.pointer);
+    if (!pointedAt) return this.say("Point at a block to copy its coordinates");
+    const place = written(pointedAt.position);
+    try {
+      await navigator.clipboard.writeText(place);
+      this.say(`Copied ${place}`);
+    } catch {
+      this.say(`The browser didn't let the page copy ${place}`);
+    }
   }
 
   private listenForClicks(onOpen: (id: number) => void): void {
@@ -256,11 +282,13 @@ export class MapView {
     });
   }
 
-  private listenForWayBack(): void {
+  private listenForKeys(): void {
     document.addEventListener("keydown", (event) => {
-      const isShortcut = event.metaKey || event.ctrlKey || event.altKey;
-      if (isShortcut || event.repeat) return;
-      if (event.key.toLowerCase() === "f") this.goBack();
+      if (!isPlainPress(event)) return;
+      const key = event.key.toLowerCase();
+      if (key === "f") this.goBack();
+      if (key === "g") this.toggleBorders();
+      if (key === "c") this.copyPlace();
     });
   }
 
@@ -308,6 +336,7 @@ export class MapView {
     this.backdrop.surround(camera.position);
     this.faces.refresh(camera.position);
     this.work.refresh();
+    this.borders.around(view.middle);
     this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
     this.renderer.render(this.scene, camera);
@@ -364,8 +393,10 @@ export class MapView {
     if (!pointedAt || !pointer) return;
     const { position, name, note } = pointedAt;
     this.blockName.textContent = name;
-    const place = `${position.x} ${position.y} ${position.z}`;
-    this.blockPlace.textContent = note ? `${place}\n${note}` : place;
+    const { x, z } = chunkOf(position);
+    const chunk = this.borders.areShown && `Chunk ${x} ${z}`;
+    const lines = [written(position), chunk, note].filter(Boolean);
+    this.blockPlace.textContent = lines.join("\n");
     this.placeLabel(pointer.x, pointer.y);
   }
 
@@ -375,4 +406,9 @@ export class MapView {
     this.label.classList.toggle("left", x > clientWidth / 2);
     this.label.classList.toggle("up", y > clientHeight / 2);
   }
+}
+
+/** As the command line tool takes a place. */
+function written({ x, y, z }: Position): string {
+  return `${x} ${y} ${z}`;
 }

@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FlightKeys } from "./flight-keys.ts";
 
-const BUTTON = { matches: () => true, blur() {} };
-const LIST = { matches: () => false, blur() {} };
+const focusable = (tag: string) => ({
+  matches: (selector: string) => selector === tag,
+  blur() {},
+});
+const BUTTON = focusable("button");
+const LIST = focusable("ol");
+const FIELD = focusable("input");
 
 /** A page whose keys and clicks come at given times, in milliseconds. */
 function pageWithKeys() {
@@ -159,4 +164,13 @@ test("a list that has the focus keeps the keys that scroll it", () => {
   assert.equal(keys.areHeld, false);
   assert.equal(down("KeyW", 100), false);
   assert.equal(keys.areHeld, true);
+});
+
+test("typing into a field never flies the view", () => {
+  const { page, keys, down } = pageWithKeys();
+  page.activeElement = FIELD;
+
+  assert.equal(down("KeyW", 100), true);
+  assert.equal(down("Minus", 100), true);
+  assert.equal(keys.areHeld, false);
 });
