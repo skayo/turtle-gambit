@@ -2,7 +2,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from itertools import batched
 from typing import Any, TypeIs
 
@@ -116,12 +116,14 @@ class Turtle:
         map: Map,
         feed: Feed,
         rules: CurrentRules,
+        with_id: Callable[[int], Turtle | None],
     ):
         self.state = state
         self._store = store
         self._map = map
         self._feed = feed
         self._rules = rules
+        self._with_id = with_id
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
         self._resumed = asyncio.Event()
@@ -335,6 +337,7 @@ class Turtle:
     async def _ask(self, command: Command, limit: float) -> Result:
         if self._connection is None:
             raise ConnectionLost(f"turtle {self.state.id} is offline")
+        sent, before = time.time(), self.state.position
         try:
             result = await self._connection.ask(command, limit)
         except CommandFailed:
@@ -349,7 +352,7 @@ class Turtle:
         self.state.last_seen = time.time()
         self._store.save(self.state)
         self._last_seen, self._last_looked = result.seen, time.monotonic()
-        self._add_to_map(command.action, result)
+        self._add_to_map(command.action, result, before, sent)
         return result
 
     def _now_at(self, position: Position | None) -> None:
@@ -361,22 +364,37 @@ class Turtle:
         if self.state.home is None:
             self.state.home = position
 
-    def _add_to_map(self, action: str, result: Result) -> None:
+    def _add_to_map(self, action: str, result: Result, before: Position | None, sent: float) -> None:
         if result.position is None:
             return
         here = result.position.place
         blocks = {here: self._left_by(self._map.at(here))}
+        # Another turtle can have put this one on the map where it was until now.
+        if before is not None and (left := self._map.at(before.place)) is not None and self._is_me(left):
+            blocks[before.place] = self._left_by(left)
         if action in DIGS and result.returned == [True]:
             dug = result.position.beside(DIGS[action])
             blocks[dug] = self._left_by(self._map.at(dug))
-        for side, block in result.seen.items():
-            blocks[result.position.beside(side)] = block or AIR
+        seen = {result.position.beside(side): block or AIR for side, block in result.seen.items()}
         if action in INSPECTIONS and result.returned is not None:
             found, block = result.returned
-            blocks[result.position.beside(INSPECTIONS[action])] = msgspec.convert(block, Block) if found else AIR
+            seen[result.position.beside(INSPECTIONS[action])] = msgspec.convert(block, Block) if found else AIR
+        for place, block in seen.items():
+            blocks[place] = self._left_by(block) if self._has_moved_on(block, place, sent) else block
         if any(self._map.is_open(place) and not block.is_open for place, block in blocks.items()):
             self._most_moves_home = None  # the way home may have led through there
         self._map.see_all(blocks)
+
+    def _is_me(self, block: Block) -> bool:
+        return block.is_turtle and block.state.get("id") == self.state.id
+
+    def _has_moved_on(self, block: Block, place: Place, seen_after: float) -> bool:
+        """Whether this is a turtle that has told since it was seen at a place that it is somewhere else."""
+        id = block.state.get("id") if block.is_turtle else None
+        other = None if id is None else self._with_id(id)
+        if other is None or other.state.position is None or other.state.last_seen is None:
+            return False
+        return other.state.last_seen > seen_after and other.state.position.place != place
 
     async def _add_scan_to_map(self, scan: Scan, center: Place, limit: float) -> None:
         # A scan comes without tags, since those of all its blocks together could be too long for one message.
@@ -477,4 +495,4 @@ class Fleet:
         return self._turtles[id]
 
     def _turtle(self, state: State) -> Turtle:
-        return Turtle(state, self._store, self.map, self._feed, self.rules)
+        return Turtle(state, self._store, self.map, self._feed, self.rules, self.get)
