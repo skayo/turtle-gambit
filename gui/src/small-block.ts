@@ -19,11 +19,14 @@ export type View = {
   size: number;
   /** Where a corner shows, with the middle of the block at 0, 0. */
   seen: (corner: Point) => Corner;
+  /** What doesn't fit is moved to the middle of the picture before it shrinks. */
+  movesToFit?: true;
 };
 
 /** From above the block's corner, with its north side on the right. */
 export const IN_INVENTORY: View = {
   size: 0.625,
+  movesToFit: true,
   seen: ([x, y, z]) => {
     const [east, up, south] = [x - 0.5, y - 0.5, z - 0.5];
     const near = (east - south) * SLANT;
@@ -52,16 +55,19 @@ export function drawSmallBlock(
     .map((quad) => ({ quad, corners: quad.corners.map(view.seen) }))
     .filter(({ corners }) => facesViewer(corners))
     .sort((a, b) => nearness(a.corners) - nearness(b.corners));
-  const ends = placed
-    .flatMap(({ corners }) => corners.flatMap(({ x, y }) => [x, y]))
-    .map(Math.abs);
-  const size = pen.canvas.width * Math.min(view.size, 0.5 / Math.max(...ends));
+  const all = placed.flatMap(({ corners }) => corners);
+  const { middle, size } = fitOf(all, view);
+  const scale = pen.canvas.width * size;
 
   pen.save();
   pen.translate(pen.canvas.width / 2, pen.canvas.height / 2);
   for (const { quad, corners } of placed) {
     const onIcon = withoutSeams(
-      corners.map(({ x, y, near }) => ({ x: x * size, y: y * size, near })),
+      corners.map(({ x, y, near }) => ({
+        x: (x - middle.x) * scale,
+        y: (y - middle.y) * scale,
+        near,
+      })),
     );
     pen.save();
     pen.beginPath();
@@ -72,6 +78,28 @@ export function drawSmallBlock(
     pen.restore();
   }
   pen.restore();
+}
+
+/** What goes in the middle of a picture, and how wide a block is on it. */
+export function fitOf(
+  corners: readonly Corner[],
+  { size, movesToFit }: View,
+): { middle: { x: number; y: number }; size: number } {
+  const largestAround = (middle: { x: number; y: number }) => {
+    const ends = corners.flatMap(({ x, y }) => [x - middle.x, y - middle.y]);
+    return 0.5 / Math.max(...ends.map(Math.abs));
+  };
+  const own = { x: 0, y: 0 };
+  if (!movesToFit || largestAround(own) >= size) {
+    return { middle: own, size: Math.min(size, largestAround(own)) };
+  }
+  const halfway = (ends: number[]) =>
+    (Math.min(...ends) + Math.max(...ends)) / 2;
+  const middle = {
+    x: halfway(corners.map(({ x }) => x)),
+    y: halfway(corners.map(({ y }) => y)),
+  };
+  return { middle, size: Math.min(size, largestAround(middle)) };
 }
 
 // Faces that only meet leave a faint line where each covers half a pixel, so
