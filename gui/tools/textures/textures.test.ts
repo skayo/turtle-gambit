@@ -5,17 +5,20 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { zipSync } from "fflate";
 import { PNG } from "pngjs";
+import { choicesFor } from "../../src/block-rules.ts";
 import {
   CLEAR,
   HOLES,
   OPAQUE,
   plainBox,
+  type Quad,
   quadsOf,
   WHITE,
   WHOLE_BLOCK,
 } from "../../src/shape.ts";
+import type { Block } from "../../src/world.ts";
 import { rulesOf } from "./blockstates.ts";
-import { BLOCKS } from "./drawn-in-code.ts";
+import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
@@ -67,6 +70,33 @@ function pixel({ width, data }: Picture, x: number, y: number): number[] {
 }
 
 const model = (name: string) => `assets/mod/models/block/${name}`;
+
+/** A pack whose blocks have no model files, only pictures. */
+function packOfBlocks(blocks: string[], textures: string[]): Pack {
+  const files = blocks.map((block) => [
+    `assets/mod/blockstates/${block}`,
+    { variants: {} },
+  ]);
+  return packOf(Object.fromEntries(files), textures);
+}
+
+/** The faces of a block that the game draws in code. */
+function facesOf(pack: Pack, name: string, state: Block["state"]): Quad[] {
+  const blockstate = blocksDrawnInCode(pack).get(name) ?? assert.fail();
+  const { rules, models } = rulesOf(blockstate);
+  return choicesFor(rules, state).flatMap(([choice]) => {
+    const { boxes } = modelOf(pack, models[choice?.model ?? -1] ?? "");
+    return quadsOf(boxes, [WHITE], choice);
+  });
+}
+
+/** How far each end of some faces is from the middle of the block, in pixels. */
+function reachOf(quads: readonly Quad[], axis: 0 | 1 | 2): [number, number] {
+  const ends = quads.flatMap(({ corners }) =>
+    corners.map((corner) => Math.round((corner[axis] - 0.5) * 160) / 10),
+  );
+  return [Math.min(...ends), Math.max(...ends)];
+}
 
 test("a model takes its shape and its pictures from its parents", () => {
   const pack = packOf(
@@ -182,33 +212,63 @@ test("blocks of one kind share their rules", () => {
 });
 
 test("a chest's latch is on the side it faces", () => {
-  const pack = packOf({}, []);
-  const { rules, models } = rulesOf(BLOCKS["minecraft:chest"]);
-  assert.ok("variants" in rules);
-  for (const facing of ["north", "east", "south", "west"]) {
-    const { choices } =
-      rules.variants.find(
-        ({ state }) => state === `type=single,facing=${facing}`,
-      ) ?? assert.fail();
-    const [choice] = choices;
-    const { boxes } = modelOf(pack, models[choice?.model ?? -1] ?? "");
-    const [, , latch] = boxes;
-    const front = quadsOf(latch ? [latch] : [], [WHITE], choice);
-    const ends = front.flatMap(({ corners }) => corners);
-    const at = { north: 2, south: 2, east: 0, west: 0 }[facing] ?? 0;
-    const isHighEnd = facing === "south" || facing === "east";
-    const middle =
-      ends.reduce((sum, end) => sum + (end[at] ?? 0), 0) / ends.length;
+  const latchOf = (facing: string) =>
+    facesOf(packOf({}, []), "minecraft:chest", {
+      type: "single",
+      facing,
+    }).slice(-6);
 
-    assert.equal(middle > 0.5, isHighEnd);
-    assert.ok(Math.abs(middle - 0.5) > 0.4);
-  }
+  assert.deepEqual(reachOf(latchOf("north"), 2), [-8, -7]);
+  assert.deepEqual(reachOf(latchOf("south"), 2), [7, 8]);
+  assert.deepEqual(reachOf(latchOf("west"), 0), [-8, -7]);
+  assert.deepEqual(reachOf(latchOf("east"), 0), [7, 8]);
+});
+
+test("a sign hangs flat on the block behind it", () => {
+  const pack = packOfBlocks(["ash_wall_sign"], ["entity/signs/ash"]);
+  const signOf = (facing: string) =>
+    facesOf(pack, "mod:ash_wall_sign", { facing, waterlogged: false });
+
+  assert.deepEqual(reachOf(signOf("south"), 2), [-7.7, -6.3]);
+  assert.deepEqual(reachOf(signOf("north"), 2), [6.3, 7.7]);
+  assert.deepEqual(reachOf(signOf("east"), 0), [-7.7, -6.3]);
+  assert.deepEqual(reachOf(signOf("west"), 0), [6.3, 7.7]);
+  assert.deepEqual(reachOf(signOf("west"), 1), [-3.7, 4.3]);
+});
+
+test("a standing sign turns in 16 steps, from south by way of west", () => {
+  const pack = packOfBlocks(["ash_sign"], ["entity/signs/ash"]);
+  const headingOf = (rotation: number) => {
+    const faces = facesOf(pack, "mod:ash_sign", { rotation });
+    const front = faces.find(({ uv }) =>
+      uv.every(([u, v]) => u > 0 && u < 0.42 && v > 0),
+    );
+    const [a, b, , d] = front?.corners ?? [];
+    if (!a || !b || !d) return undefined;
+    const [up, east, south] = [b[1] - a[1], d[0] - a[0], d[2] - a[2]];
+    const degrees = (Math.atan2(-up * south, -up * east) * 180) / Math.PI;
+    return (Math.round(degrees * 10) / 10 + 360) % 360;
+  };
+
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 8, 13].map(headingOf),
+    [0, 22.5, 45, 67.5, 90, 180, 292.5],
+  );
+});
+
+test("a block that is only called a sign keeps its own model", () => {
+  const blocks = blocksDrawnInCode(
+    packOfBlocks(["ash_sign", "neon_sign"], ["entity/signs/ash"]),
+  );
+
+  assert.equal(blocks.has("mod:ash_sign"), true);
+  assert.equal(blocks.has("mod:neon_sign"), false);
 });
 
 test("an Ender Storage chest has the shape of a chest and its own picture", () => {
   const pack = packOf({}, []);
   const shapeOf = (block: string) => {
-    const { models } = rulesOf(BLOCKS[block]);
+    const { models } = rulesOf(blocksDrawnInCode(pack).get(block));
     return modelOf(pack, models[0] ?? "");
   };
   const { boxes, textures } = shapeOf("enderstorage:ender_chest");
@@ -218,7 +278,8 @@ test("an Ender Storage chest has the shape of a chest and its own picture", () =
 });
 
 test("a disk drive turns with its state, and is the mod's own model", () => {
-  const { models } = rulesOf(BLOCKS["refinedstorage:disk_drive"]);
+  const blocks = blocksDrawnInCode(packOf({}, []));
+  const { models } = rulesOf(blocks.get("refinedstorage:disk_drive"));
 
   assert.deepEqual(
     [...new Set(models)],
@@ -227,8 +288,11 @@ test("a disk drive turns with its state, and is the mod's own model", () => {
 });
 
 test("a gold barrel is an oak one with gold around it", () => {
-  const { models } = rulesOf(BLOCKS["sophisticatedstorage:gold_barrel"]);
-  const { boxes, textures } = modelOf(packOf({}, []), models[0] ?? "");
+  const pack = packOf({}, []);
+  const { models } = rulesOf(
+    blocksDrawnInCode(pack).get("sophisticatedstorage:gold_barrel"),
+  );
+  const { boxes, textures } = modelOf(pack, models[0] ?? "");
   const pictureOf = (box: number, side: string) =>
     textures[boxes[box]?.faces.find(([name]) => name === side)?.[1] ?? -1];
 
@@ -269,6 +333,7 @@ test("a tile is as sharp as its picture, up to the widest", () => {
     [16, 16, 32, 32, 64, 64],
   );
   assert.equal(widthOf(64, 16), 16);
+  assert.equal(toTile(decode(pngOf(64, 32, () => ROCK))).width, 64);
 });
 
 test("a block that joins up is drawn as it stands alone", () => {

@@ -1,44 +1,17 @@
-import {
-  type Box,
-  type Direction,
-  type Point,
-  plainBox,
-  WHOLE_BLOCK,
-} from "../../src/shape.ts";
+import { plainBox, WHOLE_BLOCK } from "../../src/shape.ts";
 import type { Model } from "./models.ts";
-import type { Json } from "./pack.ts";
+import type { Json, Pack } from "./pack.ts";
+import { boxesOf, type Part, type Placing } from "./unfolded.ts";
 
 // The game draws these blocks in code and not from a model file. Their shapes
 // are written out here, and only the pictures come from the pack.
 
-type Part = { from: Point; size: Point; at: readonly [x: number, y: number] };
+type Shape = Placing & { parts: readonly Part[] };
 
-const SHEET_PIXELS = 64;
-// The front of a chest is its south side, and an icon shows the first of these.
-const CHEST_TURNS = { north: 180, east: 270, south: 0, west: 90 };
+// The front of these shapes is their south side, and an icon shows the first.
+const FROM_SOUTH = { north: 180, east: 270, south: 0, west: 90 };
 const COLORS =
   "white light_gray gray black brown red orange yellow lime green cyan light_blue blue purple magenta pink";
-
-const SINGLE_CHEST: Part[] = [
-  { from: [1, 0, 1], size: [14, 10, 14], at: [0, 19] },
-  { from: [1, 9, 1], size: [14, 5, 14], at: [0, 0] },
-  { from: [7, 7, 15], size: [2, 4, 1], at: [0, 0] },
-];
-const LEFT_HALF: Part[] = [
-  { from: [0, 0, 1], size: [15, 10, 14], at: [0, 19] },
-  { from: [0, 9, 1], size: [15, 5, 14], at: [0, 0] },
-  { from: [0, 7, 15], size: [1, 4, 1], at: [0, 0] },
-];
-const RIGHT_HALF: Part[] = [
-  { from: [1, 0, 1], size: [15, 10, 14], at: [0, 19] },
-  { from: [1, 9, 1], size: [15, 5, 14], at: [0, 0] },
-  { from: [15, 7, 15], size: [1, 4, 1], at: [0, 0] },
-];
-// Upside down, since the game turns it over.
-const SHULKER_BOX: Part[] = [
-  { from: [0, 0, 0], size: [16, 12, 16], at: [0, 0] },
-  { from: [0, 8, 0], size: [16, 8, 16], at: [0, 28] },
-];
 const FACING_OF_SHULKER_BOX = {
   up: { x: 180 },
   down: {},
@@ -61,15 +34,109 @@ const FACING_OF_BARREL = {
   south: { x: 90, y: 180 },
   west: { x: 90, y: 270 },
 };
+const SIGN = /^(\w+):(\w+?)(_wall)?(_hanging)?_sign$/;
+/** A block that stands on the floor turns in this many steps. */
+const ROTATIONS = 16;
+const STEPS_IN_A_QUARTER = ROTATIONS / 4;
 
-/** The blockstate of each of these blocks, as a model file's would be. */
-export const BLOCKS: Record<string, Json> = {
+const SIGN_BOARD: Part = {
+  from: [-12, -14, -1],
+  size: [24, 12, 2],
+  at: [0, 0],
+};
+const HANGING_BOARD: Part = {
+  from: [-7, 0, -1],
+  size: [14, 10, 2],
+  at: [0, 12],
+};
+const CHAINS = [-5, 5].flatMap((x): Part[] => [
+  {
+    from: [x - 1.5, -6, 0],
+    size: [3, 6, 0],
+    at: [0, 6],
+    turned: { around: [x, 0, 0], degrees: -45 },
+  },
+  {
+    from: [x - 1.5, -6, 0],
+    size: [3, 6, 0],
+    at: [6, 6],
+    turned: { around: [x, 0, 0], degrees: 45 },
+  },
+]);
+
+/** All but the chests are upside down, since the game turns them over. */
+const SHAPES: Record<string, Shape> = {
+  chest: {
+    parts: [
+      { from: [1, 0, 1], size: [14, 10, 14], at: [0, 19] },
+      { from: [1, 9, 1], size: [14, 5, 14], at: [0, 0] },
+      { from: [7, 7, 15], size: [2, 4, 1], at: [0, 0] },
+    ],
+  },
+  left_chest: {
+    parts: [
+      { from: [0, 0, 1], size: [15, 10, 14], at: [0, 19] },
+      { from: [0, 9, 1], size: [15, 5, 14], at: [0, 0] },
+      { from: [0, 7, 15], size: [1, 4, 1], at: [0, 0] },
+    ],
+  },
+  right_chest: {
+    parts: [
+      { from: [1, 0, 1], size: [15, 10, 14], at: [0, 19] },
+      { from: [1, 9, 1], size: [15, 5, 14], at: [0, 0] },
+      { from: [15, 7, 15], size: [1, 4, 1], at: [0, 0] },
+    ],
+  },
+  shulker_box: {
+    parts: [
+      { from: [0, 0, 0], size: [16, 12, 16], at: [0, 0] },
+      { from: [0, 8, 0], size: [16, 8, 16], at: [0, 28] },
+    ],
+  },
+  sign: {
+    parts: [SIGN_BOARD, { from: [-1, -2, -1], size: [2, 14, 2], at: [0, 14] }],
+    origin: [8, 8, 8],
+    scale: 2 / 3,
+    pictureHeight: 32,
+  },
+  wall_sign: {
+    parts: [SIGN_BOARD],
+    origin: [8, 13, 15],
+    scale: 2 / 3,
+    pictureHeight: 32,
+  },
+  hanging_sign: {
+    parts: [HANGING_BOARD, ...CHAINS],
+    origin: [8, 6, 8],
+    pictureHeight: 32,
+  },
+  // It hangs from a single place, such as a fence or another hanging sign.
+  attached_hanging_sign: {
+    parts: [
+      HANGING_BOARD,
+      { from: [-6, -6, 0], size: [12, 6, 0], at: [14, 6] },
+    ],
+    origin: [8, 6, 8],
+    pictureHeight: 32,
+  },
+  wall_hanging_sign: {
+    parts: [
+      HANGING_BOARD,
+      ...CHAINS,
+      { from: [-8, -6, -2], size: [16, 2, 4], at: [0, 0] },
+    ],
+    origin: [8, 6, 8],
+    pictureHeight: 32,
+  },
+};
+
+const BLOCKS: Record<string, Json> = {
   "minecraft:chest": chest("normal", "normal_left", "normal_right"),
   "minecraft:trapped_chest": chest("trapped", "trapped_left", "trapped_right"),
   "minecraft:ender_chest": chest("ender"),
   // Its state doesn't say which way it faces.
   "enderstorage:ender_chest": {
-    variants: { "": { model: "code:single/enderstorage:enderchest" } },
+    variants: { "": { model: "code:chest/enderstorage:enderchest" } },
   },
   "minecraft:shulker_box": shulkerBox("shulker"),
   ...Object.fromEntries(
@@ -95,38 +162,43 @@ export const BLOCKS: Record<string, Json> = {
   ),
 };
 
+/** The blockstate of each of these blocks, as a model file's would be. */
+export function blocksDrawnInCode(pack: Pack): Map<string, Json> {
+  const blocks = new Map(Object.entries(BLOCKS));
+  for (const block of pack.blocks.keys()) {
+    const blockstate = signOf(block, pack);
+    if (blockstate) blocks.set(block, blockstate);
+  }
+  return blocks;
+}
+
 /** The models those blockstates name. */
 export function modelDrawnInCode(id: string): Model | undefined {
-  const [, shape, sheet = ""] = id.match(/^code:(\w+)\/(.+)$/) ?? [];
-  switch (shape) {
-    case "single":
-      return unfolded(SINGLE_CHEST, sheet);
-    case "left":
-      return unfolded(LEFT_HALF, sheet);
-    case "right":
-      return unfolded(RIGHT_HALF, sheet);
-    case "shulker_box":
-      return unfolded(SHULKER_BOX, sheet);
-    case "barrel":
-      // Its state doesn't say which wood it is made of.
-      return wrapped(["oak_barrel", ...(sheet === "barrel" ? [] : [sheet])]);
+  const [, name = "", step = "", picture = ""] =
+    id.match(/^code:([a-z_]+)(\d?)\/(.+)$/) ?? [];
+  // Its state doesn't say which wood it is made of.
+  if (name === "barrel") {
+    return wrapped(["oak_barrel", ...(picture === "barrel" ? [] : [picture])]);
   }
+  const shape = SHAPES[name];
+  return (
+    shape && {
+      boxes: boxesOf(shape.parts, shape, (Number(step) * 360) / ROTATIONS),
+      textures: [picture],
+    }
+  );
 }
 
 function chest(single: string, left = single, right = single): Json {
-  const halves = { single, left, right };
-  const variants = Object.entries(halves).flatMap(([type, sheet]) =>
-    Object.entries(CHEST_TURNS).map(([facing, y]) => [
-      `type=${type},facing=${facing}`,
-      { model: `code:${type}/minecraft:entity/chest/${sheet}`, y },
-    ]),
-  );
-  // An ender chest has no type, so it needs the facing alone.
-  const alone = Object.entries(CHEST_TURNS).map(([facing, y]) => [
-    `facing=${facing}`,
-    { model: `code:single/minecraft:entity/chest/${single}`, y },
-  ]);
-  return { variants: Object.fromEntries([...variants, ...alone]) };
+  const pictureOf = (sheet: string) => `minecraft:entity/chest/${sheet}`;
+  const variants = {
+    ...facing("chest", pictureOf(single), {}, "type=single,"),
+    ...facing("left_chest", pictureOf(left), {}, "type=left,"),
+    ...facing("right_chest", pictureOf(right), {}, "type=right,"),
+    // An ender chest has no type, so it needs the facing alone.
+    ...facing("chest", pictureOf(single), {}),
+  };
+  return { variants };
 }
 
 function shulkerBox(sheet: string): Json {
@@ -147,6 +219,57 @@ function sophisticatedBarrel(tier: string): Json {
   return { variants: Object.fromEntries(variants) };
 }
 
+/** A sign of any mod, as long as its picture is where the game looks for it. */
+function signOf(block: string, pack: Pack): Json | undefined {
+  const [, mod, wood, wall, hanging] = SIGN.exec(block) ?? [];
+  const picture = `${mod}:entity/signs/${hanging ? "hanging/" : ""}${wood}`;
+  if (!wood || !pack.hasTexture(picture)) return undefined;
+  if (wall) {
+    const shape = hanging ? "wall_hanging_sign" : "wall_sign";
+    return { variants: facing(shape, picture, { x: 180 }) };
+  }
+  if (!hanging) return { variants: rotated("sign", picture) };
+  return {
+    variants: {
+      ...rotated("hanging_sign", picture, "attached=false,"),
+      ...rotated("attached_hanging_sign", picture, "attached=true,"),
+    },
+  };
+}
+
+function facing(
+  shape: string,
+  picture: string,
+  turn: { x?: number },
+  state = "",
+): Json {
+  return Object.fromEntries(
+    Object.entries(FROM_SOUTH).map(([facing, y]) => [
+      `${state}facing=${facing}`,
+      { model: `code:${shape}/${picture}`, ...turn, y },
+    ]),
+  );
+}
+
+/** A blockstate turns a model by quarters, and the steps between have their own. */
+function rotated(shape: string, picture: string, state = ""): Json {
+  // An icon shows the first, so that one faces north.
+  const rotations = Array.from(
+    { length: ROTATIONS },
+    (_, i) => (i + ROTATIONS / 2) % ROTATIONS,
+  );
+  return Object.fromEntries(
+    rotations.map((rotation) => [
+      `${state}rotation=${rotation}`,
+      {
+        model: `code:${shape}${rotation % STEPS_IN_A_QUARTER}/${picture}`,
+        x: 180,
+        y: Math.floor(rotation / STEPS_IN_A_QUARTER) * 90,
+      },
+    ]),
+  );
+}
+
 /** Whole blocks on top of each other, such as a barrel and its metal trim. */
 function wrapped(layers: readonly string[]): Model {
   const sides = ["bottom", "top", "side"];
@@ -162,41 +285,5 @@ function wrapped(layers: readonly string[]): Model {
     textures: layers.flatMap((name) =>
       sides.map((side) => `sophisticatedstorage:block/${name}_${side}`),
     ),
-  };
-}
-
-function unfolded(parts: readonly Part[], sheet: string): Model {
-  return {
-    boxes: parts.map(folded),
-    textures: [sheet],
-  };
-}
-
-// The sheet holds each box unfolded: its top and bottom side by side, and its
-// four sides in a row under them, upside down.
-function folded({ from, size: [width, height, depth], at: [x, y] }: Part): Box {
-  const [west, north, east] = [x, x + depth, x + depth + width];
-  const [south, end] = [east + depth, east + depth + width];
-  const [ends, sides, bottom] = [y, y + depth, y + depth + height];
-  const pieces: Record<Direction, number[]> = {
-    up: [east, sides, east + width, ends],
-    down: [north, ends, east, sides],
-    north: [east, bottom, north, sides],
-    east: [south, bottom, east, sides],
-    south: [end, bottom, south, sides],
-    west: [north, bottom, west, sides],
-  };
-  const [x0, y0, z0] = from;
-  return {
-    from,
-    to: [x0 + width, y0 + height, z0 + depth],
-    faces: Object.entries(pieces).map(([direction, piece]) => [
-      direction as Direction,
-      0,
-      null,
-      false,
-      0,
-      ...piece.map((pixels) => (pixels * 16) / SHEET_PIXELS),
-    ]),
   };
 }

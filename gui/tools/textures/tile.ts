@@ -82,9 +82,9 @@ export function framesOf(
 
 /** The picture as a square tile, as sharp as the sheet has room for. */
 export function toTile(picture: Picture, widest = WIDEST_TILE): Picture {
-  const { width, height } = picture;
+  const longest = Math.max(picture.width, picture.height);
   let size = TILE_SIZE;
-  while (size * 2 <= Math.min(width, height, widest)) size *= 2;
+  while (size * 2 <= Math.min(longest, widest)) size *= 2;
   return scaled(picture, size);
 }
 

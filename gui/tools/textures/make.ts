@@ -13,7 +13,7 @@ import type {
 } from "../../src/pack-index.ts";
 import type { Box, BoxFace, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
-import { BLOCKS as DRAWN_IN_CODE } from "./drawn-in-code.ts";
+import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
@@ -81,7 +81,8 @@ const jars = paths.flatMap((path) =>
 );
 console.log(`Reading ${jars.length} jars`);
 const pack = new Pack(jars);
-for (const [block, blockstate] of Object.entries(DRAWN_IN_CODE)) {
+const drawnInCode = blocksDrawnInCode(pack);
+for (const [block, blockstate] of drawnInCode) {
   pack.blocks.set(block, blockstate);
 }
 
@@ -108,7 +109,7 @@ for (const [model, { parent, ...own }] of pack.models) {
   if (item === model || !gameNameOf(item)) continue;
   const layers = layersOf(pack, item);
   if (layers.length > 0) layersByItem.set(item, layers);
-  else if (!DRAWN_IN_CODE[item]) {
+  else if (!drawnInCode.has(item)) {
     const isOnlyItsParent = parent && Object.keys(own).length === 0;
     const drawn = isOnlyItsParent ? withNamespace(parent) : model;
     blockItems[item] = [models.numberOf(drawn), guiTurnOf(pack, model)];
