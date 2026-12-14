@@ -438,6 +438,22 @@ async def test_a_bridge_counts_everything_at_once_for_many_items(control_server:
     assert await asks_for("minecraft:coal", "a:b", "a:c", "a:d") == [{}]
 
 
+async def test_a_turtle_asks_first_for_the_modem_that_the_map_has(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.answers = Network(turtle, {"minecraft:chest_0": chest()})
+
+    async def asked() -> list[str]:
+        """The sides that the turtle tries before it finds its storage."""
+        turtle.seen.clear()
+        await run(control_server, "storage")
+        return [command["arguments"][0] for command in turtle.seen if command["arguments"][1:] == ["getNameLocal"]]
+
+    assert await asked() == ["bottom", "top", "front", "back"]
+    turtle.blocks[0, 64, 1] = block("computercraft:wired_modem_full", "turtle-gambit:peripheral")
+    for _ in range(4):
+        await control_server.turtles("send", 7, "turnLeft")
+    assert await asked() == ["back"]
+
+
 async def test_an_empty_storage_says_so(control_server: ControlServer, turtle: FakeTurtle):
     turtle.answers = Network(turtle, {"minecraft:chest_0": chest()})
     assert await run(control_server, "storage") == "the storage is empty"

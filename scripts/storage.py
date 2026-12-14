@@ -15,6 +15,8 @@ CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
 # Not the trash cans for liquids and energy.
 TRASH_CAN = "item_trash_can"
 SIDES = ("bottom", "top", "front", "back", "left", "right")
+# A modem that is no full block shares its place with a cable, and then goes by that name.
+MODEMS = ("computercraft:wired_modem", "computercraft:cable")
 SINGLE_CHEST = 27
 # A bridge takes a tick for each item that it is asked for, and three or four for all it has.
 COUNTED_ONE_BY_ONE = 3
@@ -148,9 +150,30 @@ class Storage:
         return self._turtle.callPeripheral(name, method, *arguments)
 
 
+def _has_a_modem(turtle: Turtle, side: str) -> bool:
+    """Whether the map has one there."""
+    here = turtle.position
+    match side:
+        case "bottom":
+            place = here.beside("down")
+        case "top":
+            place = here.beside("up")
+        case "back":
+            place = here.after("back").place
+        case "left":
+            place = here.after("turnLeft").beside("front")
+        case "right":
+            place = here.after("turnRight").beside("front")
+        case _:
+            place = here.beside("front")
+    block = turtle.map.at(place)
+    return block is not None and block.name.startswith(MODEMS)
+
+
 def _find_modem(turtle: Turtle) -> tuple[str, str]:
     """Returns the side where a wired modem touches the turtle, and the turtle's name on its network."""
-    for side in SIDES:
+    # Asking a side takes a tick, so the one where the map has a modem comes first.
+    for side in sorted(SIDES, key=lambda side: not _has_a_modem(turtle, side)):
         try:
             name = turtle.callPeripheral(side, "getNameLocal")
         except NoPeripheral:
