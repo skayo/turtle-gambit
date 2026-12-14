@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
+import type { Picture } from "./tile.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: mods put every shape of JSON here
 export type Json = any;
@@ -14,6 +15,8 @@ export class Pack {
   readonly names: Record<string, string> = {};
   /** What a texture's own file says about it, such as how it's animated. */
   readonly textureNotes = new Map<string, Json>();
+  /** The pictures that a mod's code draws, which are in no file. */
+  readonly drawnInCode = new Map<string, Picture>();
   private readonly jarOfTexture = new Map<string, string>();
 
   constructor(jars: readonly string[]) {
@@ -21,14 +24,15 @@ export class Pack {
   }
 
   hasTexture(id: string): boolean {
-    return this.jarOfTexture.has(id);
+    return this.jarOfTexture.has(id) || this.drawnInCode.has(id);
   }
 
   /** The PNG files of these textures. */
   textures(ids: Iterable<string>): Map<string, Uint8Array> {
-    const byJar = Map.groupBy(ids, (id) => this.jarOfTexture.get(id) ?? "");
+    const byJar = Map.groupBy(ids, (id) => this.jarOfTexture.get(id));
     const found = new Map<string, Uint8Array>();
     for (const [jar, wanted] of byJar) {
+      if (!jar) continue;
       const idOfFile = new Map(wanted.map((id) => [fileOfTexture(id), id]));
       const files = unzipSync(readFileSync(jar), {
         filter: ({ name }) => idOfFile.has(name),

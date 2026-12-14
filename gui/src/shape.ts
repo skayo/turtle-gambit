@@ -42,7 +42,8 @@ export type BoxFace = readonly [
   tile: number,
   /** A block that touches this side of the block hides the face. */
   hiddenFrom: Direction | null,
-  isTinted: boolean,
+  /** Whether the block colors it in, or the color that it always has. */
+  tint: boolean | number,
   /** How far the picture is turned clockwise. */
   quarters: number,
   ...piece: number[],
@@ -102,6 +103,11 @@ const CORNERS: Record<Direction, readonly Point[]> = {
   west: corners("010 000 001 011"),
 };
 
+/** A color such as 0xff0000, which is red. */
+export function rgb(hex: number): Point {
+  return [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+}
+
 /** A model's faces, turned as the block's state says and colored in. */
 export function quadsOf(
   boxes: readonly Box[],
@@ -111,7 +117,7 @@ export function quadsOf(
 ): Quad[] {
   return boxes.flatMap((box) =>
     box.faces.map(
-      ([direction, tile, hiddenFrom, isTinted, quarters, ...piece]) => {
+      ([direction, tile, hiddenFrom, ownTint, quarters, ...piece]) => {
         const uv = turnedPicture(
           piece.length > 0 ? piece : pieceOver(direction, box),
           quarters,
@@ -124,7 +130,8 @@ export function quadsOf(
           hiddenFrom: hiddenFrom && turned(hiddenFrom, turn),
           isEvenlyLit: box.isEvenlyLit ?? false,
           staysBright: box.staysBright ?? false,
-          color: isTinted ? tint : PLAIN,
+          color:
+            typeof ownTint === "number" ? rgb(ownTint) : ownTint ? tint : PLAIN,
         };
       },
     ),

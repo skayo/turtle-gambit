@@ -45,6 +45,20 @@ test("every face of a cube lies on the side it faces", () => {
   }
 });
 
+test("a face takes the block's color, one of its own, or none", () => {
+  const tinted = (tint: boolean | number) =>
+    quadsOf(
+      [{ ...CUBE, faces: [["up", 0, null, tint, 0]] }],
+      [WHITE],
+      {},
+      [0, 1, 0],
+    )[0]?.color;
+
+  assert.deepEqual(tinted(true), [0, 1, 0]);
+  assert.deepEqual(tinted(false), [1, 1, 1]);
+  assert.deepEqual(tinted(0xff0033), [1, 0, 0.2]);
+});
+
 test("a state turns a block the way the game does", () => {
   const turns: [Direction, Turn, Direction][] = [
     ["north", { y: 1 }, "east"],

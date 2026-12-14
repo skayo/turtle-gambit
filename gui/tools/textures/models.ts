@@ -64,7 +64,9 @@ export function guiTurnOf(pack: Pack, model: string): number {
 function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
   const family = familyOf(pack, json);
   const named = texturesOf(family);
-  const elements = family.find((model) => model.elements?.length)?.elements;
+  const elements =
+    family.find((model) => model.elements?.length)?.elements ??
+    joiningCube(family);
   const staysBright = family.some((model) => model.ambientocclusion === false);
 
   const textures: string[] = [];
@@ -103,14 +105,14 @@ function boxOf(
   numberOf: (texture: Json) => number | undefined,
   staysBright: boolean,
 ): Box {
-  const { from, to, rotation, shade } = element;
+  const { from, to, rotation, shade, neoforge_data: shared = {} } = element;
   const box: Box = { from, to, faces: [] };
   if (rotation?.angle) {
     const { origin = [8, 8, 8], axis, angle, rescale } = rotation;
     box.tilt = { origin, axis, angle, ...(rescale && { stretch: true }) };
   }
   if (shade === false) box.isEvenlyLit = true;
-  if (staysBright) box.staysBright = true;
+  if (staysBright || shared.ambient_occlusion === false) box.staysBright = true;
 
   box.faces = DIRECTIONS.flatMap((direction): BoxFace[] => {
     const face = element.faces?.[direction];
@@ -123,12 +125,35 @@ function boxOf(
       ? face.cullface
       : null;
     const quarters = ((face.rotation ?? 0) / 90) % 4;
+    const { color } = face.neoforge_data ?? shared;
     const isTinted = (face.tintindex ?? -1) >= 0;
+    // Its first two digits say how opaque it is.
+    const tint = color ? Number.parseInt(color.slice(2), 16) : isTinted;
     return [
-      [direction, tile, hiddenFrom as Direction, isTinted, quarters, ...piece],
+      [direction, tile, hiddenFrom as Direction, tint, quarters, ...piece],
     ];
   });
   return box;
+}
+
+/** XyCraft's blocks that join up are a cube in one picture, some over a glow. */
+function joiningCube(family: readonly Json[]): Json[] | undefined {
+  const model = family.find(
+    ({ loader }) => loader === "xycraft_core:connected_textures",
+  );
+  const cubeIn = (texture: string, tintindex: number) => ({
+    from: WHOLE_BLOCK[0],
+    to: WHOLE_BLOCK[1],
+    faces: Object.fromEntries(
+      DIRECTIONS.map((side) => [side, { texture, tintindex, cullface: side }]),
+    ),
+  });
+  return (
+    model && [
+      cubeIn("#base", model.base_tint_index),
+      cubeIn("#texture_single", model.tint_index),
+    ]
+  );
 }
 
 /** A model and its parents, the youngest first. */

@@ -1,4 +1,4 @@
-import type { Point } from "./shape.ts";
+import { type Point, rgb } from "./shape.ts";
 import type { Block } from "./world.ts";
 
 // The game ships some pictures in gray and colors them in by biome. A turtle
@@ -34,10 +34,19 @@ const DYES: Record<string, Point> = {
   black: rgb(0x1d1d21),
 };
 
+const XYCHORIUM: Record<string, Point> = {
+  blue: rgb(0x1164ff),
+  green: rgb(0x00ff00),
+  red: rgb(0xff0000),
+  dark: rgb(0x1e1e1e),
+  light: rgb(0xffffff),
+};
+
 /** The color of a block's gray pictures. */
 export function tintOf({ name, state }: Block): Point {
-  const fixed =
-    FIXED[name] ?? DYES[/:(\w+?)(_wall)?_banner$/.exec(name)?.[1] ?? ""];
+  const [, dye = ""] = /:(\w+?)(_wall)?_banner$/.exec(name) ?? [];
+  const [, crystal = ""] = /^xycraft_\w+:\w+_(\w+)$/.exec(name) ?? [];
+  const fixed = FIXED[name] ?? DYES[dye] ?? XYCHORIUM[crystal];
   if (fixed) return fixed;
   if (name === "minecraft:redstone_wire") return wire(Number(state.power ?? 0));
   if (/_stem$/.test(name) && "age" in state) return stem(Number(state.age));
@@ -58,8 +67,4 @@ function wire(power: number): Point {
 
 function stem(age: number): Point {
   return [(age * 32) / 255, (255 - age * 8) / 255, (age * 4) / 255];
-}
-
-function rgb(hex: number): Point {
-  return [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 }

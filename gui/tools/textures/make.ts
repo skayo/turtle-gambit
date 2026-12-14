@@ -13,6 +13,7 @@ import type {
 } from "../../src/pack-index.ts";
 import type { Box, BoxFace, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
+import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
@@ -81,6 +82,7 @@ const jars = paths.flatMap((path) =>
 );
 console.log(`Reading ${jars.length} jars`);
 const pack = new Pack(jars);
+pack.drawnInCode.set("xycraft_core:block/cloudfx", cloud());
 const drawnInCode = blocksDrawnInCode(pack);
 for (const [block, blockstate] of drawnInCode) {
   pack.blocks.set(block, blockstate);
@@ -173,9 +175,11 @@ for (const texture of blockTextures) {
 const shapes = new Numbered<Box[]>();
 const shapedModels = built.map(({ boxes, textures }) => {
   const used = textures.map((texture) => tileNumbers.get(texture));
-  // A picture that has its own colors isn't meant to be colored in.
+  // A picture that has its own colors isn't meant to take the block's.
   const asMeant = (face: BoxFace): BoxFace =>
-    face[3] && !used[face[1]]?.isGray ? (face.with(3, false) as never) : face;
+    face[3] === true && !used[face[1]]?.isGray
+      ? (face.with(3, false) as never)
+      : face;
   const shape = shapes.numberOf(
     boxes.map((box) => ({ ...box, faces: box.faces.map(asMeant) })),
   );
@@ -246,6 +250,8 @@ console.log(
 if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 
 function framesIn(texture: string): readonly [Frame, ...Frame[]] {
+  const drawn = pack.drawnInCode.get(texture);
+  if (drawn) return [{ picture: drawn, number: 0, ticks: 1 }];
   const file = files.get(texture);
   try {
     if (file) return framesOf(decode(file), pack.textureNotes.get(texture));

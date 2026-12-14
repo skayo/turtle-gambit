@@ -14,3 +14,11 @@ test("a banner has the color of its dye, on the floor and on a wall", () => {
   );
   assert.deepEqual(tintOfBlock("mod:colony_banner"), [255, 255, 255]);
 });
+
+test("XyCraft colors its crystals by the end of their block's name", () => {
+  const tintOfBlock = (name: string) => tintOf({ name, state: {} });
+
+  assert.deepEqual(tintOfBlock("xycraft_world:storage_red"), [1, 0, 0]);
+  assert.deepEqual(tintOfBlock("xycraft_world:storage_light"), [1, 1, 1]);
+  assert.deepEqual(tintOfBlock("mod:storage_red"), [1, 1, 1]);
+});

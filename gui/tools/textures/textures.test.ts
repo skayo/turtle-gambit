@@ -18,6 +18,7 @@ import {
 } from "../../src/shape.ts";
 import type { Block } from "../../src/world.ts";
 import { rulesOf } from "./blockstates.ts";
+import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
@@ -136,6 +137,92 @@ test("a model takes its shape and its pictures from its parents", () => {
       },
     ],
   });
+});
+
+test("a face can have a color of its own, or the color of its whole box", () => {
+  const glow = { color: "ff1164ff", ambient_occlusion: false };
+  const side = { texture: "#all" };
+  const pack = packOf(
+    {
+      [model("gem")]: {
+        textures: { all: "mod:block/gem" },
+        elements: [
+          {
+            from: [0, 0, 0],
+            to: [16, 16, 16],
+            neoforge_data: glow,
+            faces: {
+              up: side,
+              down: { ...side, neoforge_data: { color: "80ff0000" } },
+            },
+          },
+          { from: [0, 0, 0], to: [4, 4, 4], faces: { up: side } },
+        ],
+      },
+    },
+    ["block/gem"],
+  );
+  const { boxes } = modelOf(pack, "mod:block/gem");
+
+  assert.deepEqual(
+    boxes.map(({ faces }) => faces.map((face) => face[3])),
+    [[0x1164ff, 0xff0000], [false]],
+  );
+  assert.deepEqual(
+    boxes.map(({ staysBright }) => staysBright),
+    [true, undefined],
+  );
+});
+
+test("a block that joins up in code is a cube over the glow under it", () => {
+  const joined = (textures: object) => ({
+    loader: "xycraft_core:connected_textures",
+    base_tint_index: 0,
+    textures: { texture_single: "mod:block/frame", ...textures },
+  });
+  const pack = packOf(
+    {
+      [model("lit")]: joined({ base: "mod:block/glow" }),
+      [model("plain")]: joined({}),
+    },
+    ["block/frame", "block/glow"],
+  );
+  const looksOf = (name: string) => {
+    const { boxes, textures } = modelOf(pack, `mod:block/${name}`);
+    return boxes
+      .filter(({ faces }) => faces.length === 6)
+      .map(({ faces: [face] }) => [textures[face?.[1] ?? -1], face?.[3]]);
+  };
+
+  assert.deepEqual(looksOf("lit"), [
+    ["mod:block/glow", true],
+    ["mod:block/frame", false],
+  ]);
+  assert.deepEqual(looksOf("plain"), [["mod:block/frame", false]]);
+});
+
+test("a picture that a mod's code draws counts as one of the pack's", () => {
+  const pack = packOf({}, ["block/frame"]);
+  pack.drawnInCode.set("mod:block/cloud", cloud());
+
+  assert.equal(pack.hasTexture("mod:block/cloud"), true);
+  assert.deepEqual(
+    [...pack.textures(["mod:block/cloud", "mod:block/frame"]).keys()],
+    ["mod:block/frame"],
+  );
+});
+
+test("a cloud goes on past its edges", () => {
+  const picture = cloud();
+  const { width, height } = picture;
+  const steps = Array.from({ length: height }, (_, y) => {
+    const [first = 0] = pixel(picture, 0, y);
+    const [last = 0] = pixel(picture, width - 1, y);
+    return Math.abs(first - last);
+  });
+
+  assert.ok(Math.max(...steps) < 40);
+  assert.equal(isGray(picture), true);
 });
 
 test("a block that only code can draw is a cube in the picture it breaks into", () => {
