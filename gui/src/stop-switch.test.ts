@@ -3,7 +3,12 @@ import { test } from "node:test";
 import { StopSwitch } from "./stop-switch.ts";
 import type { Control, Job, Turtle } from "./turtle.ts";
 
-const FAILED: Job = { script: "go_to", state: "failed", problem: "no way" };
+const FAILED: Job = {
+  script: "go_to",
+  arguments: {},
+  state: "failed",
+  problem: "no way",
+};
 
 test("the button that stops a turtle resumes it once it's stopped", ({
   mock,

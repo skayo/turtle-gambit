@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Turtle } from "./turtle.ts";
+import type { Job, Turtle } from "./turtle.ts";
 import {
+  aboutOf,
   clockOf,
   effectOf,
   endOf,
@@ -28,6 +29,7 @@ function turtle(state: Partial<Turtle>): Turtle {
     stopped: false,
     parked: false,
     job: null,
+    idleSince: null,
     slots: [],
     selectedSlot: 1,
     isAdvanced: false,
@@ -38,7 +40,12 @@ function turtle(state: Partial<Turtle>): Turtle {
 }
 
 const NOW = new Date("2026-12-12T20:00:00");
-const AT_WORK = { script: "go_to", state: "running", problem: null } as const;
+const AT_WORK = {
+  script: "go_to",
+  arguments: {},
+  state: "running",
+  problem: null,
+} as const;
 const FAILED = { ...AT_WORK, state: "failed", problem: "no way" } as const;
 const CUT_OFF = { ...AT_WORK, state: "cut off", problem: "gone" } as const;
 const WAITING = { ...CUT_OFF, state: "waiting" } as const;
@@ -105,6 +112,28 @@ test("a job that tells how far it is says so, rounded down", () => {
   assert.equal(fullAt(0.5, { stopped: true }), "Stopped in go_to 50%");
   assert.equal(fullAt(0.5, { job: FAILED }), "Needs help");
   assert.equal(fullAt(0.5, { job: null }), "Idle");
+});
+
+test("a job says what it works on, as far as that can be told", () => {
+  const about = (given: Job["arguments"]) =>
+    aboutOf({ ...AT_WORK, arguments: given });
+
+  assert.equal(about({ plan: "house", x: 4, y: 64, z: -9 }), "house");
+  assert.equal(about({ count: 64, item: "minecraft:raw_iron" }), "Raw Iron");
+  assert.equal(about({ x: 4, y: 64, z: -9, look: false }), "4 64 -9");
+  assert.equal(about({ x1: 0, z1: 0, x2: 9, z2: 9, y: 26 }), "y 26");
+  assert.equal(about({ places: [[1, 2, 3]] }), undefined);
+
+  const job = { ...AT_WORK, script: "build", arguments: { plan: "house" } };
+  const status = statusOf(turtle({ fuel: 100, job }), NOW, 0.5);
+  assert.equal(status.full, "build house 50%");
+});
+
+test("an idle turtle says since when", () => {
+  const idleSince = new Date("2026-12-12T18:03:00");
+  assert.match(statusIn({ idleSince }).full, /^Idle since 6:03/);
+  const parked = statusIn({ idleSince, parked: true }).full;
+  assert.equal(parked, "Idle until you resume it");
 });
 
 test("work that hasn't started says whose it is", () => {

@@ -71,7 +71,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.
   It can't be moved or zoomed out past what the turtles have seen or are going to do.
-  A list in a corner of the map says what every turtle is doing, and marks the one that the view follows.
+  A list in a corner of the map says what every turtle is doing, such as `build house 49%`, or since when it is idle, and marks the one that the view follows.
   A click on a turtle's line, or the number key that stands before it, goes to that turtle, and the same again opens its screen.
   While the turtle that the view follows is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
   Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game, in gold for an advanced turtle.

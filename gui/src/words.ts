@@ -1,4 +1,5 @@
 import type { Fleet } from "./fleet.ts";
+import { nameFromId } from "./names.ts";
 import type { Control, Job, Totals, Turtle } from "./turtle.ts";
 import type { Preview } from "./work-left.ts";
 import { movesBetween } from "./world.ts";
@@ -72,7 +73,7 @@ export function statusOf(
   now: Date,
   shareDone?: number,
 ): Status {
-  const { online, lastSeen, stopped, parked, job } = turtle;
+  const { online, lastSeen, stopped, parked, job, idleSince } = turtle;
   const trouble = (brief: string, full = brief) => {
     return { brief, full, isTrouble: true };
   };
@@ -85,11 +86,28 @@ export function statusOf(
   if (job?.state === "failed") return trouble("Needs help");
   if (needsFuel(turtle)) return trouble("Needs fuel");
   if (job?.state === "running") {
-    const work = [job.script, percentOf(shareDone)].filter(Boolean).join(" ");
+    const share = percentOf(shareDone);
+    const work = [job.script, aboutOf(job), share].filter(Boolean).join(" ");
     return stopped ? calm("Stopped", `Stopped in ${work}`) : calm("", work);
   }
   if (stopped) return calm("Stopped");
-  return calm("Idle", parked ? "Idle until you resume it" : "Idle");
+  if (parked) return calm("Idle", "Idle until you resume it");
+  return calm(
+    "Idle",
+    idleSince ? `Idle since ${timeOf(idleSince, now)}` : "Idle",
+  );
+}
+
+/**
+ * What a job works on, as far as what it was started with tells that: the name
+ * of a plan, an item, or a mine, or else a place or a height.
+ */
+export function aboutOf({ arguments: given }: Job): string | undefined {
+  const name = Object.values(given).find((value) => typeof value === "string");
+  if (name) return name.includes(":") ? nameFromId(name) : name;
+  const { x, y, z } = given;
+  if (typeof y !== "number") return undefined;
+  return x === undefined ? `y ${y}` : `${x} ${y} ${z}`;
 }
 
 const CONTROLS: Record<Control, string> = { stop: "Stop", resume: "Resume" };

@@ -46,6 +46,7 @@ type ToldTurtle = {
   stopped: boolean;
   parked: boolean;
   job: Job | null;
+  idle_since: number | null;
   /** None until the turtle has first answered. */
   slots: readonly (Stack | null)[];
   selected: number;
@@ -141,10 +142,11 @@ function turtleFrom(
     home: told.home,
     fuel: told.fuel,
     online: told.online,
-    lastSeen: new Date(told.last_seen * 1000),
+    lastSeen: dateOf(told.last_seen),
     stopped: told.stopped,
     parked: told.parked,
     job: told.job,
+    idleSince: told.idle_since === null ? null : dateOf(told.idle_since),
     slots: Array.from({ length: 16 }, (_, i) => told.slots[i] ?? null),
     selectedSlot: told.selected,
     isAdvanced: advanced,
@@ -153,10 +155,15 @@ function turtleFrom(
   };
 }
 
+/** The control server counts in seconds. */
+function dateOf(seconds: number): Date {
+  return new Date(seconds * 1000);
+}
+
 function commandFrom(told: ToldTurtle["commands"][number]): Command {
   return {
     id: told.id,
-    sent: new Date(told.sent * 1000),
+    sent: dateOf(told.sent),
     action: told.action,
     arguments: told.arguments,
     returned: told.result?.returned ?? null,

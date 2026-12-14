@@ -10,6 +10,8 @@ export type Stack = { name: string; count: number };
  */
 export type Job = {
   script: string;
+  /** What the script was started with, by the names of its parameters. */
+  arguments: Readonly<Record<string, unknown>>;
   state: "running" | "waiting" | "failed" | "cut off";
   problem: string | null;
 };
@@ -29,6 +31,8 @@ export type Turtle = {
   /** Whether goals give it no jobs until someone resumes it. */
   parked: boolean;
   job: Job | null;
+  /** When its last job ended, unless it has one now or never had any. */
+  idleSince: Date | null;
   slots: readonly (Stack | null)[];
   selectedSlot: number;
   isAdvanced: boolean;

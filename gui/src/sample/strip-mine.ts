@@ -27,6 +27,7 @@ const STACK_SIZE = 64;
 
 export const JOB: Job = {
   script: "strip_mine",
+  arguments: { y: 26 },
   state: "running",
   problem: null,
 };
@@ -260,6 +261,7 @@ class PretendTurtle {
       stopped: false,
       parked: false,
       job: this.isDone ? null : JOB,
+      idleSince: null,
       slots: [...slots],
       selectedSlot: 1,
       isAdvanced: false,
