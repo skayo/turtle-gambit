@@ -128,7 +128,8 @@ async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: 
 
     async with control_server.open_page() as page:
         assert told(page.everything) == []
-        await control_server.turtles("run", 7, "tells", "short", "[1,2]", "--wait")
+        await control_server.turtles("run", 7, "tells", "one\ntwo", "[1,2]", "--wait")
+        await control_server.turtles("run", 7, "tells", "two of them:\none\ntwo", "[]", "--wait")
         await control_server.turtles("goal", "try_it")
         heard: list[tuple[str, str]] = []
         async with asyncio.timeout(10):
@@ -145,9 +146,10 @@ async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: 
     with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
         db.execute("UPDATE jobs SET started = started - 60 WHERE script = 'tells'")
     async with control_server.open_page() as page:
-        assert sorted(told(page.everything)) == [("gives_up", "failed"), ("tells", "done"), ("try_it", "done")]
-        [long_one] = [job for job in page.everything["ended"]["jobs"] if job["state"] == "done"]
-        assert (long_one["arguments"], long_one["report"]) == ({"text": "short"}, "short")
+        assert sorted(told(page.everything)) == [("gives_up", "failed"), *[("tells", "done")] * 2, ("try_it", "done")]
+        [last, first] = [job for job in page.everything["ended"]["jobs"] if job["state"] == "done"]
+        assert (first["arguments"], first["report"]) == ({"text": "one\ntwo"}, "one")
+        assert last["report"] == "two of them: one, two"
 
 
 async def test_a_page_asks_what_the_storage_holds_and_held(control_server: ControlServer, turtle: FakeTurtle):

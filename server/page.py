@@ -154,9 +154,16 @@ def _is_news(job: Job) -> bool:
 
 
 def _told_job(job: Job) -> dict[str, Any]:
-    """Without long lists, such as of places, and with no more than the first line of what it told."""
-    report = job.report and job.report.partition("\n")[0][:LONGEST_REPORT]
+    """Without long lists, such as of places, and with what it told in one line."""
+    report = job.report and _in_one_line(job.report)
     return msgspec.structs.asdict(job) | {"arguments": without_lists(job.arguments), "report": report}
+
+
+def _in_one_line(report: str) -> str:
+    """The first line, with what comes after it if that one ends in a colon."""
+    first, *others = report.splitlines()
+    line = f"{first} {', '.join(others)}" if first.endswith(":") else first
+    return line if len(line) <= LONGEST_REPORT else f"{line[:LONGEST_REPORT].rstrip(' ,')}..."
 
 
 def _told_once(blocks: dict[Place, Block]) -> list[dict[str, Any]]:

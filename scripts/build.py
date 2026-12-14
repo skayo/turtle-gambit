@@ -278,7 +278,8 @@ def _report(turtle: Turtle, plan: Plan, started: float) -> str:
             different[f"{block.name} with {how}"].append(place)
     if not different:
         return in_place
-    return "\n".join([f"{in_place}, and these came out different:", *(_example(*kind) for kind in different.items())])
+    count = sum(map(len, different.values()))
+    return "\n".join([f"{in_place}, and {count} came out different:", *(_example(*kind) for kind in different.items())])
 
 
 def _listed(blocks: dict[Place, Block], places: Iterable[Place]) -> str:
