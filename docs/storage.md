@@ -15,6 +15,7 @@ The scripts work the same with both.
 1. Craft a wired modem from 8 stone and 1 redstone dust.
    Put it into the crafting grid by itself, which makes a full block of it.
 2. While the turtle stands at home, put the modem against it, on any side but the one it leaves by.
+   A Geo Scanner, or any other upgrade that is a peripheral, hides a modem on the same side, as it did on the pack's server.
 3. Put the RS Bridge, or chests and barrels, against the other sides of the modem.
    More modems side by side, or cable between them, reach further.
 4. Right click each modem once everything around it stands.
@@ -46,6 +47,9 @@ Its blocks join by touching, and it grows one block at a time:
 - A person has to put each disk into its drive.
   A drive takes one from a turtle too, and the system then has no more room than before.
 - What is in a barrel behind an External Storage shows up with everything else.
+  The External Storage serves the block that it was placed against, so the barrel goes up first.
+  A turtle does all of it with `fill`, once for each kind of block.
+  Under a barrel that stands on a floor, it first digs out the block there from below, with `turtles send 5 digUp`.
 - **With a bridge, the turtles leave every other chest and barrel on the modems' network alone.**
   So put an External Storage against one that they should use, or empty it into the system.
 
