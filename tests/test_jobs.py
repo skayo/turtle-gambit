@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
+import aiohttp
 import pytest
 
 from server.messages import Position
@@ -179,6 +180,20 @@ async def test_a_turtles_last_commands_are_shown_as_far_back_as_asked(
     await control_server.turtles("run", 7, "climb", 30, "--wait")
     assert (await control_server.turtles("show", 7)).text.count("  up: true") == 10
     assert (await control_server.turtles("show", 7, "--last", 25)).text.count("  up: true") == 25
+
+
+async def test_an_older_command_line_tool_gets_along_with_the_control_server(control_server: ControlServer):
+    """Another checkout can have one that does not say how many commands or jobs it wants to see."""
+    await control_server.turtles("run", 7, "climb", 12, "--wait")
+    to_server = aiohttp.UnixConnector(path=str(control_server.home / "control.sock"))
+    async with aiohttp.ClientSession("http://control-server", connector=to_server) as older:
+        for _ in range(20):
+            async with older.post("/turtles/7/jobs", json={"script": "rise", "arguments": [0]}) as started:
+                assert started.status == 200
+        async with older.get("/turtles/7") as shown:
+            assert len((await shown.json())["last_commands"]) == 10
+        async with older.get("/jobs") as listed:
+            assert len(await listed.json()) == 20
 
 
 async def test_the_job_after_a_cancelled_one_knows_where_its_last_move_took_the_turtle(

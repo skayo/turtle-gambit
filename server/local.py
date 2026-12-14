@@ -19,6 +19,9 @@ from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe, full_name, lacking, steps_to_have
 from server.store import Choice, Store
 
+# What an older `turtles`, such as one in another checkout, shows without saying how many it wants.
+LAST_COMMANDS, LAST_JOBS = 10, 20
+
 
 class CommandRequest(Struct):
     action: str
@@ -72,7 +75,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
 
     async def turtle(request: web.Request) -> web.Response:
         turtle = named(request)
-        return _json(described(turtle) | {"last_commands": turtle.last_commands(int(request.query["last"]))})
+        last = int(request.query.get("last", LAST_COMMANDS))
+        return _json(described(turtle) | {"last_commands": turtle.last_commands(last)})
 
     async def command(request: web.Request) -> web.Response:
         turtle = idle(request)
@@ -109,7 +113,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
 
     async def chosen_jobs(request: web.Request) -> web.Response:
         lists = {name: request.query.getall(name, []) for name in ("ids", "turtles", "scripts", "states")}
-        return _json(jobs.chosen(msgspec.convert({**request.query, **lists}, Choice, strict=False)))
+        asked = {**request.query, **lists} if request.query else {"last": LAST_JOBS}
+        return _json(jobs.chosen(msgspec.convert(asked, Choice, strict=False)))
 
     async def job(request: web.Request) -> web.Response:
         id = int(request.match_info["id"])
