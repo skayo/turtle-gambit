@@ -45,6 +45,7 @@ These commands stand in for a player:
 
 - `setblock X Y Z computercraft:turtle_normal[facing=north]{ComputerId:7,Fuel:1000,On:1b,RightUpgrade:{id:"minecraft:diamond_pickaxe"}}` places a turtle that is on and has a pickaxe.
   Its files are in `world/computercraft/computer/7`.
+  It notices a modem beside it only once it has moved.
 - `forceload add X Z X Z` runs the chunks in that area, and `gamerule spawnChunkRadius 0` lets the ones around the spawn unload.
 - `computercraft dump` lists every turtle that runs and where it stands.
 - `tick freeze` stops the game while the turtles' programs go on, so no action is carried out.
