@@ -50,8 +50,12 @@ shafts = [[114, -40], [114, -38]]
   Keep them inside the chunks that are loaded.
 - `top` is the greatest height that is dug.
   Leave some 5 blocks between it and the bottom of a sea or a lake.
+  A turtle with a Geo Scanner shows how deep the water is: send it down there with `go_to`, and then `turtles send 5 scan`.
 - `shafts` are the only ways in and out, each by its x and z, and each has to be inside the corners.
-  A turtle takes the one nearest to its home, so give turtles that work at the same time one each.
+  A turtle takes the one nearest to its home, and of two that are as near, the one listed first.
+  So give turtles that work at the same time one each.
+  A shaft can start on the floor of a sea with nothing built around it, as two did on the pack's server.
+  Water then runs into the tunnels near it, which slowed no turtle on a private Minecraft server.
 
 The control server reads the file anew each time it needs it, so a change takes no restart.
 
