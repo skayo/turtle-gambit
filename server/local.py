@@ -158,9 +158,12 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         known = base.load()
         lives_at = {turtle.state.home.place: turtle.state.id for turtle in fleet if turtle.state.home is not None}
         homes = [*known.homes, *(home for home in lives_at if home not in known.homes)]
+        rules = fleet.rules.now()
         return _json(
             {
                 "file": str(base.path()),
+                "dig_in_chunks": rules.dig_in_chunks,
+                "leave_alone": rules.leave_alone,
                 "homes": [{"place": home, "turtle": lives_at.get(home)} for home in homes],
                 "mines": [described_mine(name, mine) for name, mine in known.mines.items()],
             }

@@ -123,8 +123,11 @@ A turtle with a Geo Scanner can also put everything up to 8 blocks away on the m
 
 The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
-It has three parts:
+It has four parts:
 
+- **The places to leave alone** are boxes that `leave_alone` in the config file names, such as one where a player stands.
+  No turtle goes into one, and none digs, places, drops, or takes anything there.
+  `go_to` finds its way around them, and a turtle that stands in one may still get out.
 - **The dig rules** have a turtle look at a block right before it digs it, and refuse three kinds of dig:
   - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
@@ -140,6 +143,9 @@ It has three parts:
   The action under way finishes, which takes at most 0.4 seconds, and every command after it is refused until someone resumes the turtle.
   A job waits in the meantime, and carries on when the turtle is resumed.
   `turtles cancel` ends the job for good instead.
+
+The control server reads `never_dig`, `dig_in_chunks`, and `leave_alone` anew as soon as the config file changes.
+While that file is wrong, the rules from before hold, and every `turtles` command says what is wrong with it.
 
 ## When a job fails
 

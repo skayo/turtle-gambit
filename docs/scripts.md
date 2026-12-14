@@ -54,6 +54,7 @@ If the map knows only a long way, they first look for a shorter one through plac
 `go_beside(turtle, x, y, z)` goes next to a place and faces it, such as a block to dig or to call.
 With `digs`, both `go_to` and `go_beside` dig only the blocks that a script picks, as `fell_tree` does with leaves.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
+All of them go around the places that `leave_alone` in the config file names, and a script that finds its own way asks `turtle.may_enter(place)`.
 
 ## Refueling
 

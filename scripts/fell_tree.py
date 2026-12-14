@@ -103,7 +103,7 @@ def _take_leaves(turtle: Turtle, trunk: list[Place], reach: int, started: float)
 
     def is_open(place: Place) -> bool:
         block = now_at(place)
-        return block is not None and block.is_open
+        return block is not None and block.is_open and turtle.may_enter(place)
 
     bumps = 0
     while True:

@@ -14,6 +14,9 @@ type Chunk = tuple[int, int]
 type Area = tuple[Chunk, Chunk]
 """A rectangle of chunks, by its northwest and its southeast corner."""
 
+type Box = tuple[Place, Place]
+"""Two opposite corners, which both belong to it."""
+
 # The state of these does not say that they are in water.
 ALWAYS_IN_WATER = {
     "minecraft:bubble_column",
@@ -114,6 +117,10 @@ WATER = Block("minecraft:water", {"level": 0}, {"minecraft:replaceable": True})
 def chunk_of(place: Place) -> Chunk:
     x, _, z = place
     return x // 16, z // 16
+
+
+def is_in(place: Place, box: Box) -> bool:
+    return all(min(corner, other) <= at <= max(corner, other) for at, corner, other in zip(place, *box, strict=True))
 
 
 def written(place: Place) -> str:

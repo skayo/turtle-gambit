@@ -81,9 +81,7 @@ class ControlServer:
         self.home = home
         (home / "scripts").mkdir()
         (home / "goals").mkdir()
-        (home / "config.toml").write_text(
-            f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\npage_port = {self._page_port}\n',
-        )
+        self.write_rules("")
 
     async def start(self) -> None:
         with self._log.open("ab") as log:
@@ -132,6 +130,13 @@ class ControlServer:
 
     def write_goal(self, name: str, text: str) -> None:
         (self.home / f"goals/{name}.py").write_text(text)
+
+    def write_rules(self, text: str) -> None:
+        """Puts the rules into the config file, after the lines that it cannot do without."""
+        (self.home / "config.toml").write_text(
+            f'address = "{self.address}"\ntoken = "{self.token}"\nport = {self.port}\npage_port = {self._page_port}\n'
+            + text
+        )
 
     def write_base(self, text: str) -> None:
         (self.home / "base.toml").write_text(text)

@@ -2,22 +2,21 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from itertools import batched
 from typing import Any, TypeIs
 
 import msgspec
 from aiohttp.web import WebSocketResponse
 
+from server.config import CurrentRules
 from server.connection import CommandFailed, Connection, ConnectionLost
 from server.feed import Feed
 from server.map import Map
 from server.messages import (
     AIR,
     WATER,
-    Area,
     Block,
-    Chunk,
     Command,
     Move,
     Place,
@@ -26,6 +25,7 @@ from server.messages import (
     Scan,
     Side,
     chunk_of,
+    is_in,
     written,
 )
 from server.store import LoggedCommand, State, Store
@@ -45,6 +45,19 @@ MOVES: dict[Move, tuple[Side, ...]] = {
 DIGS: dict[str, Side] = {"dig": "front", "digUp": "up", "digDown": "down"}
 PLACINGS: dict[str, Side] = {"place": "front", "placeUp": "up", "placeDown": "down"}
 INSPECTIONS: dict[str, Side] = {"inspect": "front", "inspectUp": "up", "inspectDown": "down"}
+# What else a turtle does to whatever is beside it.
+TOUCHES: dict[str, Side] = {
+    **PLACINGS,
+    "attack": "front",
+    "attackUp": "up",
+    "attackDown": "down",
+    "drop": "front",
+    "dropUp": "up",
+    "dropDown": "down",
+    "suck": "front",
+    "suckUp": "up",
+    "suckDown": "down",
+}
 
 # The blocks no turtle digs, by name or by tag, and `never_dig` in the config file adds more.
 NEVER_DIG = {
@@ -79,6 +92,10 @@ class TooLittleFuel(CommandFailed):
     """The move or the trip never began, because it would leave too little fuel to get home."""
 
 
+class LeftAlone(CommandFailed):
+    """The command was never sent, because it would touch a place that the config file says to leave alone."""
+
+
 class CannotDig(CommandFailed):
     """The block is one that no turtle digs, one where no turtle digs, or one that nothing can break, such as bedrock."""
 
@@ -98,15 +115,13 @@ class Turtle:
         store: Store,
         map: Map,
         feed: Feed,
-        never_dig: set[str],
-        dig_in_chunks: tuple[Area, ...],
+        rules: CurrentRules,
     ):
         self.state = state
         self._store = store
         self._map = map
         self._feed = feed
-        self._never_dig = never_dig
-        self._dig_in_chunks = dig_in_chunks
+        self._rules = rules
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
         self._resumed = asyncio.Event()
@@ -114,6 +129,7 @@ class Turtle:
             self._resumed.set()
         self._most_moves_home: int | None = None
         """The way home takes no more moves than this, or nobody has counted them yet."""
+        self._counted_under = rules.now()
         self._last_seen: dict[Side, Block | None] = {}
         self._last_looked = 0.0
 
@@ -211,6 +227,8 @@ class Turtle:
             await self._check_move(action)
         elif action in DIGS:
             await self._check_dig(DIGS[action], limit)
+        elif action in TOUCHES:
+            self._check_touch(TOUCHES[action])
         # Someone can stop the turtle while the map is searched or the turtle looks.
         self._refuse_if_stopped()
 
@@ -226,9 +244,14 @@ class Turtle:
         # Without any fuel, the game refuses the move by itself and says why.
         if place == position.place or fuel == 0:
             return
+        if not self.may_enter(place):
+            raise LeftAlone(why_left_alone(place))
 
         # One move makes the way home at most one longer, so the map is searched only when that might be too much.
         fuel_left = fuel - 1
+        if (rules := self._rules.now()) is not self._counted_under:
+            # The way home may have led through a place that turtles leave alone by now.
+            self._counted_under, self._most_moves_home = rules, None
         if self._most_moves_home is None or self._most_moves_home + 1 > fuel_left:
             self._most_moves_home = await self._moves_between(position.place, home.place)
         if self._most_moves_home + 1 <= fuel_left:
@@ -252,25 +275,43 @@ class Turtle:
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
 
+    def _check_touch(self, side: Side) -> None:
+        position = self.state.position
+        if position is not None and self.leaves_alone(position.beside(side)):
+            raise LeftAlone(why_left_alone(position.beside(side)))
+
+    def leaves_alone(self, place: Place) -> bool:
+        """Whether the config file says that no turtle touches anything there."""
+        return any(is_in(place, box) for box in self._rules.now().leave_alone)
+
+    def may_enter(self, place: Place) -> bool:
+        """Whether the turtle leaves no such place alone by going there, or stands in one already and has to get out."""
+        here = self.state.position
+        return not self.leaves_alone(place) or (here is not None and self.leaves_alone(here.place))
+
     def why_not_dig(self, block: Block, place: Place | None) -> str | None:
         """What the dig rules have against digging such a block, or digging at a place, or None if they allow it."""
-        if block.is_listed(self._never_dig) and block.name not in MAY_DIG - self._never_dig:
+        rules = self._rules.now()
+        if block.is_listed(rules.never_dig) or (block.is_listed(NEVER_DIG) and block.name not in MAY_DIG):
             return f"no turtle digs {block.name}, and there is one{_at(place)}"
         if "minecraft:mineable/pickaxe" in block.tags and not self.carries("pickaxe"):
             return f"turtle {self.state.id} has no pickaxe, and would break {block.name}{_at(place)} for nothing"
-        if place is not None and not self._may_dig_in(chunk_of(place)):
+        if place is None:
+            return None
+        x, z = chunk_of(place)
+        if rules.dig_in_chunks and not any(
+            west <= x <= east and north <= z <= south for (west, north), (east, south) in rules.dig_in_chunks
+        ):
             return f"no turtle digs{_at(place)}, since `dig_in_chunks` in the config file leaves that chunk out"
-        return None
-
-    def _may_dig_in(self, chunk: Chunk) -> bool:
-        return not self._dig_in_chunks or any(
-            west <= chunk[0] <= east and north <= chunk[1] <= south
-            for (west, north), (east, south) in self._dig_in_chunks
-        )
+        return why_left_alone(place) if self.leaves_alone(place) else None
 
     async def _moves_between(self, start: Place, goal: Place) -> int:
         """Along places known to be open, or in a straight line if those don't connect the two."""
-        known = await asyncio.to_thread(fewest_moves, start, goal, self._map.is_open)
+
+        def is_open(place: Place) -> bool | None:
+            return self.may_enter(place) and self._map.is_open(place)
+
+        known = await asyncio.to_thread(fewest_moves, start, goal, is_open)
         return distance(start, goal) if known is None else known
 
     async def _send(self, action: str, arguments: list[Any], limit: float, look: tuple[Side, ...] = ()) -> list[Any]:
@@ -394,6 +435,10 @@ def _at(place: Place | None) -> str:
     return "" if place is None else f" at {written(place)}"
 
 
+def why_left_alone(place: Place) -> str:
+    return f"no turtle touches anything at {written(place)}, since `leave_alone` in the config file covers that place"
+
+
 def _is_move(action: str) -> TypeIs[Move]:
     return action in MOVES
 
@@ -411,14 +456,12 @@ class Fleet:
         store: Store,
         map: Map,
         feed: Feed,
-        never_dig: Iterable[str],
-        dig_in_chunks: tuple[Area, ...] = (),
+        rules: CurrentRules,
     ):
         self.map = map
+        self.rules = rules
         self._store = store
         self._feed = feed
-        self._never_dig = NEVER_DIG.union(never_dig)
-        self._dig_in_chunks = dig_in_chunks
         self._turtles = {state.id: self._turtle(state) for state in store.states()}
 
     def __iter__(self) -> Iterator[Turtle]:
@@ -434,4 +477,4 @@ class Fleet:
         return self._turtles[id]
 
     def _turtle(self, state: State) -> Turtle:
-        return Turtle(state, self._store, self.map, self._feed, self._never_dig, self._dig_in_chunks)
+        return Turtle(state, self._store, self.map, self._feed, self.rules)

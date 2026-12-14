@@ -66,7 +66,7 @@ def leads_home(turtle: Turtle, start: Place, without: Place | None = None, digs:
     """
 
     def is_open(place: Place) -> bool:
-        if place == without:
+        if place == without or not turtle.may_enter(place):
             return False
         block = turtle.map.at(place)
         return block is None or block.is_open or (digs is not None and digs(block))
@@ -134,7 +134,11 @@ def strip(turtle: Turtle, action: Action) -> None:
 def _stand(turtle: Turtle, way: Way, digs: Digs | None) -> None:
     """Goes to where the way starts, also backward, since a turtle backs away from each log of a row that it lays."""
     goal = Position(*way.stand, way.facing)
-    steps = find_way_to_face(turtle.position, goal, lambda place: turtle.map.is_open(place) is not False)
+
+    def may_enter(place: Place) -> bool:
+        return turtle.may_enter(place) and turtle.map.is_open(place) is not False
+
+    steps = find_way_to_face(turtle.position, goal, may_enter)
     with turtle.not_looking(), suppress(Blocked):
         for step in steps or []:
             turtle.move(step)
@@ -160,6 +164,8 @@ def _place_with_a_prop(turtle: Turtle, place: Place, block: Block, digs: Digs | 
         prop, above_it = (x + ahead_x, y, z + ahead_z), (x + ahead_x, y + 1, z + ahead_z)
         way = next((way for way in _ways(turtle, place, block, digs, prop) if way.action == "place"), None)
         if way is None or not leads_home(turtle, place, digs=digs) or not leads_home(turtle, above_it):
+            continue
+        if turtle.leaves_alone(prop):
             continue
         try:
             _stand(turtle, way, digs)

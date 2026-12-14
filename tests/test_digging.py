@@ -70,14 +70,7 @@ async def test_a_dig_looks_again_before_it_trusts_the_map(control_server: Contro
 
 
 async def test_the_config_file_adds_to_what_is_never_dug(control_server: ControlServer, turtle: FakeTurtle):
-    await turtle.leave()
-    await control_server.stop()
-    with (control_server.home / "config.toml").open("a") as config:
-        config.write('never_dig = ["minecraft:bookshelf", "#minecraft:logs"]\n')
-    await control_server.start()
-    await turtle.connect()
-    await control_server.wait_for("turtle 7, online")
-
+    control_server.write_rules('never_dig = ["minecraft:bookshelf", "#minecraft:logs"]')
     turtle.blocks |= {
         (0, 64, -1): block("minecraft:bookshelf"),
         (0, 65, 0): block("minecraft:oak_log", "minecraft:logs"),
@@ -107,13 +100,7 @@ async def test_a_turtle_without_a_pickaxe_breaks_nothing_that_needs_one(
 
 
 async def test_turtles_dig_only_in_the_chunks_that_the_config_names(control_server: ControlServer, turtle: FakeTurtle):
-    await turtle.leave()
-    await control_server.stop()
-    with (control_server.home / "config.toml").open("a") as config:
-        config.write("dig_in_chunks = [[[-1, 0], [0, 1]], [[5, 5], [5, 5]]]\n")
-    await control_server.start()
-    await turtle.connect()
-    await control_server.wait_for("turtle 7, online")
+    control_server.write_rules("dig_in_chunks = [[[-1, 0], [0, 1]], [[5, 5], [5, 5]]]")
 
     async def digs_at(x: int, z: int) -> bool:
         turtle.blocks = {(x, 64, z - 1): STONE}

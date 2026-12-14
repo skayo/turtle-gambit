@@ -12,7 +12,7 @@ from scripts.put_away import put_away
 from scripts.storage import Storage
 from scripts.turn_to import turn_to
 from server.connection import CommandFailed
-from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
+from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel, why_left_alone
 from server.messages import AHEAD, Block, Place, written
 from server.placing import building_order, is_door
 from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
@@ -45,6 +45,9 @@ def build_blocks(turtle: Turtle, plan: Plan, dig: bool = False) -> str:
     """
     if turtle.home.place in plan:
         raise ScriptFailed(f"the plan has a block at {written(turtle.home.place)}, which is the turtle's home")
+    for place in _left(turtle, plan, plan):
+        if turtle.leaves_alone(place):
+            raise ScriptFailed(why_left_alone(place))
     started = time.time()
     try:
         _place_all(turtle, plan, dig)

@@ -6,7 +6,7 @@ from functools import partial
 from scripts.dig_step import INSPECT, Digs, dig_step
 from server import base
 from server.base import Stop
-from server.fleet import CannotDig, TooLittleFuel
+from server.fleet import CannotDig, LeftAlone, TooLittleFuel, why_left_alone
 from server.messages import Place, written
 from server.script import Blocked, NoWay, PlaceTaken, Turtle, carries_on
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
@@ -63,7 +63,7 @@ def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
     obstructed: set[Place] = set()
 
     def is_open(place: Place, blocks_since: float = 0) -> bool | None:
-        if place in obstructed:
+        if place in obstructed or not turtle.may_enter(place):
             return False
         seen_open = turtle.map.is_open(place, blocks_since)
         if seen_open is False and digs is not None:
@@ -120,7 +120,7 @@ def _follow(
             return tried
         try:
             take(turtle, step)
-        except CannotDig:
+        except CannotDig, LeftAlone:
             obstructed.add(place)
             return tried + 1
         except Blocked:
@@ -155,6 +155,8 @@ def _moves(way: list[Step]) -> int:
 
 def _why_there_is_no_way(turtle: Turtle, goal: Goal, digs: Digs | None) -> str:
     x, y, z = goal
+    if y is not None and not turtle.may_enter((x, y, z)):
+        return why_left_alone((x, y, z))
     block = None if y is None else turtle.map.at((x, y, z))
     if block is not None and not block.is_open:
         return f"the turtle cannot go to {_named(goal)}, where there is {block.name}"

@@ -491,6 +491,21 @@ async def test_a_turtle_goes_around_a_wall_and_home_and_is_faster_without_lookin
     assert minecraft.turtle_is_at(7, 8, -60, 4, "south")
 
 
+async def test_a_turtle_digs_its_way_around_what_turtles_leave_alone(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 10)
+    minecraft.run("fill 2 -60 0 14 -54 8 minecraft:stone")
+    minecraft.run("fill 7 -60 3 9 -58 5 minecraft:cobblestone hollow")
+    control_server.write_rules("leave_alone = [[[7, -60, 3], [9, -58, 5]]]")
+    await run(control_server, "go_to", 8, -60, 0, "dig=true")
+    assert minecraft.turtle_is_at(7, 8, -60, 0, "north")
+    shell = set(product(range(7, 10), range(-60, -57), range(3, 6))) - {(8, -59, 4)}
+    assert all(minecraft.is_block("minecraft:cobblestone", *place) for place in shell)
+    refused = await control_server.turtles("run", 7, "go_to", 8, -59, 4, "dig=true", "--wait")
+    assert "no turtle touches anything at 8 -59 4" in refused.text
+
+
 async def test_a_tunnel_goes_through_rock_and_falling_gravel(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 8, -60, 10)
     minecraft.run("fill 4 -60 2 12 -52 9 minecraft:stone")

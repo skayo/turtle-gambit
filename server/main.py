@@ -32,7 +32,7 @@ async def serve(settings: config.Config) -> None:
     database = config.home() / "turtles.db"
     feed = Feed()
     store, map = Store(database, feed), Map(database, feed)
-    fleet, jobs = Fleet(store, map, feed, settings.never_dig, settings.dig_in_chunks), Jobs(store, map, feed)
+    fleet, jobs = Fleet(store, map, feed, config.CurrentRules(settings)), Jobs(store, map, feed)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     goals = Goals(store, fleet, jobs)
     previews = Previews(fleet, jobs, goals, feed)

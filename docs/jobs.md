@@ -59,6 +59,10 @@ shafts = [[114, -40], [114, -38]]
 
 The control server reads the file anew each time it needs it, so a change takes no restart.
 
+The same goes for two rules in `config.toml`, which `README.md` shows how to write.
+`dig_in_chunks` names the only chunks that turtles dig in, and `leave_alone` the places that no turtle touches.
+After a change, `uv run turtles base` shows which ones hold.
+
 ### A mine that shows no holes
 
 A mine can have galleries that people walk through, and doors in their walls:

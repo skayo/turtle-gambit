@@ -23,10 +23,19 @@ class NotRunning(Exception):
 
 def main() -> None:
     asked = _parser().parse_args()
+    _warn_of_a_wrong_config()
     try:
         sys.exit(asked.run(asked))
     except NotRunning:
         sys.exit("The control server is not running.")
+
+
+def _warn_of_a_wrong_config() -> None:
+    """Whoever changed the file last may count on a rule that does not hold yet."""
+    try:
+        config.load()
+    except config.ConfigWrong as wrong:
+        print(f"{wrong}\nUntil that is right, the control server goes by the rules from before.", file=sys.stderr)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -44,7 +53,8 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(run=_scripts)
 
     command = commands.add_parser(
-        "base", help="show which homes are free, and where the mines are and what is dug there"
+        "base",
+        help="show which homes are free, where the mines are and what is dug there, and where turtles may not dig or go",
     )
     command.set_defaults(run=_base)
 
@@ -199,6 +209,10 @@ def _base(asked: argparse.Namespace) -> int:
         print(f"  open at each height: {', '.join(dug) or 'nothing yet'}")
     if not base["mines"]:
         print(f"no mine is written down in {base['file']} yet")
+    if base["dig_in_chunks"]:
+        print(f"turtles dig only in the chunks {', '.join(map(_from_to, base['dig_in_chunks']))}")
+    for box in base["leave_alone"]:
+        print(f"no turtle touches anything from {_from_to(box)}")
     return 0
 
 
@@ -415,6 +429,10 @@ def _held(slots: list[dict[str, Any] | None]) -> str:
 
 def _written(place: list[int]) -> str:
     return " ".join(map(str, place))
+
+
+def _from_to(corners: list[list[int]]) -> str:
+    return " to ".join(map(_written, corners))
 
 
 def _spot(position: dict[str, Any]) -> str:

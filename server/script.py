@@ -21,7 +21,7 @@ from server import config, fleet
 from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig
 from server.map import Map
-from server.messages import AIR, Block, Equipment, Move, Place, Position, Stack, failure_in
+from server.messages import AIR, Block, Box, Equipment, Move, Place, Position, Stack, failure_in
 
 # The second folder of each is for what holds something private, since the repo is public.
 FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for kind in ("scripts", "goals")}
@@ -40,9 +40,6 @@ type Kind = Literal["scripts", "goals"]
 
 CARRIES_ON = "carries_on"
 """The attribute of a script that `carries_on` marks."""
-
-type Box = tuple[Place, Place]
-"""Two opposite corners, which both belong to it."""
 
 
 def carries_on[S: Script](script: S) -> S:
@@ -150,6 +147,14 @@ class Turtle:
         """Whether something is left to dig at a place, as far as the map knows. The dig rules can rule that out."""
         block = self.map.at(place) or UNSEEN
         return not block.is_open and self._turtle.why_not_dig(block, place) is None
+
+    def leaves_alone(self, place: Place) -> bool:
+        """Whether no turtle touches anything at a place, since `leave_alone` in the config file covers it."""
+        return self._turtle.leaves_alone(place)
+
+    def may_enter(self, place: Place) -> bool:
+        """Whether the turtle may go to a place. Once it stands in one that turtles leave alone, it may go on there."""
+        return self._turtle.may_enter(place)
 
     def must_carry(self, tool: str) -> None:
         """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""
