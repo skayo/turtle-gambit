@@ -35,6 +35,19 @@ const FACING_OF_BARREL = {
   west: { x: 90, y: 270 },
 };
 const SIGN = /^(\w+):(\w+?)(_wall)?(_hanging)?_sign$/;
+const BED = /^(\w+):(\w+)_bed$/;
+const BANNER = /^\w+:\w+?(_wall)?_banner$/;
+const HEAD = /^minecraft:(\w+?)(_wall)?_(?:head|skull)$/;
+// Piglins have ears and dragons have horns, so their heads aren't a single box.
+const HEADS: Record<string, readonly [shape: string, picture: string]> = {
+  skeleton: ["skull", "skeleton/skeleton"],
+  wither_skeleton: ["skull", "skeleton/wither_skeleton"],
+  creeper: ["skull", "creeper/creeper"],
+  zombie: ["head", "zombie/zombie"],
+  player: ["head", "player/slim/steve"],
+};
+const PICTURES_OF_BANNER =
+  "minecraft:entity/banner_base+minecraft:entity/banner/base";
 /** A block that stands on the floor turns in this many steps. */
 const ROTATIONS = 16;
 const STEPS_IN_A_QUARTER = ROTATIONS / 4;
@@ -63,6 +76,22 @@ const CHAINS = [-5, 5].flatMap((x): Part[] => [
     turned: { around: [x, 0, 0], degrees: 45 },
   },
 ]);
+
+const HEAD_OF_BED: Part[] = [
+  { from: [0, 0, 7], size: [16, 16, 6], at: [0, 0] },
+  { from: [0, 0, 13], size: [3, 3, 3], at: [50, 6] },
+  { from: [13, 0, 13], size: [3, 3, 3], at: [50, 18] },
+];
+const FOOT_OF_BED: Part[] = [
+  { from: [0, 0, 7], size: [16, 16, 6], at: [0, 22] },
+  { from: [0, 13, 13], size: [3, 3, 3], at: [50, 0] },
+  { from: [13, 13, 13], size: [3, 3, 3], at: [50, 12] },
+];
+const BANNER_WITHOUT_POLE: Part[] = [
+  { from: [-10, -32, -2], size: [20, 40, 1], at: [0, 0], isDyed: true },
+  { from: [-10, -32, -1], size: [20, 2, 2], at: [0, 42] },
+];
+const SKULL: Part = { from: [-4, -8, -4], size: [8, 8, 8], at: [0, 0] };
 
 /** All but the chests are upside down, since the game turns them over. */
 const SHAPES: Record<string, Shape> = {
@@ -128,6 +157,35 @@ const SHAPES: Record<string, Shape> = {
     origin: [8, 6, 8],
     pictureHeight: 32,
   },
+  // Beds stand on their head end.
+  bed_head: { parts: HEAD_OF_BED },
+  bed_foot: { parts: FOOT_OF_BED },
+  bed: {
+    parts: [
+      ...HEAD_OF_BED,
+      ...FOOT_OF_BED.map(({ from: [x, y, z], ...rest }) => ({
+        ...rest,
+        from: [x, y + 16, z] as const,
+      })),
+    ],
+  },
+  banner: {
+    parts: [
+      ...BANNER_WITHOUT_POLE,
+      { from: [-1, -30, -1], size: [2, 42, 2], at: [44, 0] },
+    ],
+    origin: [8, 8, 8],
+    scale: 2 / 3,
+  },
+  wall_banner: {
+    parts: BANNER_WITHOUT_POLE,
+    origin: [8, 23 + 2 / 3, 15],
+    scale: 2 / 3,
+  },
+  skull: { parts: [SKULL], origin: [8, 16, 8], pictureHeight: 32 },
+  wall_skull: { parts: [SKULL], origin: [8, 12, 12], pictureHeight: 32 },
+  head: { parts: [SKULL], origin: [8, 16, 8] },
+  wall_head: { parts: [SKULL], origin: [8, 12, 12] },
 };
 
 const BLOCKS: Record<string, Json> = {
@@ -166,7 +224,11 @@ const BLOCKS: Record<string, Json> = {
 export function blocksDrawnInCode(pack: Pack): Map<string, Json> {
   const blocks = new Map(Object.entries(BLOCKS));
   for (const block of pack.blocks.keys()) {
-    const blockstate = signOf(block, pack);
+    const blockstate =
+      signOf(block, pack) ??
+      bedOf(block, pack) ??
+      bannerOf(block) ??
+      headOf(block);
     if (blockstate) blocks.set(block, blockstate);
   }
   return blocks;
@@ -174,17 +236,20 @@ export function blocksDrawnInCode(pack: Pack): Map<string, Json> {
 
 /** The models those blockstates name. */
 export function modelDrawnInCode(id: string): Model | undefined {
-  const [, name = "", step = "", picture = ""] =
+  const [, name = "", step = "", pictures = ""] =
     id.match(/^code:([a-z_]+)(\d?)\/(.+)$/) ?? [];
   // Its state doesn't say which wood it is made of.
   if (name === "barrel") {
-    return wrapped(["oak_barrel", ...(picture === "barrel" ? [] : [picture])]);
+    return wrapped([
+      "oak_barrel",
+      ...(pictures === "barrel" ? [] : [pictures]),
+    ]);
   }
   const shape = SHAPES[name];
   return (
     shape && {
       boxes: boxesOf(shape.parts, shape, (Number(step) * 360) / ROTATIONS),
-      textures: [picture],
+      textures: pictures.split("+"),
     }
   );
 }
@@ -228,43 +293,82 @@ function signOf(block: string, pack: Pack): Json | undefined {
     const shape = hanging ? "wall_hanging_sign" : "wall_sign";
     return { variants: facing(shape, picture, { x: 180 }) };
   }
-  if (!hanging) return { variants: rotated("sign", picture) };
+  if (!hanging) return { variants: rotated("sign", picture, 8) };
   return {
     variants: {
-      ...rotated("hanging_sign", picture, "attached=false,"),
-      ...rotated("attached_hanging_sign", picture, "attached=true,"),
+      ...rotated("hanging_sign", picture, 8, "attached=false,"),
+      ...rotated("attached_hanging_sign", picture, 8, "attached=true,"),
     },
   };
 }
 
+/** A bed has two blocks, and its icon shows both. */
+function bedOf(block: string, pack: Pack): Json | undefined {
+  const [, mod, color] = BED.exec(block) ?? [];
+  const picture = `${mod}:entity/bed/${color}`;
+  if (!color || !pack.hasTexture(picture)) return undefined;
+  const variants = Object.entries(TURNS).flatMap(([facing, turn]) =>
+    ["head", "foot"].map((part) => [
+      `facing=${facing},part=${part}`,
+      { model: `code:bed_${part}/${picture}`, x: 270, ...turn },
+    ]),
+  );
+  return {
+    variants: Object.fromEntries(variants),
+    icon: { model: `code:bed/${picture}`, x: 270, ...TURNS.west },
+  };
+}
+
+function bannerOf(block: string): Json | undefined {
+  const [isBanner, wall] = BANNER.exec(block) ?? [];
+  if (!isBanner) return undefined;
+  const variants = wall
+    ? facing("wall_banner", PICTURES_OF_BANNER, { x: 180 })
+    : rotated("banner", PICTURES_OF_BANNER, 8);
+  return { variants };
+}
+
+function headOf(block: string): Json | undefined {
+  const [, kind = "", wall] = HEAD.exec(block) ?? [];
+  const [shape, picture] = HEADS[kind] ?? [];
+  if (!shape) return undefined;
+  const variants = wall
+    ? facing(`wall_${shape}`, `minecraft:entity/${picture}`, { x: 180 })
+    : rotated(shape, `minecraft:entity/${picture}`, 0);
+  return { variants };
+}
+
 function facing(
   shape: string,
-  picture: string,
+  pictures: string,
   turn: { x?: number },
   state = "",
 ): Json {
   return Object.fromEntries(
     Object.entries(FROM_SOUTH).map(([facing, y]) => [
       `${state}facing=${facing}`,
-      { model: `code:${shape}/${picture}`, ...turn, y },
+      { model: `code:${shape}/${pictures}`, ...turn, y },
     ]),
   );
 }
 
-/** A blockstate turns a model by quarters, and the steps between have their own. */
-function rotated(shape: string, picture: string, state = ""): Json {
-  // An icon shows the first, so that one faces north.
-  const rotations = Array.from(
-    { length: ROTATIONS },
-    (_, i) => (i + ROTATIONS / 2) % ROTATIONS,
-  );
+/**
+ * Each step that a block on the floor can be turned by, clockwise from north. A
+ * blockstate turns by quarters, so the steps between are models of their own.
+ */
+function rotated(
+  shape: string,
+  pictures: string,
+  rotationToNorth: number,
+  state = "",
+): Json {
   return Object.fromEntries(
-    rotations.map((rotation) => [
-      `${state}rotation=${rotation}`,
+    Array.from({ length: ROTATIONS }, (_, steps) => [
+      `${state}rotation=${(rotationToNorth + steps) % ROTATIONS}`,
       {
-        model: `code:${shape}${rotation % STEPS_IN_A_QUARTER}/${picture}`,
+        model: `code:${shape}${steps % STEPS_IN_A_QUARTER}/${pictures}`,
         x: 180,
-        y: Math.floor(rotation / STEPS_IN_A_QUARTER) * 90,
+        y: 180 + Math.floor(steps / STEPS_IN_A_QUARTER) * 90,
       },
     ]),
   );

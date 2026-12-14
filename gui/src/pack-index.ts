@@ -26,8 +26,8 @@ export type PackIndex = {
   names: Record<string, string>;
   /** Each flat item's picture, on the sheet of items. */
   items: Record<string, Tile>;
-  /** The model of each item that looks like a small block, and its quarters. */
-  blockItems: Record<string, readonly [model: number, quarters: number]>;
+  /** The model of each item that looks like a small block, and how it's turned. */
+  blockItems: Record<string, readonly [model: number, y: number, x?: number]>;
   /** The models of what a turtle carries, apart from flat items. */
   upgrades: Record<string, { left: number; right: number }>;
   /** Each block's rules, and then the models that those number from 0. */

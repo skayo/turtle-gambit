@@ -108,8 +108,12 @@ for (const [model, { parent, ...own }] of pack.models) {
   const item = model.replace(":item/", ":");
   if (item === model || !gameNameOf(item)) continue;
   const layers = layersOf(pack, item);
+  const icon = drawnInCode.get(item)?.icon;
   if (layers.length > 0) layersByItem.set(item, layers);
-  else if (!drawnInCode.has(item)) {
+  else if (icon) {
+    const { x = 0, y = 0 } = icon;
+    blockItems[item] = [models.numberOf(icon.model), y / 90, x / 90];
+  } else if (!drawnInCode.has(item)) {
     const isOnlyItsParent = parent && Object.keys(own).length === 0;
     const drawn = isOnlyItsParent ? withNamespace(parent) : model;
     blockItems[item] = [models.numberOf(drawn), guiTurnOf(pack, model)];

@@ -15,9 +15,29 @@ const FIXED: Record<string, Point> = {
   "minecraft:attached_pumpkin_stem": rgb(0xe0c71c),
 };
 
+const DYES: Record<string, Point> = {
+  white: rgb(0xf9fffe),
+  orange: rgb(0xf9801d),
+  magenta: rgb(0xc74ebd),
+  light_blue: rgb(0x3ab3da),
+  yellow: rgb(0xfed83d),
+  lime: rgb(0x80c71f),
+  pink: rgb(0xf38baa),
+  gray: rgb(0x474f52),
+  light_gray: rgb(0x9d9d97),
+  cyan: rgb(0x169c9c),
+  purple: rgb(0x8932b8),
+  blue: rgb(0x3c44aa),
+  brown: rgb(0x835432),
+  green: rgb(0x5e7c16),
+  red: rgb(0xb02e26),
+  black: rgb(0x1d1d21),
+};
+
 /** The color of a block's gray pictures. */
 export function tintOf({ name, state }: Block): Point {
-  const fixed = FIXED[name];
+  const fixed =
+    FIXED[name] ?? DYES[/:(\w+?)(_wall)?_banner$/.exec(name)?.[1] ?? ""];
   if (fixed) return fixed;
   if (name === "minecraft:redstone_wire") return wire(Number(state.power ?? 0));
   if (/_stem$/.test(name) && "age" in state) return stem(Number(state.age));

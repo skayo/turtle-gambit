@@ -80,8 +80,8 @@ export class BlockShapes {
   /** An item's small block, turned as it lies in an inventory, if it has one. */
   asItem(id: string): readonly Quad[] {
     const block = { name: id, state: {} };
-    const [model = -1, y = 0] = this.index.blockItems[id] ?? [];
-    const own = this.model(model, { y }, tintOf(block));
+    const [model = -1, y = 0, x = 0] = this.index.blockItems[id] ?? [];
+    const own = this.model(model, { x, y }, tintOf(block));
     return own.length > 0 ? own : this.alone(block);
   }
 

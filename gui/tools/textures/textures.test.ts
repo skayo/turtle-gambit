@@ -256,6 +256,76 @@ test("a standing sign turns in 16 steps, from south by way of west", () => {
   );
 });
 
+test("a bed stands on four legs, with its head where it faces", () => {
+  const pack = packOfBlocks(["plum_bed"], ["entity/bed/plum"]);
+  const partOf = (part: string) =>
+    facesOf(pack, "mod:plum_bed", { facing: "east", part });
+  const legsOf = (part: string) => partOf(part).slice(6);
+
+  assert.deepEqual(reachOf(partOf("head"), 1), [-8, 1]);
+  assert.deepEqual(reachOf(legsOf("head"), 1), [-8, -5]);
+  assert.deepEqual(reachOf(legsOf("head"), 0), [5, 8]);
+  assert.deepEqual(reachOf(legsOf("foot"), 0), [-8, -5]);
+  assert.deepEqual(reachOf(legsOf("foot"), 2), [-8, 8]);
+});
+
+test("the icon of a bed shows both of its blocks", () => {
+  const pack = packOfBlocks(["plum_bed"], ["entity/bed/plum"]);
+  const { icon } = blocksDrawnInCode(pack).get("mod:plum_bed");
+  const turn = { x: icon.x / 90, y: icon.y / 90 };
+  const quads = quadsOf(modelOf(pack, icon.model).boxes, [WHITE], turn);
+  const [start, end] = reachOf(quads, 0);
+
+  assert.equal(end - start, 32);
+});
+
+test("a banner reaches two blocks up from the floor, and one down a wall", () => {
+  const pack = packOfBlocks(["red_banner", "red_wall_banner"], []);
+  const standing = facesOf(pack, "mod:red_banner", { rotation: 0 });
+  const hanging = facesOf(pack, "mod:red_wall_banner", { facing: "south" });
+
+  assert.deepEqual(reachOf(standing, 1), [-8, 21.3]);
+  assert.deepEqual(reachOf(hanging, 1), [-21, 5.7]);
+  assert.deepEqual(reachOf(hanging, 2), [-7.7, -5.7]);
+});
+
+test("only the cloth of a banner is colored in", () => {
+  const { rules, models } = rulesOf(
+    blocksDrawnInCode(packOfBlocks(["red_banner"], [])).get("mod:red_banner"),
+  );
+  assert.ok("variants" in rules);
+  const { boxes, textures } = modelOf(packOf({}, []), models[0] ?? "");
+  const looks = boxes.map(({ faces: [face] }) => [
+    textures[face?.[1] ?? -1],
+    face?.[3],
+  ]);
+
+  assert.deepEqual(looks, [
+    ["minecraft:entity/banner/base", true],
+    ["minecraft:entity/banner_base", false],
+    ["minecraft:entity/banner_base", false],
+  ]);
+});
+
+test("a head lies in the middle of the floor, or hangs on a wall", () => {
+  const pack = packOf(
+    {
+      "assets/minecraft/blockstates/zombie_head": {},
+      "assets/minecraft/blockstates/skeleton_wall_skull": {},
+    },
+    [],
+  );
+  const lying = facesOf(pack, "minecraft:zombie_head", { rotation: 4 });
+  const hanging = facesOf(pack, "minecraft:skeleton_wall_skull", {
+    facing: "east",
+  });
+
+  assert.deepEqual(reachOf(lying, 0), [-4, 4]);
+  assert.deepEqual(reachOf(lying, 1), [-8, 0]);
+  assert.deepEqual(reachOf(hanging, 0), [-8, 0]);
+  assert.deepEqual(reachOf(hanging, 1), [-4, 4]);
+});
+
 test("a block that is only called a sign keeps its own model", () => {
   const blocks = blocksDrawnInCode(
     packOfBlocks(["ash_sign", "neon_sign"], ["entity/signs/ash"]),
