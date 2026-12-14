@@ -1,7 +1,7 @@
 # Testing
 
-- `uv run pytest` runs the control server, the command line tool, and the scripts with a pretend turtle, in about 4 minutes.
-- `uv run pytest -m minecraft` runs real turtles on a private Minecraft server, in about 14 minutes.
+- `uv run pytest` runs the control server, the command line tool, and the scripts with a pretend turtle, in about 9 minutes.
+- `uv run pytest -m minecraft` runs real turtles on a private Minecraft server, in about 23 minutes.
   It crashes, restarts, and unloads that server while the turtles work, and checks where each one stands.
 - `uv run pyright` and `uv run ruff check` must pass, and `uv run ruff format` sets the layout.
 - In `gui/`, `npm test`, `npm run typecheck`, and `npm run lint` check the GUI, and `npm run format` sets its layout.
