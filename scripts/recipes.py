@@ -35,6 +35,7 @@ def recipe(*rows: str, makes: int = 1, at_once: int = 64, **items: str) -> Recip
 SMELTED_FROM = {
     "stone": "cobblestone",
     "smooth_stone": "stone",
+    "brick": "clay_ball",
     "glass": "sand",
     "iron_ingot": "raw_iron",
     "gold_ingot": "raw_gold",
@@ -52,6 +53,7 @@ RECIPES = {
     "chest": recipe("PPP", "P P", "PPP", P="WOOD_planks"),
     "barrel": recipe("PSP", "P P", "PSP", P="WOOD_planks", S="WOOD_slab"),
     "ladder": recipe("S S", "SSS", "S S", S="stick", makes=3),
+    "lever": recipe("S", "C", S="stick", C="cobblestone"),
     "torch": recipe("C", "S", C="coal", S="stick", makes=4),
     "lantern": recipe("NNN", "NTN", "NNN", N="iron_nugget", T="torch"),
     "iron_nugget": recipe("I", I="iron_ingot", makes=9),
@@ -60,9 +62,12 @@ RECIPES = {
     "hopper": recipe("I I", "ICI", " I ", I="iron_ingot", C="chest"),
     "furnace": recipe("CCC", "C C", "CCC", C="cobblestone"),
     "stone_bricks": recipe("SS", "SS", S="stone", makes=4),
+    "flower_pot": recipe("B B", " B ", B="brick"),
     "glass_pane": recipe("GGG", "GGG", G="glass", makes=16),
     "paper": recipe("SSS", S="sugar_cane", makes=3),
     "redstone_block": recipe("RRR", "RRR", "RRR", R="redstone"),
+    "redstone_torch": recipe("R", "S", R="redstone", S="stick"),
+    "comparator": recipe(" T ", "TQT", "SSS", T="redstone_torch", Q="quartz", S="stone"),
     "observer": recipe("CCC", "RRQ", "CCC", C="cobblestone", R="redstone", Q="quartz"),
     "piston": recipe("PPP", "CIC", "CRC", P="WOOD_planks", C="cobblestone", I="iron_ingot", R="redstone"),
     "dripstone_block": recipe("DD", "DD", D="pointed_dripstone"),
@@ -257,6 +262,19 @@ RECIPES = {
         A="alltheores:aluminum_ingot",
         P="piston",
         D="pointed_dripstone",
+    ),
+    "sophisticatedstorage:barrel": recipe("PSP", "PLP", "PSP", P="spruce_planks", S="spruce_slab", L="lever"),
+    "sophisticatedstorage:spruce_storage_connector": recipe("SPS", "PSP", "SPS", S="stick", P="spruce_planks", makes=4),
+    "sophisticatedstorage:controller": recipe(
+        "SCS", "PBP", "SCS", S="stone", C="comparator", P="WOOD_planks", B="sophisticatedstorage:barrel"
+    ),
+    "botanypots:stone_bricks_botany_pot": recipe("S S", "SPS", " S ", S="stone_bricks", P="flower_pot"),
+    "botanypots:stone_bricks_hopper_botany_pot": recipe("HP", H="hopper", P="botanypots:stone_bricks_botany_pot"),
+    "red_wool": recipe("DW", D="red_dye", W="white_wool"),
+    "mysticalagriculture:infusion_altar": recipe("GWG", " S ", "SSS", G="gold_ingot", W="red_wool", S="stone"),
+    "mysticalagriculture:infusion_pedestal": recipe("GWG", " S ", " S ", G="gold_ingot", W="red_wool", S="stone"),
+    "mysticalagriculture:inferium_seeds": recipe(
+        "EEE", "EWE", "EEE", E="mysticalagriculture:inferium_essence", W="wheat_seeds"
     ),
 }
 
