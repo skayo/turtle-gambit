@@ -8,7 +8,7 @@ Built so far:
 - the map, the dig rules, and the fuel rule
 - scripts that run as jobs, and goals that several turtles share
 - a storage at home, and trips home to empty and refuel a turtle
-- a strip mine, a quarry, and a mine that digs only the ores someone names
+- a strip mine, a quarry, a mine that digs only the ores someone names, and one that leaves no holes
 - a turtle that sets up another one
 - a turtle that keeps cutting and planting trees
 - a turtle that surveys land

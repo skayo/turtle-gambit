@@ -14,8 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from server.messages import Block, written
+from server.messages import Block, Place, written
 from server.plan import Plan, write_plan
+from server.way import around
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
 from tests.test_goals import goal_says
@@ -561,6 +562,51 @@ async def test_a_turtle_brings_home_only_the_ores_it_is_told_to(control_server: 
     assert (held["minecraft:diamond"], held["minecraft:raw_gold"]) == (diamonds, gold)
     assert held["minecraft:raw_iron"] < iron / 2
     assert held["minecraft:cobbled_deepslate"] < 5 * (diamonds + gold)
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+    assert_map_matches(control_server, minecraft)
+
+
+@has_scanners
+async def test_a_turtle_mines_from_a_door_and_leaves_no_hole(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 6, -38, 4, scans=True)
+    build_storage(minecraft, 6, -38, 5)
+    minecraft.run("item replace block 5 -38 5 container.0 with minecraft:coal 64")
+    for slot in range(1, 4):
+        minecraft.run(f"item replace block 5 -38 5 container.{slot} with minecraft:cobblestone 64")
+    minecraft.run("fill 0 -60 0 30 -40 24 minecraft:deepslate")
+    chance = random.Random(4)
+    for _ in range(50):
+        x, y, z = chance.randrange(6, 24), chance.randrange(-58, -44), chance.randrange(1, 13)
+        ore = chance.choice(["deepslate_iron_ore", "deepslate_gold_ore", "deepslate_diamond_ore", "tuff"])
+        minecraft.run(f"fill {x} {y} {z} {x + 1} {y + chance.randrange(2)} {z + chance.randrange(2)} minecraft:{ore}")
+    # A shaft, and a gallery with a door in its south wall.
+    minecraft.run("fill 8 -51 4 8 -39 4 minecraft:air")
+    minecraft.run("fill 6 -51 3 18 -49 5 minecraft:air")
+    rooms = {(x, y, z) for x in range(6, 19) for y in range(-51, -48) for z in range(3, 6)}
+    rooms |= {(8, y, 4) for y in range(-48, -38)}
+    door = 12, -50, 5
+    control_server.write_base(
+        "[mines.hill]\ncorners = [[2, 1], [24, 13]]\ntop = -42\nshafts = [[8, 4]]\n"
+        f'doors = [[{", ".join(map(str, door))}, "south"]]\n'
+    )
+
+    rock = [(x, y, z) for x in range(2, 25) for y in range(-58, -41) for z in range(1, 14)]
+    shown = {place for room in rooms for place in around(room)}
+
+    def left(ore: str) -> set[Place]:
+        return {place for place in rock if minecraft.is_block(f"minecraft:deepslate_{ore}_ore", *place)}
+
+    in_the_walls = left("diamond") & shown
+    minecraft.run("tick rate 200")
+    await run(control_server, "scan_from", "[[6,-50,3],[18,-50,3],[6,-50,5],[18,-50,5]]")
+    await control_server.turtles("goal", "mine_from_doors", "hill", '["diamond", "gold"]')
+    await goal_says(control_server, "1 job done, done at", seconds=240)
+    assert minecraft.turtle_is_at(7, 6, -38, 4, "north")
+    assert left("diamond") == in_the_walls
+    assert left("gold") <= shown
+    assert [place for place in rock if minecraft.is_block("minecraft:air", *place) and place not in rooms] == []
+    held = await stored(control_server)
+    assert held["minecraft:diamond"] > 20
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
     assert_map_matches(control_server, minecraft)
 

@@ -86,6 +86,11 @@ class Block(Struct, frozen=True):
         return self.name in ALWAYS_IN_WATER or self.state.get("waterlogged") is True
 
     @property
+    def spills(self) -> bool:
+        """Whether water or lava runs out of it into a hole beside it."""
+        return self.is_in_water or (self.is_open and "level" in self.state)
+
+    @property
     def is_turtle(self) -> bool:
         return "computercraft:turtle" in self.tags
 

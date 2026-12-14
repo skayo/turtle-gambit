@@ -274,9 +274,12 @@ class Turtle:
             self._looks_around = before
 
     @contextmanager
-    def keeping_a_way_out(self) -> Generator[None]:
-        """Within this, a dig raises InventoryFull while there is still room to dig through gravel that fell behind it."""
-        before, self._keeps_a_way_out = self._keeps_a_way_out, True
+    def keeping_a_way_out(self, keeps: bool = True) -> Generator[None]:
+        """Within this, a dig raises InventoryFull while there is still room to dig through gravel that fell behind it.
+
+        On the way out itself, `keeps=False` lets the turtle use that room.
+        """
+        before, self._keeps_a_way_out = self._keeps_a_way_out, keeps
         try:
             yield
         finally:

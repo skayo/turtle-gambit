@@ -54,3 +54,22 @@ shafts = [[114, -40], [114, -38]]
   A turtle takes the one nearest to its home, so give turtles that work at the same time one each.
 
 The control server reads the file anew each time it needs it, so a change takes no restart.
+
+### A mine that shows no holes
+
+A mine can have galleries that people walk through, and doors in their walls:
+
+```toml
+[mines.hill]
+corners = [[90, -60], [137, -13]]
+top = 40
+shafts = [[114, -40], [114, -38]]
+doors = [[112, 30, -44, "north"], [112, 30, -34, "south"]]
+```
+
+- Each door is the place where a turtle stands to go into the rock, and the way that it faces there.
+- The goal `mine_from_doors` has turtles dig only behind these doors, and close every hole again as they leave it.
+- Each ore belongs to the door that is nearest to it, and each door to the shaft that is.
+  So with a shaft and doors of its own, no turtle gets in the way of another.
+- A turtle digs up to 12 blocks sideways from a door, and 8 up and down.
+- With doors, no turtle digs its way through the mine, so build the shafts and the galleries before you write the doors down.

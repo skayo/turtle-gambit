@@ -158,3 +158,28 @@ async def test_one_command_shows_which_homes_are_free_and_what_is_dug(
     control_server.write_base("homes = 3")
     wrong = await control_server.turtles("base")
     assert wrong.text == f"{control_server.home}/base.toml is wrong: Expected `array`, got `int` - at `$.homes`"
+
+
+DOORS = [[-5, 30, -3, "north"], [4, 30, -3, "north"], [-5, 30, 5, "south"], [4, 13, 5, "south"]]
+WITH_DOORS = msgspec.convert({"mines": {"hill": MINE | {"doors": DOORS}}}, Base)
+
+
+def test_in_a_mine_with_doors_a_turtle_digs_nowhere_on_its_way():
+    ways = [(HOME, (-5, 30, -3)), ((-5, 30, -3), HOME), ((-5, 30, -3), (-5, 30, 5))]
+    assert not any(stop.digs for here, goal in ways for stop in WITH_DOORS.stops(here, goal, HOME))
+
+
+def test_each_place_belongs_to_the_nearest_door_and_each_door_to_the_nearest_shaft():
+    mine = WITH_DOORS.mine("hill")
+    north_west, north_east, south_west, south_east = mine.doors
+    assert mine.door_of((-9, 38, -12)) == north_west
+    assert mine.door_of((1, 30, -12)) == north_east
+    assert mine.door_of((4, 20, 9)) == south_east
+    # A turtle's own doors come first, and then those of turtles that may not be there.
+    assert mine.doors_of(HOME) == [north_west, south_west, north_east, south_east]
+    assert mine.doors_of((9, 64, 0)) == [north_east, south_east, north_west, south_west]
+
+
+def test_a_door_may_not_lead_out_of_the_mine():
+    with pytest.raises(msgspec.ValidationError, match="the door at 10 30 0 leads out of the mine"):
+        msgspec.convert({"mines": {"hill": MINE | {"doors": [[10, 30, 0, "east"]]}}}, Base)

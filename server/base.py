@@ -8,7 +8,7 @@ from typing import Annotated, NamedTuple
 from msgspec import Meta, Struct, ValidationError, convert
 
 from server import config
-from server.messages import Place, written
+from server.messages import Facing, Place, Position, written
 from server.script import ScriptFailed
 from server.way import Goal
 
@@ -25,16 +25,39 @@ LOWEST = -59
 PART = 24
 
 
+class Door(NamedTuple):
+    """Where a turtle stands to go into the rock, and which way it faces there."""
+
+    x: int
+    y: int
+    z: int
+    facing: Facing
+
+    @property
+    def place(self) -> Place:
+        return self.x, self.y, self.z
+
+    @property
+    def behind(self) -> Place:
+        """The rock right behind it, which is closed whenever no turtle is in there."""
+        return Position(*self).beside("front")
+
+
 class Mine(Struct, frozen=True, forbid_unknown_fields=True):
     corners: tuple[Column, Column]
     top: int
     """Nothing above this height is dug, apart from the shafts."""
     shafts: Annotated[tuple[Column, ...], Meta(min_length=1)]
+    doors: tuple[Door, ...] = ()
+    """With any, turtles dig only behind these, and leave the shafts and whatever is built there alone."""
 
     def __post_init__(self) -> None:
         for x, z in self.shafts:
             if not self.covers((x, self.top, z)):
                 raise ValueError(f"the shaft at {x} {z} is outside the corners")
+        for door in self.doors:
+            if not self.covers(door.behind):
+                raise ValueError(f"the door at {written(door.place)} leads out of the mine")
 
     @property
     def area(self) -> tuple[int, int, int, int]:
@@ -67,6 +90,19 @@ class Mine(Struct, frozen=True, forbid_unknown_fields=True):
         """Whether a turtle with this home is in the mine there, in one of its shafts, or in a vein that leads out."""
         x, y, z = place
         return self.covers(place, REACH) or ((x, z) in self.shafts and y < home[1])
+
+    def door_of(self, place: Place) -> Door:
+        """The door whose turtle digs at a place, which is the nearest one. So no two turtles meet in the rock."""
+        return min(self.doors, key=lambda door: _squared(door.place, place))
+
+    def doors_of(self, home: Place) -> list[Door]:
+        """The doors of the turtle with this home, which are nearer to its shaft than to any other, then the rest."""
+        own = self.shaft_of(home)
+
+        def is_anothers(door: Door) -> bool:
+            return min(self.shafts, key=lambda shaft: _squared((*shaft, 0), (door.x, door.z, 0))) != own
+
+        return sorted(self.doors, key=is_anothers)
 
     def shaft_of(self, home: Place) -> Column:
         """The shaft that a turtle with this home uses. Homes side by side can each have one, so that nobody meets."""
@@ -103,19 +139,19 @@ class Base(Struct, frozen=True, forbid_unknown_fields=True):
         around_both = self.mine_at(home, here, goal)
         left, entered = around_both or self.mine_at(home, here), around_both or self.mine_at(home, goal)
         if left is entered and (left is None or max(here[1], goal[1]) <= left.top):
-            return [Stop(goal, digs=True)]
+            return [Stop(goal, digs=left is None or not left.doors)]
         stops: list[Stop] = []
         if left is not None:
             x, z = left.shaft_of(home)
-            stops.append(Stop((x, here[1], z), digs=True))
+            stops.append(Stop((x, here[1], z), digs=not left.doors))
             if left is not entered:
-                stops.append(Stop((x, max(home[1] - 1, left.top), z), digs=True))
+                stops.append(Stop((x, max(home[1] - 1, left.top), z), digs=not left.doors))
         if entered is not None:
             x, z = entered.shaft_of(home)
             if left is not entered:
                 stops.append(Stop((x, None, z), digs=False))
-            stops.append(Stop((x, goal[1], z), digs=True))
-        return [*stops, Stop(goal, digs=entered is not None)]
+            stops.append(Stop((x, goal[1], z), digs=not entered.doors))
+        return [*stops, Stop(goal, digs=entered is not None and not entered.doors)]
 
 
 def path() -> Path:
@@ -138,3 +174,8 @@ def mine_around(*places: Place) -> Mine:
         if all(map(mine.covers, places)):
             return mine
     raise ScriptFailed(f"no mine in {path()} holds {' and '.join(map(written, places))}")
+
+
+def _squared(one: Place, other: Place) -> int:
+    """How far apart two places are in a straight line, squared."""
+    return sum((a - b) ** 2 for a, b in zip(one, other, strict=True))

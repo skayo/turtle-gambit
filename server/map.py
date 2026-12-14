@@ -68,6 +68,14 @@ class Map:
             return True
         return False if seen >= blocks_since else None
 
+    def between(self, low: Place, high: Place) -> dict[Place, Block]:
+        """The block at every place between two corners, themselves included, where a turtle has looked."""
+        with self._lock:
+            rows = self._db.execute(f"SELECT x, y, z, block, state FROM map WHERE {BETWEEN}", _bounds(low, high))
+            return {
+                (x, y, z): Block(name, msgspec.json.decode(state), self._tags[name]) for x, y, z, name, state in rows
+            }
+
     def ores(self, low: Place, high: Place, kinds: Collection[str] | None = None) -> list[Place]:
         """Every place between two corners, themselves included, where a turtle last saw ore.
 
