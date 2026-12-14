@@ -1,5 +1,5 @@
 import { PNG } from "pngjs";
-import { CLEAR, HOLES, OPAQUE } from "../../src/shape.ts";
+import { CLEAR, HOLES, OPAQUE, type Point } from "../../src/shape.ts";
 import type { Json } from "./pack.ts";
 
 export const TILE_SIZE = 16;
@@ -142,6 +142,12 @@ export function isGray({ data }: Picture): boolean {
     if (isColored && opacity > 0) return false;
   }
   return true;
+}
+
+/** A gray picture in some color. */
+export function coloredIn(picture: Picture, color: Point): Picture {
+  const data = picture.data.map((value, i) => value * (color[i % 4] ?? 1));
+  return { ...picture, data };
 }
 
 export function draw(onto: Picture, picture: Picture, x: number, y: number) {

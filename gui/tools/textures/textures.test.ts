@@ -24,6 +24,7 @@ import { joinsUp, splitCables } from "./joining.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
+  coloredIn,
   decode,
   framesOf,
   isGray,
@@ -767,4 +768,15 @@ test("only a gray picture is meant to be colored in", () => {
   assert.equal(isGray(colored(ROCK)), true);
   assert.equal(isGray(colored(FLECK)), false);
   assert.equal(isGray(colored([...FLECK, 0])), true);
+});
+
+test("a picture is colored in without losing its holes", () => {
+  const [LEAF, HOLE] = [
+    [200, 200, 200],
+    [100, 100, 100, 0],
+  ];
+  const plant = decode(pngOf(2, 1, (x) => (x === 0 ? LEAF : HOLE)));
+  const { data } = coloredIn(plant, [0.5, 1, 0]);
+
+  assert.deepEqual([...data], [100, 200, 0, 255, 50, 100, 0, 0]);
 });

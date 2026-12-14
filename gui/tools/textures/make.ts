@@ -12,6 +12,7 @@ import type {
   PackIndex,
 } from "../../src/pack-index.ts";
 import type { Box, BoxFace, Patch, Tile } from "../../src/shape.ts";
+import { tintOf } from "../../src/tints.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
@@ -22,6 +23,7 @@ import { Pack, withNamespace } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
 import {
   blank,
+  coloredIn,
   decode,
   type Frame,
   framesOf,
@@ -209,11 +211,15 @@ for (const [block, { still, flowing }] of liquidBlocks) {
 const itemSheet = new Sheet();
 const items: PackIndex["items"] = {};
 for (const [item, layers] of layersByItem) {
-  const place = itemSheet.add(layers.join(" "), () => [
-    layers
+  // A block that takes a color, such as grass, has a gray icon as well.
+  const isBlock = pack.blocks.has(item);
+  const color = isBlock ? tintOf({ name: item, state: {} }) : undefined;
+  const place = itemSheet.add([...layers, ...(color ?? [])].join(" "), () => {
+    const icon = layers
       .map((layer) => toTile(framesIn(layer)[0].picture, TILE_SIZE))
-      .reduce(over),
-  ]);
+      .reduce(over);
+    return [color && isGray(icon) ? coloredIn(icon, color) : icon];
+  });
   items[item] = [...place, 0];
 }
 
