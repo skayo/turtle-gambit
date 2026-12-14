@@ -16,7 +16,7 @@ from server.jobs import Jobs
 from server.messages import Position
 from server.plan import checked, read_plan
 from server.previews import Previews, Shown
-from server.script import JobRefused, ScriptFailed, describe
+from server.script import JobRefused, ScriptFailed, describe, lacking
 from server.store import Choice, Store
 
 
@@ -168,7 +168,9 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
         without = request.query.getall("without", [])
         blocks = read_plan(request.match_info["plan"]).items()
         plan = {(x + a, y + b, z + c): block for (a, b, c), block in blocks if block.name not in without}
-        return _json({"check": await asyncio.to_thread(checked, plan, fleet.map), "stock": store.stock()})
+        check, stock = await asyncio.to_thread(checked, plan, fleet.map), store.stock()
+        to_gather = await asyncio.to_thread(lacking, check.needed, stock.counts if stock else {})
+        return _json({"check": check, "stock": stock, "to_gather": to_gather})
 
     async def find(request: web.Request) -> web.Response:
         homes = [turtle.state.home.place for turtle in fleet if turtle.state.home is not None]

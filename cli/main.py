@@ -11,7 +11,6 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from cli.drawing import TURTLE, drawn, key
-from scripts.craft import Lacking, steps_to_have
 from server import config
 from server.messages import Place, failure_in
 
@@ -503,7 +502,7 @@ def _map(asked: argparse.Namespace) -> int:
 def _check(asked: argparse.Namespace) -> int:
     where = {"x": asked.x, "y": asked.y, "z": asked.z, "without": asked.without}
     answer = _request("GET", f"/plans/{quote(asked.plan, safe='')}?{urlencode(where, doseq=True)}")
-    check, stock = answer["check"], answer["stock"]
+    check, stock, to_gather = answer["check"], answer["stock"], answer["to_gather"]
     missing = sum(map(len, check["missing"].values()))
     print(f"{check['blocks'] - missing} of {check['blocks']} blocks are in place")
     for what, blocks in {
@@ -519,12 +518,10 @@ def _check(asked: argparse.Namespace) -> int:
         print("no turtle has counted the storage yet, so this takes:")
         return _print_stacks(check["needed"])
     counted = f"when turtle {stock['turtle']} counted it at {_time(stock['counted'])}"
-    try:
-        steps_to_have(check["needed"], Counter(stock["counts"]))
-    except Lacking as lack:
+    if to_gather:
         print(f"left to gather, after what the storage held {counted}:")
-        return _print_stacks(lack.missing)
-    print(f"the storage held all that it takes {counted}")
+        return _print_stacks(to_gather)
+    print(f"turtles have or make all that it takes, by what the storage held {counted}")
     return 1
 
 
