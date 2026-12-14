@@ -63,8 +63,12 @@ test("a block is left to place until it's there, in whatever state", () => {
   assert.equal(work.blockFor(at(4)), null);
   see(at(3), STONE);
   assert.equal(work.blockFor(at(3)), LANTERN);
-  see(at(3), block("minecraft:lantern", { hanging: false }));
-  assert.equal(work.blockFor(at(3)), null);
+  for (const name of ["minecraft:lantern", "amendments:wall_lantern"]) {
+    see(at(3), null);
+    assert.equal(work.blockFor(at(3)), LANTERN);
+    see(at(3), block(name, { hanging: false }));
+    assert.equal(work.blockFor(at(3)), null);
+  }
 });
 
 test("where a block goes, digging out what's there isn't all of it", () => {

@@ -116,6 +116,8 @@ Some blocks need more than that:
 - Kelp is in the way of a block and of a turtle.
   A turtle digs it out of the water and gets one kelp, and can then place a block there.
 - A log is stripped by placing with an axe selected, ahead or below, and lies the same way afterwards.
+- In the pack, a lantern whose clicked block is beside it hangs on that wall, and is then a block of its own, such as `amendments:wall_lantern`.
+  One that should hang from above needs the turtle right below it.
 
 ## Telling blocks apart
 

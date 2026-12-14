@@ -1,3 +1,4 @@
+import { offTheWall } from "./names.ts";
 import { isIn, placesIn, type Region } from "./region.ts";
 import type { SeenWorld, Sight } from "./seen-world.ts";
 import { type Block, keyOf, type Position } from "./world.ts";
@@ -57,8 +58,11 @@ export class WorkLeft {
   /** The block that's still to be placed somewhere, if there is one. */
   blockFor(position: Position): Block | null {
     const block = this.planned.get(keyOf(position));
-    const isThere = this.seen.blockAt(position)?.name === block?.name;
-    return block && !isThere ? block : null;
+    const there = this.seen.blockAt(position);
+    if (!block) return null;
+    // One that came out on a wall counts too.
+    const isThere = there && offTheWall(there.name) === offTheWall(block.name);
+    return isThere ? null : block;
   }
 
   /** Whether a block is meant to go to a place, also if it's there already. */

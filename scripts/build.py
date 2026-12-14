@@ -275,7 +275,7 @@ def _report(turtle: Turtle, plan: Plan, started: float) -> str:
     different: defaultdict[str, list[Place]] = defaultdict(list)
     for place, block in plan.items():
         if how := difference(turtle.map, plan, place):
-            different[f"{block.name} with {how}"].append(place)
+            different[f"{block.name} {how}"].append(place)
     if not different:
         return in_place
     count = sum(map(len, different.values()))

@@ -6,7 +6,7 @@ from typing import Any
 from server.fleet import PLACINGS
 from server.messages import Block, Place
 from server.placing import building_order, ways_to_place
-from server.plan import Plan, write_plan
+from server.plan import Plan, items_for, write_plan
 from tests.conftest import SCANNER, Command, ControlServer, FakeTurtle
 from tests.test_digging import block as seen
 from tests.test_previews import shown_blocks
@@ -58,6 +58,42 @@ async def test_a_turtle_builds_a_wall_and_comes_home(control_server: ControlServ
     await run(control_server, "fill", "stone", 5, 64, -5, 5, 66, 0)
     assert len(built(turtle)) == 18
     assert site.held()["minecraft:stone"] == 2
+
+
+class SiteWithAmendments(Site):
+    """Where a lantern that is placed against a wall hangs on it, as with the mod Amendments."""
+
+    def __call__(self, command: Command) -> dict[str, Any] | None:
+        answer = super().__call__(command)
+        if command["action"] == "place" and self._turtle.position:
+            placed = self._turtle.blocks[self._turtle.position.beside("front")]
+            if placed["name"] == "minecraft:lantern":
+                placed["name"] = "amendments:wall_lantern"
+        return answer
+
+
+async def test_a_lantern_that_comes_out_on_a_wall_counts_as_placed(control_server: ControlServer, turtle: FakeTurtle):
+    # A turtle gets only to its side, since there is a block above it and one below.
+    nook = {place: block("stone") for place in [(0, 0, 0), (1, 1, 0), (0, 2, 0)]}
+    write_plan(control_server.home / "plans/nook.nbt", nook | {(0, 1, 0): block("lantern", hanging=True)})
+    stored = chest(stack("stone", 3), stack("lantern", 1), stack("coal", 64))
+    turtle.answers = SiteWithAmendments(turtle, {"minecraft:chest_0": stored})
+    told = await run(control_server, "build", "nook", 5, 64, -3)
+    assert told.splitlines() == [
+        "4 blocks are in place, and 1 came out different:",
+        "1 minecraft:lantern that is on a wall (one at 5 65 -3)",
+    ]
+
+
+def test_what_is_on_a_wall_takes_the_same_item():
+    for on_a_wall, item in {
+        "amendments:wall_lantern": "minecraft:lantern",
+        "amendments:everythingcopper/wall_copper_lantern": "everythingcopper:copper_lantern",
+        "minecraft:wall_torch": "minecraft:torch",
+        "minecraft:oak_wall_hanging_sign": "minecraft:oak_hanging_sign",
+        "mcwlights:wall_lantern": "mcwlights:wall_lantern",
+    }.items():
+        assert items_for(Block(on_a_wall)) == [item]
 
 
 async def test_a_plan_is_checked_against_the_map_and_the_storage(control_server: ControlServer, turtle: FakeTurtle):

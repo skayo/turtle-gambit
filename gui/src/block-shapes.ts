@@ -1,6 +1,7 @@
 import { type Choice, choicesFor, pickAt } from "./block-rules.ts";
 import { colorOf } from "./colors.ts";
 import { type Liquid, liquidFaces } from "./liquids.ts";
+import { offTheWall } from "./names.ts";
 import type { PackIndex } from "./pack-index.ts";
 import {
   DIRECTIONS,
@@ -21,6 +22,8 @@ import type { Block, Position } from "./world.ts";
 
 /** A block's parts, each a choice of models, and the shapes they've made. */
 type Look = {
+  /** The block whose pictures it has. */
+  pictured: Block;
   parts: Choice[][];
   shapes: Map<string, Shape>;
   liquid: Liquid | undefined;
@@ -51,7 +54,7 @@ export class BlockShapes {
 
   /** The game varies some blocks by where they stand, such as turning stone. */
   at(block: Block, position: Position): Shape {
-    const { parts, shapes } = this.lookOf(block);
+    const { pictured, parts, shapes } = this.lookOf(block);
     const chance = chanceAt(position);
     const picked = parts.map((choices) => pickAt(choices, chance));
     const key = parts
@@ -59,7 +62,7 @@ export class BlockShapes {
       .join();
     const known = shapes.get(key);
     if (known) return known;
-    const shape = new Shape(this.draw(block, picked));
+    const shape = new Shape(this.draw(pictured, picked));
     shapes.set(key, shape);
     return shape;
   }
@@ -126,14 +129,23 @@ export class BlockShapes {
     const known = this.lookOfBlock.get(block);
     if (known) return known;
     const key = block.name + JSON.stringify(block.state);
+    const pictured = this.picturedAs(block);
     const look = this.looks.get(key) ?? {
-      parts: this.partsOf(block),
+      pictured,
+      parts: this.partsOf(pictured),
       shapes: new Map(),
       liquid: this.liquidOf(block),
     };
     this.looks.set(key, look);
     this.lookOfBlock.set(block, look);
     return look;
+  }
+
+  /** A lantern that a mod put on a wall looks like one that hangs, if it has no pictures. */
+  private picturedAs(block: Block): Block {
+    const name = offTheWall(block.name);
+    if (this.index.blocks[block.name] || !this.index.blocks[name]) return block;
+    return { name, state: { ...block.state, hanging: true } };
   }
 
   private partsOf({ name, state }: Block): Choice[][] {

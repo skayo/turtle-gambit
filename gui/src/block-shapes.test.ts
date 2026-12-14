@@ -121,6 +121,15 @@ test("a block's state picks its picture", () => {
   assert.equal(columnOf(true), 2);
 });
 
+test("a lantern that a mod put on a wall looks like the one that hangs", () => {
+  const lamp = { ...INDEX.blocks, "a:lantern": INDEX.blocks["a:lamp"] ?? [0] };
+  const shapes = new BlockShapes({ ...INDEX, blocks: lamp });
+  const pictureOf = (name: string) =>
+    shapes.at({ name, state: { lit: true } }, ORIGIN).quads[0]?.tile[0];
+
+  assert.equal(pictureOf("amendments:a/wall_lantern"), pictureOf("a:lantern"));
+});
+
 test("a block that varies by place always looks the same in one place", () => {
   const shapes = new BlockShapes(INDEX);
   const pebble = () => ({ name: "a:pebble", state: {} });
