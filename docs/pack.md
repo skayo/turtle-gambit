@@ -87,6 +87,11 @@ These blocks go on top of each other, from the floor up:
 4. Lava from one bucket, with a block on each of its four sides and on top.
    A turtle that moves into lava destroys it.
 
+A turtle can build all of it.
+It pours the lava with `placeDown` from above, and places the Extractor with `placeUp` from right below the dripstone, so the tank goes in last.
+Trapdoors hold the lava in when they are closed too, and a person can open them later to show it.
+On a wooden deck, nothing around such a tower burned in 5 minutes with fire spreading 100 times as fast.
+
 - The Extractor costs 2 kivi, 4 aluminum ingots, a piston, a pointed dripstone, and a port, which takes a bucket and 2 aluminum nuggets.
   None of them comes from the Nether.
 - **A tank** keeps the lava that comes while no turtle does.
@@ -99,6 +104,8 @@ These blocks go on top of each other, from the floor up:
   After a restart of the pack's server, it does nothing until the first player joins.
 - A redstone signal turns it off.
 - With water in place of the lava, it makes a pointed dripstone every minute, which a turtle right below it gets.
+  The next tower takes five: one for its Extractor, and four for its block of dripstone.
+  Then a turtle takes the water out with a bucket, and pours the lava in.
 - No turtle digs the tank, the cauldron, or the Extractor.
   With `minecraft:dripstone_block` in `never_dig` in the config file, no turtle digs the dripstone either, or any other.
 - On 2026-12-13, turtles refueled this way on a private Minecraft server that ran the whole pack, and from a Small Fluid Tank on the pack's server.

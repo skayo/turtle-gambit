@@ -83,7 +83,7 @@ The first version takes 44 FE a tick, and the 50,000 FE that the controller keep
 | RS Bridge | 10 |
 | External Storage | 6 |
 
-- **Lava:** an Extractor right on top of a starter Magmator from Powah, beside the controller, makes 60 FE a tick, and nobody has to carry lava.
+- **Lava:** an Extractor right on top of a starter Magmator from Powah, which stands beside the controller or on it, makes 60 FE a tick, and nobody has to carry lava.
   That is enough for the first version with 5 disks.
   Two such pairs, each beside a controller of its own, ran a system that takes 118.
   "Lava as fuel" in `docs/pack.md` says how to build the Extractor and what stops it.

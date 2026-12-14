@@ -37,10 +37,21 @@ The control server ran them on real turtles, with a small tank and an empty seco
 - `refuel` up to 6,000 waited at 5,500 until another bucket came.
 - `refuel_with_lava` burned two buckets out of a tank that held two and a half.
 
+## A tower that a turtle builds
+
+On a private server with the whole pack, one turtle built a tower over spruce planks in 48 seconds, with copper trapdoors around the dripstone and the lava.
+
+- With the trapdoors closed, the lava stayed where it was.
+  After 5 minutes with `randomTickSpeed` at 300, there was no fire and every plank was there.
+- With them opened by command, the lava stayed too.
+- On the pack's server, a turtle built two such towers, one over a small tank and one over a starter Magmator.
+- That Magmator stands right on top of a controller of the Refined Storage system.
+  13 seconds after the controller was placed, the system held 95,474 FE, and it had held 49,994 of 50,000 before.
+
 ## Pointed dripstone
 
 `data/xycraft/recipe/extractor/pointed_dripstone.json` in `xycraft_machines-0.7.53.jar` makes one every 1,200 ticks, from a block of dripstone with water behind it.
-On the pack's server, a turtle right below the Extractor got two that way.
+On the pack's server, a turtle right below the Extractor got two that way, and later five.
 
 ## Not tried
 
