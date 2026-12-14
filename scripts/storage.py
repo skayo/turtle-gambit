@@ -1,3 +1,4 @@
+import time
 from collections import Counter
 from typing import Any
 
@@ -15,6 +16,8 @@ CONTAINERS = ("chest", "barrel", "shulker_box", "crate", "vault")
 TRASH_CAN = "item_trash_can"
 SIDES = ("bottom", "top", "front", "back", "left", "right")
 SINGLE_CHEST = 27
+MOST_LOOKS_AT_A_MODEM = 5
+BETWEEN_LOOKS = 0.2
 
 
 class NoStorage(ScriptFailed):
@@ -139,7 +142,11 @@ def _find_modem(turtle: Turtle) -> tuple[str, str]:
             if "No such method" not in str(failure):
                 raise
             continue  # something else is there, such as a chest
-        if name is None:
-            raise ScriptFailed("the wired modem beside the turtle is off, and a right click turns it on")
-        return side, name
+        # A modem that is on takes a moment to notice a turtle that has just come home.
+        for _ in range(MOST_LOOKS_AT_A_MODEM):
+            if name is not None:
+                return side, name
+            time.sleep(BETWEEN_LOOKS)
+            name = turtle.callPeripheral(side, "getNameLocal")
+        raise ScriptFailed("the wired modem beside the turtle is off, and a right click turns it on")
     raise NoStorage(f"no wired modem touches the turtle at {written(turtle.position.place)}, so it has no storage")

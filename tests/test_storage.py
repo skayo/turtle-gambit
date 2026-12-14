@@ -402,6 +402,19 @@ async def test_a_turtle_says_what_is_missing_at_its_home(control_server: Control
     )
 
 
+async def test_a_modem_that_notices_the_turtle_late_is_asked_again(control_server: ControlServer, turtle: FakeTurtle):
+    network = Network(turtle, {"minecraft:chest_0": chest(stack("coal", 3))})
+    network.modem_is_on = False
+
+    def notice_the_turtle_late(command: Command) -> dict[str, Any] | None:
+        answer = network(command)
+        network.modem_is_on = network.modem_is_on or command["arguments"] == ["back", "getNameLocal"]
+        return answer
+
+    turtle.answers = notice_the_turtle_late
+    assert await run(control_server, "storage") == "3 minecraft:coal"
+
+
 async def test_a_mine_brings_everything_home_and_lives_on_the_coal_there(
     control_server: ControlServer, turtle: FakeTurtle
 ):
