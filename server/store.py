@@ -1,6 +1,7 @@
 import sqlite3
 import time
 from collections.abc import Iterator
+from itertools import chain
 from pathlib import Path
 from typing import Any, Literal
 
@@ -148,6 +149,19 @@ class Job(Struct):
         return self.state == "failed" and self.goal is not None and self.second_try_of is None
 
 
+class Choice(Struct, frozen=True):
+    """Which jobs someone wants to see. Whatever is left out rules none out."""
+
+    ids: list[int] = []
+    turtles: list[int] = []
+    scripts: list[str] = []
+    states: list[JobState] = []
+    since: float = 0
+    """Only those that ended after this, or are not over yet."""
+    last: int = -1
+    """Only so many of the newest, or all of them if this is below 0."""
+
+
 class Goal(Struct):
     id: int
     name: str
@@ -261,8 +275,13 @@ class Store:
     def job(self, id: int) -> Job | None:
         return next(self._jobs("WHERE id = ?", id), None)
 
-    def last_jobs(self, count: int) -> list[Job]:
-        return list(self._jobs("ORDER BY id DESC LIMIT ?", count))
+    def jobs(self, choice: Choice) -> list[Job]:
+        """The newest comes first."""
+        one_of = {"id": choice.ids, "turtle": choice.turtles, "script": choice.scripts, "state": choice.states}
+        chosen = [f"{column} IN ({', '.join('?' * len(values))})" for column, values in one_of.items() if values]
+        which = " AND ".join([*chosen, "(ended IS NULL OR ended >= ?)"])
+        values = chain(*one_of.values(), (choice.since, choice.last))
+        return list(self._jobs(f"WHERE {which} ORDER BY id DESC LIMIT ?", *values))
 
     def last_started_job(self, turtle: int) -> Job | None:
         return next(self._jobs("WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1", turtle), None)
@@ -319,7 +338,7 @@ class Store:
             for id, action, arguments, sent, result, failure in rows
         ]
 
-    def _jobs(self, which: str, *values: int) -> Iterator[Job]:
+    def _jobs(self, which: str, *values: float | str) -> Iterator[Job]:
         rows = self._db.execute(
             "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of, report "
             f"FROM jobs {which}",

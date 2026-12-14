@@ -124,12 +124,12 @@ async def test_a_job_that_failed_gets_one_more_try_and_stays_on_record(
 ):
     await control_server.turtles("goal", "reach", 66)
     await goal_says(control_server, "goal 1, reach height=66, 1 job done, 1 failed, done at")
-    failure = (await control_server.turtles("goals")).text.splitlines()[1]
+    failure = (await control_server.turtles("jobs", "--failed")).text
     assert re.fullmatch(
-        r"  \S+ \S+  job 1 on turtle 7, for goal 1, climb height=66, failed after \d\.\d seconds: only at 65", failure
+        r"\S+  job 1 on turtle 7, for goal 1, climb height=66, failed after \d\.\d seconds: only at 65", failure
     )
     second_try = (await control_server.turtles("jobs")).text.partition("\n")[0]
-    assert second_try.startswith("job 2 on turtle 7, for goal 1, second try of job 1, climb height=66, done after")
+    assert "  job 2 on turtle 7, for goal 1, second try of job 1, climb height=66, done after" in second_try
     assert "needs help" not in (await control_server.turtles("list")).text
 
 
@@ -453,7 +453,7 @@ async def test_a_dropped_goal_gives_no_more_jobs(control_server: ControlServer, 
     await control_server.turtles("goal", "visit", 9)
     await control_server.wait_for("running go_to")
     assert (await control_server.turtles("drop", 1)).text == "goal 1, visit count=9, is dropped"
-    await control_server.wait_for("turtle 7, online, 4 70 0 [a-z]+, fuel [0-9]+$")
+    await control_server.wait_for("turtle 7, online, 4 70 0 [a-z]+, fuel [0-9]+, idle since")
     await asyncio.sleep(2)
     assert "1 job done, dropped at" in (await control_server.turtles("goals")).text
     assert turtle.position is not None

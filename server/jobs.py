@@ -25,7 +25,7 @@ from server.script import (
     where_it_broke,
 )
 from server.script import Turtle as ScriptTurtle
-from server.store import Job, JobState, Store
+from server.store import Choice, Job, JobState, Store
 from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
@@ -104,8 +104,8 @@ class Jobs:
     def get(self, id: int) -> Job | None:
         return self._store.job(id)
 
-    def last(self, count: int) -> list[Job]:
-        return self._store.last_jobs(count)
+    def chosen(self, choice: Choice) -> list[Job]:
+        return self._store.jobs(choice)
 
     def current(self, turtle: Turtle) -> Job | None:
         """The job that the turtle is on, or carries on with once it is back."""
@@ -118,12 +118,21 @@ class Jobs:
 
     def described(self, turtle: Turtle) -> dict[str, Any]:
         """All that is known about a turtle, for the programs outside the control server."""
-        return msgspec.structs.asdict(turtle.state) | {"online": turtle.online, "job": self._job_of(turtle)}
+        return msgspec.structs.asdict(turtle.state) | {
+            "online": turtle.online,
+            "job": self._job_of(turtle),
+            "idle_since": self._idle_since(turtle),
+        }
 
     def preview(self, turtle: Turtle) -> tuple[Job, Preview] | None:
         """The job that `described` tells of, and what it is going to do, if its script told that."""
         job, kept = self._job_of(turtle), self._previews.get(turtle.state.id)
         return (job, kept[1]) if job is not None and kept is not None and kept[0] == job.id else None
+
+    def _idle_since(self, turtle: Turtle) -> float | None:
+        """When the turtle's last job ended, unless it has another one or never had any."""
+        last = self._store.last_started_job(turtle.state.id)
+        return None if last is None or self.current(turtle) is not None else last.ended
 
     def _job_of(self, turtle: Turtle) -> Job | None:
         """The job a turtle is busy with or carries on with, the one that left it parked, or the one that was cut off."""

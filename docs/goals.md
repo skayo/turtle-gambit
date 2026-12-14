@@ -63,7 +63,7 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   If it fails again, it parks the turtle, and no goal gives that turtle a job until `turtles resume`, not even one that is set later.
   A person can still run jobs on it.
   The job stays with that turtle until then, so that a job nobody can do does not park one turtle after another.
-  `turtles goals` lists every failure with its time and its reason, even when the second try worked.
+  `turtles goals` lists the failures of each goal that is under way, even when the second try worked, and `turtles jobs --failed` those of all.
 - **A job that is cancelled** parks its turtle right away.
 - **A job that is cut off**, because its turtle lost its connection or the control server stopped, parks nothing.
   As soon as the turtle is back, it goes on with that job, unless another turtle took it over.

@@ -18,6 +18,16 @@ So there is nothing to simulate or rehearse first, and this page is all you need
 
 `uv run turtles drop 3` ends goal 3, and its turtles finish the part that they are on.
 
+## Looking things up
+
+The control server keeps a database, and these commands read it, so nobody has to search it by hand:
+
+- `uv run turtles jobs` shows the last 20 jobs, with what each told or why it failed, and `turtles jobs 639` all that job 639 told.
+  `--turtles 5 8`, `--scripts smelt`, `--failed`, `--running`, and `--since 22:15` pick among them.
+- `uv run turtles wait 639 640` waits until both jobs are over, and prints how each ended.
+  Without a number, it waits for all that run or wait in line, or with `--turtles 5 8` for those of these two.
+- `uv run turtles show 7 --last 100` shows the last 100 commands of turtle 7, with what each returned.
+
 ## When one step is missing
 
 Write only that step, and let the parts below do the rest.

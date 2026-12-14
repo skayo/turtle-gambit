@@ -16,6 +16,7 @@ from server.jobs import Jobs
 from server.messages import Position
 from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe
+from server.store import Choice
 
 
 class CommandRequest(Struct):
@@ -70,7 +71,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
 
     async def turtle(request: web.Request) -> web.Response:
         turtle = named(request)
-        return _json(described(turtle) | {"last_commands": turtle.last_commands(10)})
+        return _json(described(turtle) | {"last_commands": turtle.last_commands(int(request.query["last"]))})
 
     async def command(request: web.Request) -> web.Response:
         turtle = idle(request)
@@ -105,8 +106,9 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
     async def cancel(request: web.Request) -> web.Response:
         return _json(jobs.cancel(named(request)))
 
-    async def last_jobs(request: web.Request) -> web.Response:
-        return _json(jobs.last(20))
+    async def chosen_jobs(request: web.Request) -> web.Response:
+        lists = {name: request.query.getall(name, []) for name in ("ids", "turtles", "scripts", "states")}
+        return _json(jobs.chosen(msgspec.convert({**request.query, **lists}, Choice, strict=False)))
 
     async def job(request: web.Request) -> web.Response:
         id = int(request.match_info["id"])
@@ -200,7 +202,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
             web.delete(r"/turtles/{id:-?\d+}/preview", hide_job),
             web.get("/scripts", scripts),
             web.get("/base", whole_base),
-            web.get("/jobs", last_jobs),
+            web.get("/jobs", chosen_jobs),
             web.get(r"/jobs/{id:\d+}", job),
             web.get("/goals", last_goals),
             web.post("/goals", set_goal),

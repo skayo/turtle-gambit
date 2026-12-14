@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -54,9 +55,9 @@ async def test_jobs_wait_in_line_until_the_one_before_is_done(control_server: Co
     turtle.seconds_per_command = 0.1
     first = await control_server.turtles("run", 7, "climb", 5)
     second = await control_server.turtles("run", 7, "climb", 2)
-    assert first.text.endswith("climb height=5, running")
+    assert re.search(r"climb height=5, running since \S+$", first.text)
     assert second.text.endswith("climb height=2, waiting")
-    await control_server.wait_for("fuel 993$")
+    await control_server.wait_for(r"fuel 993, idle since \S+$")
     assert turtle.position == Position(0, 71, 0, "north")
 
 
@@ -87,7 +88,7 @@ async def test_a_stopped_job_carries_on_once_resumed(control_server: ControlServ
     assert turtle.position == stopped_at
 
     await control_server.turtles("resume", 7)
-    await control_server.wait_for("0 76 0 north, fuel 988$")
+    await control_server.wait_for("0 76 0 north, fuel 988, idle since")
 
 
 @pytest.mark.parametrize("paused", [False, True])
@@ -114,6 +115,70 @@ async def test_a_cancelled_job_ends_and_leaves_the_turtle_free(
     turtle.seconds_per_command = 0
     assert (await control_server.turtles("run", 7, "climb", 1, "--wait")).exit_code == 0
     assert not turtle.hung_up_on
+
+
+async def test_waiting_for_jobs_tells_how_each_one_ended(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    control_server.write_script("tells", "def tells(turtle):\n    turtle.up()\n    return 'up\\nand away'\n")
+    for script in (("tells",), ("climb", 3), ("climb", 1)):
+        await control_server.turtles("run", 7, *script)
+    waited = await control_server.turtles("wait", 3, 1)
+    assert waited.exit_code == 0
+    assert re.fullmatch(
+        "job 1 on turtle 7, tells, done after .* seconds\nup\nand away\n"
+        "job 3 on turtle 7, climb height=1, done after .* seconds",
+        waited.text,
+    )
+
+    turtle.blocks[0, 79, 0] = STONE
+    await control_server.turtles("run", 7, "climb", 20)
+    await control_server.turtles("run", 7, "climb", 1)
+    waited = await control_server.turtles("wait")
+    assert waited.exit_code == 1
+    assert re.search("^job 4 .* failed after .*: up failed: Movement obstructed$", waited.text, re.MULTILINE)
+    assert re.search("^job 5 .* cancelled$", waited.text, re.MULTILINE)
+    assert (await control_server.turtles("wait", "--turtles", 7)).text == ""
+    assert (await control_server.turtles("wait", 9)).text == "there is no such job 9"
+
+
+async def test_jobs_are_picked_by_number_turtle_script_state_and_time(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    long = "x" * 200
+    control_server.write_script("tells", "def tells(turtle, text: str):\n    return text + '\\nand more'\n")
+    turtle.blocks[0, 66, 0] = STONE
+    for script in (("tells", long), ("climb", 1), ("climb", 1)):
+        await control_server.turtles("run", 7, *script, "--wait")
+
+    async def shown(*choice: object) -> list[int]:
+        jobs = (await control_server.turtles("jobs", *choice)).text
+        return [int(number) for number in re.findall(r"^\S+ +job (\d+) on turtle", jobs, re.MULTILINE)]
+
+    assert await shown() == [3, 2, 1]
+    assert await shown("--last", 2) == [3, 2]
+    assert await shown("--scripts", "climb") == [3, 2]
+    assert await shown("--failed") == [3]
+    assert await shown("--running") == await shown("--turtles", 8) == []
+    assert await shown(1, 3) == [3, 1]
+    control_server.let_minutes_pass(10)
+    await control_server.turtles("run", 7, "climb", 0, "--wait")
+    five_minutes_ago = f"{datetime.now() - timedelta(minutes=5):%H:%M}"
+    assert await shown("--since", five_minutes_ago) == [4]
+
+    in_the_list = (await control_server.turtles("jobs", "--scripts", "tells")).text
+    assert in_the_list.count("x" * 100) == 1
+    assert "\n" not in in_the_list
+    by_number = (await control_server.turtles("jobs", 1)).text
+    assert by_number.count(long) == 2
+    assert by_number.endswith("\nand more")
+
+
+async def test_a_turtles_last_commands_are_shown_as_far_back_as_asked(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await control_server.turtles("run", 7, "climb", 30, "--wait")
+    assert (await control_server.turtles("show", 7)).text.count("  up: true") == 10
+    assert (await control_server.turtles("show", 7, "--last", 25)).text.count("  up: true") == 25
 
 
 async def test_the_job_after_a_cancelled_one_knows_where_its_last_move_took_the_turtle(
@@ -290,8 +355,8 @@ async def test_a_job_that_can_start_over_carries_on_once_its_turtle_is_back(
     await turtle.leave()
     await control_server.wait_for("turtle 7, offline, .* carries on with rise to=72 once it is back")
     jobs = (await control_server.turtles("jobs")).text
-    assert re.search("^job 2 .* climb height=2, waiting$", jobs, re.MULTILINE)
-    assert re.search("^job 1 .* rise to=72, waiting to carry on: ", jobs, re.MULTILINE)
+    assert re.search("  job 2 .* climb height=2, waiting$", jobs, re.MULTILINE)
+    assert re.search("  job 1 .* rise to=72, waiting to carry on: ", jobs, re.MULTILINE)
 
     await turtle.connect()
     await until_done(control_server, 1, 2)

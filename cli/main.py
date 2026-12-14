@@ -4,10 +4,10 @@ import socket
 import sys
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.client import HTTPConnection
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from server import config
 from server.messages import failure_in
@@ -15,6 +15,11 @@ from server.messages import failure_in
 # In seconds.
 BETWEEN_LOOKS = 0.2
 LONGEST_RESTART = 120.0  # of the control server, while something waits for a job
+
+LAST_JOBS = 20
+LONGEST_LINE = 160
+LONGEST_CALL = 80  # since some jobs take a long list of places
+UNDER_WAY = ("waiting", "running")
 
 
 class NotRunning(Exception):
@@ -47,6 +52,9 @@ def _parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser("show", help="show one turtle and its last commands")
     command.add_argument("id", type=int, metavar="ID")
+    command.add_argument(
+        "--last", type=int, default=10, metavar="COUNT", help="how many commands to show, 10 if left out"
+    )
     command.set_defaults(run=_show)
 
     command = commands.add_parser("scripts", help="show every goal and script, with what it takes and does")
@@ -89,8 +97,28 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("id", type=int, metavar="ID")
     command.set_defaults(run=_cancel)
 
-    command = commands.add_parser("jobs", help="show the last jobs of every turtle")
+    command = commands.add_parser(
+        "jobs",
+        help="show the last jobs, or the ones you pick",
+        description="The newest comes first, with what it told or why it failed. A job that you name by its ID shows all "
+        "that it told.",
+    )
+    _add_choice_of_jobs(command)
+    state = command.add_mutually_exclusive_group()
+    state.add_argument("--failed", action="store_true", help="only those that failed")
+    state.add_argument("--running", action="store_true", help="only those that run or wait in line")
+    command.add_argument("--since", type=_clock, metavar="HH:MM", help="only those that were not over by this time")
+    command.add_argument("--last", type=int, metavar="COUNT", help=f"how many to show, {LAST_JOBS} if you pick nothing")
     command.set_defaults(run=_jobs)
+
+    command = commands.add_parser(
+        "wait",
+        help="wait until jobs are over, and print what each told",
+        description="Without an ID, it waits for all that run or wait in line right now. Exits with 1 if one does not get "
+        "done.",
+    )
+    _add_choice_of_jobs(command)
+    command.set_defaults(run=_wait)
 
     command = commands.add_parser(
         "goal",
@@ -157,6 +185,19 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _add_choice_of_jobs(command: argparse.ArgumentParser) -> None:
+    command.add_argument("ids", nargs="*", type=int, metavar="ID", help="the number of a job")
+    command.add_argument("--turtles", nargs="+", type=int, metavar="ID", help="only the jobs of these turtles")
+    command.add_argument("--scripts", nargs="+", metavar="SCRIPT", help="only jobs that run these")
+
+
+def _clock(text: str) -> float:
+    """The last time that a clock showed this."""
+    now = datetime.now()
+    then = datetime.combine(now, datetime.strptime(text, "%H:%M").time())
+    return (then if then <= now else then - timedelta(days=1)).timestamp()
+
+
 def _argument(text: str) -> Any:
     """Reads 3 as a number and true as a boolean, and anything else as text."""
     try:
@@ -172,7 +213,7 @@ def _list(asked: argparse.Namespace) -> int:
 
 
 def _show(asked: argparse.Namespace) -> int:
-    turtle = _request("GET", f"/turtles/{asked.id}")
+    turtle = _request("GET", f"/turtles/{asked.id}?last={asked.last}")
     print(f"{_described(turtle)}, {_home_of(turtle)}")
     if turtle["slots"]:
         print(_held(turtle["slots"]))
@@ -181,7 +222,7 @@ def _show(asked: argparse.Namespace) -> int:
     for command in turtle["last_commands"]:
         sent = f"{command['action']} {_values(command['arguments'])}".strip()
         line = f"  {command['id']}  {_time(command['sent'])}  {sent}: {_outcome(command)}"
-        print(line if len(line) <= 160 else f"{line[:160]}...")
+        print(_shortened(line, LONGEST_LINE))
     return 0
 
 
@@ -237,27 +278,43 @@ def _run(asked: argparse.Namespace) -> int:
     print(_job(job))
     if not job["online"]:
         print(f"turtle {asked.id} is offline, and starts once it is back")
-    return _tell_end_of(job["id"]) if asked.wait else 0
+    return _tell_end_of([job["id"]]) if asked.wait else 0
 
 
-def _tell_end_of(id: int) -> int:
-    """Waits until a job is over, and prints how it ended and what it tells. A job can carry on after a restart."""
+def _tell_end_of(ids: list[int]) -> int:
+    """Waits until these jobs are over, and prints how each ended and what it told. One can carry on after a restart."""
+    all_done = True
     last_answer = time.monotonic()
-    while True:
+    while ids:
         try:
-            job = _request("GET", f"/jobs/{id}")
+            jobs = _chosen_jobs(ids=ids)
         except NotRunning:
             if time.monotonic() - last_answer > LONGEST_RESTART:
                 raise
+            jobs = []
         else:
             last_answer = time.monotonic()
-            if job["state"] not in ("waiting", "running"):
-                break
-        time.sleep(BETWEEN_LOOKS)
-    print(_job(job))
-    if job["report"]:
-        print(job["report"])
-    return 0 if job["state"] == "done" else 1
+        for job in sorted(jobs, key=lambda job: job["ended"] or 0):
+            if job["state"] not in UNDER_WAY:
+                _tell(job)
+                ids.remove(job["id"])
+                all_done &= job["state"] == "done"
+        if ids:
+            time.sleep(BETWEEN_LOOKS)
+    return 0 if all_done else 1
+
+
+def _tell(job: dict[str, Any]) -> None:
+    print(_job(job, whole=True), *filter(None, [job["report"]]), sep="\n", flush=True)
+
+
+def _chosen_jobs(**choice: Any) -> list[dict[str, Any]]:
+    """The newest first."""
+    chosen = {name: value for name, value in choice.items() if value}
+    jobs = _request("GET", f"/jobs?{urlencode(chosen, doseq=True)}")
+    if unknown := set(choice.get("ids") or ()) - {job["id"] for job in jobs}:
+        sys.exit(f"there is no such job {min(unknown)}")
+    return jobs
 
 
 def _cancel(asked: argparse.Namespace) -> int:
@@ -266,9 +323,23 @@ def _cancel(asked: argparse.Namespace) -> int:
 
 
 def _jobs(asked: argparse.Namespace) -> int:
-    for job in _request("GET", "/jobs"):
-        print(_job(job))
+    states = ("failed",) if asked.failed else UNDER_WAY if asked.running else ()
+    last = asked.last or (None if asked.ids or asked.since else LAST_JOBS)
+    choice = {"turtles": asked.turtles, "scripts": asked.scripts, "states": states, "since": asked.since}
+    for job in _chosen_jobs(ids=asked.ids, last=last, **choice):
+        print(_time(job["ended"]) if job["ended"] else "now     ", end="  ")
+        if asked.ids:
+            _tell(job)
+        else:
+            told = _shortened(job["report"].splitlines()[0], LONGEST_LINE) if job["report"] else None
+            print(_job(job) + (f": {told}" if told else ""))
     return 0
+
+
+def _wait(asked: argparse.Namespace) -> int:
+    states = () if asked.ids else UNDER_WAY
+    jobs = _chosen_jobs(ids=asked.ids, turtles=asked.turtles, scripts=asked.scripts, states=states)
+    return _tell_end_of([job["id"] for job in jobs])
 
 
 def _set_goal(asked: argparse.Namespace) -> int:
@@ -299,7 +370,8 @@ def _hide(asked: argparse.Namespace) -> int:
 def _goals(asked: argparse.Namespace) -> int:
     for goal in _request("GET", "/goals"):
         print(_goal(goal))
-        for job in goal["failures"]:
+        # Of a goal that ended, nobody has to do anything about those.
+        for job in goal["failures"] if goal["state"] == "active" else ():
             print(f"  {_time(job['ended'])}  {_job(job)}")
     return 0
 
@@ -361,6 +433,8 @@ def _described(turtle: dict[str, Any]) -> str:
         parts.append(f"carries on with {_call(job['script'], job['arguments'])} once it is back")
     elif job:
         parts.append(f"{'needs help' if job['state'] == 'failed' else 'was cut off'}: {job['problem']}")
+    elif turtle["idle_since"]:
+        parts.append(f"idle since {_time(turtle['idle_since'])}")
     if turtle["held_back"] and not (job and job["state"] == "running"):
         parts.append(f"waits for `turtles resume {turtle['id']}`")
     if not turtle["online"] and turtle["last_seen"] is not None:
@@ -368,12 +442,12 @@ def _described(turtle: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def _job(job: dict[str, Any]) -> str:
-    took = (
-        "" if job["started"] is None or job["ended"] is None else f" after {job['ended'] - job['started']:.1f} seconds"
-    )
+def _job(job: dict[str, Any], whole: bool = False) -> str:
+    took = f" since {_time(job['started'])}" if job["state"] == "running" else ""
+    if job["started"] and job["ended"]:
+        took = f" after {job['ended'] - job['started']:.1f} seconds"
     problem = f": {job['problem']}" if job["problem"] else ""
-    call = _call(job["script"], job["arguments"])
+    call = _call(job["script"], job["arguments"], whole)
     goal = f", for goal {job['goal']}" if job["goal"] else ""
     second_try = f", second try of job {job['second_try_of']}" if job["second_try_of"] else ""
     state = "waiting to carry on" if job["state"] == "waiting" and job["started"] else job["state"]
@@ -410,8 +484,9 @@ def _given(arguments: list[str]) -> dict[str, Any]:
     }
 
 
-def _call(name: str, arguments: dict[str, Any]) -> str:
-    return " ".join([name, *(f"{name}={json.dumps(value)}" for name, value in arguments.items())])
+def _call(name: str, arguments: dict[str, Any], whole: bool = False) -> str:
+    call = " ".join([name, *(f"{name}={json.dumps(value)}" for name, value in arguments.items())])
+    return call if whole else _shortened(call, LONGEST_CALL)
 
 
 def _home_of(turtle: dict[str, Any]) -> str:
@@ -458,8 +533,13 @@ def _values(values: list[Any]) -> str:
     return " ".join(map(json.dumps, values))
 
 
+def _shortened(text: str, longest: int) -> str:
+    return text if len(text) <= longest else f"{text[:longest]}..."
+
+
 def _time(seconds: float) -> str:
-    return f"{datetime.fromtimestamp(seconds):%Y-%m-%d %H:%M:%S}"
+    then = datetime.fromtimestamp(seconds)
+    return f"{then:%H:%M:%S}" if datetime.now() - then < timedelta(days=1) else f"{then:%Y-%m-%d %H:%M:%S}"
 
 
 class _ControlServer(HTTPConnection):
