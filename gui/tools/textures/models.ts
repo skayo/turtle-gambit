@@ -3,15 +3,22 @@ import {
   type BoxFace,
   DIRECTIONS,
   type Direction,
+  type Patch,
   pieceOver,
   plainBox,
   WHOLE_BLOCK,
 } from "../../src/shape.ts";
 import { modelDrawnInCode } from "./drawn-in-code.ts";
+import { readMaterials, readModelFile } from "./model-file.ts";
 import { type Json, type Pack, withNamespace } from "./pack.ts";
 
 /** A block model, with each picture it uses listed once. */
-export type Model = { boxes: Box[]; textures: string[] };
+export type Model = {
+  boxes: Box[];
+  /** What a 3D model file adds to the boxes. */
+  patches?: Patch[];
+  textures: string[];
+};
 
 const NAMED_LIKE_A_LIQUID = /[:/_](still|fluid|liquid|source)([/_]|$)/;
 
@@ -80,6 +87,8 @@ function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
     const boxes = elements.map((e: Json) => boxOf(e, numberOf, staysBright));
     return { boxes, textures };
   }
+  const patches = patchesOf(pack, family, numberOf, staysBright);
+  if (patches.length > 0) return { boxes: [], patches, textures };
 
   const parts = partsOf(pack, family);
   // A few mods' models name themselves.
@@ -88,7 +97,7 @@ function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
   const whole = joined(
     parts.filter(isNew).map((part) => read(pack, part, path)),
   );
-  if (whole.boxes.length > 0) return whole;
+  if (whole.boxes.length > 0 || whole.patches) return whole;
 
   // A mod draws this one in code, so it's a cube in any picture it names.
   const any = ["front", "side", "all", "texture", "particle"];
@@ -134,6 +143,47 @@ function boxOf(
     ];
   });
   return box;
+}
+
+/** The pieces of a 3D model file, if that is where a model has its shape. */
+function patchesOf(
+  pack: Pack,
+  family: readonly Json[],
+  numberOf: (texture: Json) => number | undefined,
+  staysBright: boolean,
+): Patch[] {
+  const settings = Object.assign({}, ...family.toReversed());
+  if (!/:(ie_)?obj$/.test(settings.loader)) return [];
+  const path = withNamespace(settings.model);
+  const file = pack.modelFiles.get(path);
+  if (!file) return [];
+
+  const { library = "", pieces } = readModelFile(file);
+  const beside = path.slice(0, path.lastIndexOf("/") + 1) + library;
+  const named = library.includes(":") ? library : beside;
+  const materials = readMaterials(
+    pack.modelFiles.get(withNamespace(settings.mtl_override ?? named)) ?? "",
+  );
+  const isShown: Record<string, boolean> = Object.assign(
+    {},
+    ...family.map(({ visibility }) => visibility).toReversed(),
+  );
+  return pieces.flatMap(({ corners, uv, partOf, material }): Patch[] => {
+    if (partOf.some((part) => isShown[part] === false)) return [];
+    const { picture, tint = false } = materials.get(material) ?? {};
+    const tile = numberOf(picture);
+    if (tile === undefined) return [];
+    return [
+      {
+        corners,
+        uv: settings.flip_v ? uv.map(([u, v]) => [u, 1 - v]) : uv,
+        tile,
+        tint,
+        ...(settings.shade_quads === false && { isEvenlyLit: true }),
+        ...(staysBright && { staysBright }),
+      },
+    ];
+  });
 }
 
 /** XyCraft's blocks that join up are a cube in one picture, some over a glow. */
@@ -195,16 +245,27 @@ function isModel(part: Json): boolean {
 
 function joined(models: readonly Model[]): Model {
   const textures = [...new Set(models.flatMap((model) => model.textures))];
+  const numberIn = (model: Model, tile: number) =>
+    textures.indexOf(model.textures[tile] ?? "");
   const boxes = models.flatMap((model) =>
     model.boxes.map((box) => ({
       ...box,
-      faces: box.faces.map(([direction, tile, ...rest]): BoxFace => {
-        const texture = model.textures[tile] ?? "";
-        return [direction, textures.indexOf(texture), ...rest];
-      }),
+      faces: box.faces.map(
+        ([direction, tile, ...rest]): BoxFace => [
+          direction,
+          numberIn(model, tile),
+          ...rest,
+        ],
+      ),
     })),
   );
-  return { boxes, textures };
+  const patches = models.flatMap((model) =>
+    (model.patches ?? []).map((patch) => ({
+      ...patch,
+      tile: numberIn(model, patch.tile),
+    })),
+  );
+  return { boxes, ...(patches.length > 0 && { patches }), textures };
 }
 
 function textureOf(

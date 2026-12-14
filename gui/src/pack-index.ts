@@ -1,5 +1,5 @@
 import type { Rules } from "./block-rules.ts";
-import type { Box, Tile } from "./shape.ts";
+import type { Box, Patch, Tile } from "./shape.ts";
 
 /** A picture that moves. Its frames are as wide as the tile that names it. */
 export type Animation = {
@@ -40,7 +40,7 @@ export type PackIndex = {
   rules: readonly Rules[];
   /** A shape, and then the tiles that its faces number from 0. */
   models: readonly (readonly [shape: number, ...tiles: number[]])[];
-  shapes: readonly (readonly Box[])[];
+  shapes: readonly (readonly (Box | Patch)[])[];
   tiles: readonly Tile[];
   animations: readonly Animation[];
   /** The blocks that are a liquid, which have no rules or models. */

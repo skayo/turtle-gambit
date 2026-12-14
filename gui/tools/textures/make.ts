@@ -11,7 +11,7 @@ import type {
   LiquidPictures,
   PackIndex,
 } from "../../src/pack-index.ts";
-import type { Box, BoxFace, Tile } from "../../src/shape.ts";
+import type { Box, BoxFace, Patch, Tile } from "../../src/shape.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
@@ -179,17 +179,21 @@ for (const texture of blockTextures) {
   }
 }
 
-const shapes = new Numbered<Box[]>();
-const shapedModels = built.map(({ boxes, textures }) => {
+const shapes = new Numbered<(Box | Patch)[]>();
+const shapedModels = built.map(({ boxes, patches = [], textures }) => {
   const used = textures.map((texture) => tileNumbers.get(texture));
   // A picture that has its own colors isn't meant to take the block's.
+  const tintAsMeant = (tint: boolean | number, tile: number) =>
+    tint === true ? (used[tile]?.isGray ?? false) : tint;
   const asMeant = (face: BoxFace): BoxFace =>
-    face[3] === true && !used[face[1]]?.isGray
-      ? (face.with(3, false) as never)
-      : face;
-  const shape = shapes.numberOf(
-    boxes.map((box) => ({ ...box, faces: box.faces.map(asMeant) })),
-  );
+    face.with(3, tintAsMeant(face[3], face[1])) as never;
+  const shape = shapes.numberOf([
+    ...boxes.map((box) => ({ ...box, faces: box.faces.map(asMeant) })),
+    ...patches.map((patch) => ({
+      ...patch,
+      tint: tintAsMeant(patch.tint, patch.tile),
+    })),
+  ]);
   return [shape, ...used.map((picture) => picture?.tile ?? 0)] as const;
 });
 

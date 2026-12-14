@@ -5,6 +5,7 @@ import {
   DIRECTIONS,
   type Direction,
   opposite,
+  type Patch,
   type Point,
   plainBox,
   type Quad,
@@ -57,6 +58,37 @@ test("a face takes the block's color, one of its own, or none", () => {
   assert.deepEqual(tinted(true), [0, 1, 0]);
   assert.deepEqual(tinted(false), [1, 1, 1]);
   assert.deepEqual(tinted(0xff0033), [1, 0, 0.2]);
+});
+
+test("a piece of a 3D model turns with its block, and knows the side it's in", () => {
+  const roof: Patch = {
+    corners: [
+      [0, 1, 0],
+      [0, 1, 1],
+      [1, 1, 1],
+    ],
+    uv: [
+      [0, 0],
+      [0, 1],
+      [1, 1],
+    ],
+    tile: 0,
+    tint: false,
+  };
+  const lower: Patch = {
+    ...roof,
+    corners: roof.corners.map(([x, y, z]) => [x, y / 2, z]),
+  };
+  const [quad] = quadsOf([roof], [WHITE]);
+  const [turned] = quadsOf([roof], [WHITE], { x: 1 });
+  const [inside] = quadsOf([lower], [WHITE]);
+
+  assert.deepEqual([quad?.direction, quad?.hiddenFrom], ["up", "up"]);
+  assert.deepEqual([turned?.direction, turned?.hiddenFrom], ["north", "north"]);
+  assert.deepEqual([inside?.direction, inside?.hiddenFrom], ["up", null]);
+  // It has three corners, and everything that draws a face goes by four.
+  assert.deepEqual(quad?.corners[3], quad?.corners[2]);
+  assert.deepEqual(quad?.uv[3], quad?.uv[2]);
 });
 
 test("a state turns a block the way the game does", () => {

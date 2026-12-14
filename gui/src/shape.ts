@@ -67,6 +67,21 @@ export type Box = {
   staysBright?: true;
 };
 
+/**
+ * A flat piece of a block that no box has as a side, measured in blocks. Such
+ * pieces come from 3D model files.
+ */
+export type Patch = {
+  /** Three or four, counterclockwise as seen from outside. */
+  corners: readonly Point[];
+  /** Where each corner lies on the picture, whose top left is 0, 0. */
+  uv: readonly (readonly [number, number])[];
+  tile: number;
+  tint: boolean | number;
+  isEvenlyLit?: true;
+  staysBright?: true;
+};
+
 /** How a block's state turns its model, in quarters. */
 export type Turn = { x?: number; y?: number; keepsPictureUpright?: boolean };
 
@@ -110,32 +125,86 @@ export function rgb(hex: number): Point {
 
 /** A model's faces, turned as the block's state says and colored in. */
 export function quadsOf(
-  boxes: readonly Box[],
+  parts: readonly (Box | Patch)[],
   tiles: readonly Tile[],
   turn: Turn = {},
   tint = PLAIN,
 ): Quad[] {
-  return boxes.flatMap((box) =>
-    box.faces.map(
-      ([direction, tile, hiddenFrom, ownTint, quarters, ...piece]) => {
+  const colorOf = (own: boolean | number) =>
+    typeof own === "number" ? rgb(own) : own ? tint : PLAIN;
+  return parts.flatMap((part) => {
+    const light = {
+      isEvenlyLit: part.isEvenlyLit ?? false,
+      staysBright: part.staysBright ?? false,
+    };
+    if ("corners" in part) {
+      const corners = part.corners.map((point) => turnedPoint(point, turn));
+      // Everything that draws a face goes by its four corners.
+      const four = <T>(list: readonly T[]) =>
+        [...list, ...list.slice(-1)].slice(0, 4);
+      return [
+        {
+          ...light,
+          direction: facingOf(corners),
+          corners: four(corners),
+          uv: four(part.uv),
+          tile: tiles[part.tile] ?? WHITE,
+          hiddenFrom: sideTouchedBy(corners),
+          color: colorOf(part.tint),
+        },
+      ];
+    }
+    return part.faces.map(
+      ([direction, tile, hiddenFrom, own, quarters, ...piece]) => {
         const uv = turnedPicture(
-          piece.length > 0 ? piece : pieceOver(direction, box),
+          piece.length > 0 ? piece : pieceOver(direction, part),
           quarters,
         );
         return {
+          ...light,
           direction: turned(direction, turn),
-          corners: cornersOf(direction, box).map((p) => turnedPoint(p, turn)),
+          corners: cornersOf(direction, part).map((p) => turnedPoint(p, turn)),
           uv: turn.keepsPictureUpright ? upright(uv, direction, turn) : uv,
           tile: tiles[tile] ?? WHITE,
           hiddenFrom: hiddenFrom && turned(hiddenFrom, turn),
-          isEvenlyLit: box.isEvenlyLit ?? false,
-          staysBright: box.staysBright ?? false,
-          color:
-            typeof ownTint === "number" ? rgb(ownTint) : ownTint ? tint : PLAIN,
+          color: colorOf(own),
         };
       },
-    ),
+    );
+  });
+}
+
+/** The side of a block that a flat piece faces the most. */
+function facingOf([
+  a = PLAIN,
+  b = PLAIN,
+  c = PLAIN,
+]: readonly Point[]): Direction {
+  const [u, v] = [
+    mapPoint(b, (end, i) => end - a[i]),
+    mapPoint(c, (end, i) => end - a[i]),
+  ];
+  const out: Point = [
+    u[1] * v[2] - u[2] * v[1],
+    u[2] * v[0] - u[0] * v[2],
+    u[0] * v[1] - u[1] * v[0],
+  ];
+  const along = (side: Direction) => dot(out, directionVector(side));
+  return DIRECTIONS.reduce((best, side) =>
+    along(side) > along(best) + 1e-6 ? side : best,
   );
+}
+
+/** The side of a block that a flat piece lies in and faces, if there is one. */
+function sideTouchedBy(corners: readonly Point[]): Direction | null {
+  const side = facingOf(corners);
+  const [x, y, z] = directionVector(side);
+  const axis = x ? 0 : y ? 1 : 2;
+  const end = x + y + z > 0 ? 1 : 0;
+  const isFlush = corners.every(
+    (corner) => Math.abs(corner[axis] - end) < 1e-3,
+  );
+  return isFlush ? side : null;
 }
 
 export function turnedQuad(quad: Quad, turn: Turn): Quad {
@@ -279,7 +348,7 @@ function dot(a: Point, b: Point): number {
 
 function mapPoint(
   point: Point,
-  change: (end: number, axis: number) => number,
+  change: (end: number, axis: 0 | 1 | 2) => number,
 ): Point {
   return [change(point[0], 0), change(point[1], 1), change(point[2], 2)];
 }

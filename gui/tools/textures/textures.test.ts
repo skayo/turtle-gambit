@@ -41,8 +41,10 @@ let jars = 0;
 
 function packOf(files: Record<string, unknown>, textures: string[]): Pack {
   const zipped: Record<string, Uint8Array> = {};
-  for (const [path, json] of Object.entries(files)) {
-    zipped[`${path}.json`] = new TextEncoder().encode(JSON.stringify(json));
+  for (const [path, content] of Object.entries(files)) {
+    const isText = typeof content === "string";
+    const text = isText ? content : JSON.stringify(content);
+    zipped[isText ? path : `${path}.json`] = new TextEncoder().encode(text);
   }
   for (const texture of textures) {
     zipped[`assets/mod/textures/${texture}.png`] = pngOf(16, 16, () => ROCK);
@@ -200,6 +202,120 @@ test("a block that joins up in code is a cube over the glow under it", () => {
     ["mod:block/frame", false],
   ]);
   assert.deepEqual(looksOf("plain"), [["mod:block/frame", false]]);
+});
+
+test("a 3D model file gives a block its pieces, each in its material", () => {
+  const pack = packOf(
+    {
+      [model("wheel")]: {
+        loader: "neoforge:obj",
+        model: "mod:models/block/wheel.obj",
+        flip_v: true,
+        textures: { rim: "mod:block/rim" },
+        visibility: { Axle: false },
+      },
+      "assets/mod/models/block/wheel.obj": `
+        # a comment
+        mtllib wheel.mtl
+        o Rim
+        v 0 0 0
+        v 1 0 0
+        v 1 1 0
+        v 0 1 0
+        vt 0 0.25
+        vt 1 0.25
+        vt 1 1
+        usemtl Iron
+        f 1/1/1 4/2/1 3/3/1 2/2/1
+        usemtl Glass
+        f -4/-3 -3/-2 -2/-1
+        usemtl Lost
+        f 1/1 2/2 3/3
+        o Axle
+        usemtl Iron
+        f 1/1 2/2 3/3`,
+      "assets/mod/models/block/wheel.mtl": `
+        newmtl Iron
+        Kd 1.0 1.0 1.0
+        map_Kd #rim
+        forge_TintIndex 0
+        newmtl Glass
+        Kd 1.0 0.0 0.2
+        map_Kd mod:block/pane`,
+    },
+    ["block/rim", "block/pane"],
+  );
+  const { boxes, patches, textures } = modelOf(pack, "mod:block/wheel");
+
+  assert.deepEqual(boxes, []);
+  assert.deepEqual(textures, ["mod:block/rim", "mod:block/pane"]);
+  assert.deepEqual(patches, [
+    {
+      corners: [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+        [1, 0, 0],
+      ],
+      uv: [
+        [0, 0.75],
+        [1, 0.75],
+        [1, 0],
+        [1, 0.75],
+      ],
+      tile: 0,
+      tint: true,
+    },
+    {
+      corners: [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 1, 0],
+      ],
+      uv: [
+        [0, 0.75],
+        [1, 0.75],
+        [1, 0],
+      ],
+      tile: 1,
+      tint: 0xff0033,
+    },
+  ]);
+});
+
+test("a model can put boxes and 3D model files together", () => {
+  const pack = packOf(
+    {
+      [model("mill")]: {
+        loader: "neoforge:composite",
+        children: {
+          frame: {
+            textures: { all: "mod:block/frame" },
+            elements: [
+              {
+                from: [0, 0, 0],
+                to: [4, 4, 4],
+                faces: { up: { texture: "#all" } },
+              },
+            ],
+          },
+          sail: {
+            loader: "neoforge:obj",
+            model: "mod:models/block/sail.obj",
+            textures: { cloth: "mod:block/cloth" },
+          },
+        },
+      },
+      "assets/mod/models/block/sail.obj":
+        "mtllib sail.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nusemtl Cloth\nf 1 2 3",
+      "assets/mod/models/block/sail.mtl": "newmtl Cloth\nmap_Kd #cloth",
+    },
+    ["block/frame", "block/cloth"],
+  );
+  const { boxes, patches, textures } = modelOf(pack, "mod:block/mill");
+
+  assert.equal(textures[boxes[0]?.faces[0]?.[1] ?? -1], "mod:block/frame");
+  assert.equal(textures[patches?.[0]?.tile ?? -1], "mod:block/cloth");
 });
 
 test("a cable is its middle, and has an arm in its color", () => {

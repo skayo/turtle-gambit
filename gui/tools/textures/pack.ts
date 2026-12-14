@@ -6,12 +6,15 @@ import type { Picture } from "./tile.ts";
 export type Json = any;
 
 const WANTED = /^assets\/[^/]+\/(blockstates|models|lang\/en_us\.json)/;
+const MODEL_FILE = /^assets\/([^/]+)\/(.+\.(obj|mtl)(\.ie)?)$/;
 const TEXTURE = /^assets\/([^/]+)\/textures\/(.+)\.png(\.mcmeta)?$/;
 
 /** What a Minecraft install's jars say about its blocks and items. */
 export class Pack {
   readonly blocks = new Map<string, Json>();
   readonly models = new Map<string, Json>();
+  /** The text of each 3D model file, and of the materials it uses. */
+  readonly modelFiles = new Map<string, string>();
   readonly names: Record<string, string> = {};
   /** What a texture's own file says about it, such as how it's animated. */
   readonly textureNotes = new Map<string, Json>();
@@ -49,10 +52,16 @@ export class Pack {
       filter: ({ name }) => {
         const [, namespace, path, notes] = TEXTURE.exec(name) ?? [];
         if (path && !notes) this.jarOfTexture.set(`${namespace}:${path}`, jar);
-        return Boolean(notes) || (name.endsWith(".json") && WANTED.test(name));
+        const isJson = name.endsWith(".json") && WANTED.test(name);
+        return Boolean(notes) || isJson || MODEL_FILE.test(name);
       },
     });
     for (const [file, bytes] of Object.entries(files)) {
+      const [, home, path] = MODEL_FILE.exec(file) ?? [];
+      if (path) {
+        this.modelFiles.set(`${home}:${path}`, new TextDecoder().decode(bytes));
+        continue;
+      }
       const json = parse(bytes);
       const [, namespace, texture] = TEXTURE.exec(file) ?? [];
       if (!json) continue;
