@@ -199,20 +199,31 @@ body {
   display: none;
 }
 
-#corner,
-#sample {
+/* The news below the list of turtles have the room that it leaves them. */
+#left {
   position: absolute;
-  left: calc(4 * var(--px));
-  max-width: calc(100% - 8 * var(--px));
-  text-shadow: var(--ink-shadow);
+  inset: calc(4 * var(--px)) auto calc(40 * var(--px)) 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--px));
+  max-width: 100%;
+  pointer-events: none;
 }
 
 #corner {
-  top: calc(4 * var(--px));
+  flex: none;
+  align-self: start;
+  margin: 0 calc(4 * var(--px));
+  text-shadow: var(--ink-shadow);
+  pointer-events: auto;
 }
 
 #sample {
+  position: absolute;
   bottom: calc(4 * var(--px));
+  left: calc(4 * var(--px));
+  max-width: calc(100% - 8 * var(--px));
+  text-shadow: var(--ink-shadow);
 }
 
 /* Only once it lasts. The control server takes a second to tell a new turtle
@@ -954,16 +965,16 @@ body {
 
 /* Where the game has its chat, and as wide. */
 #chat {
-  position: absolute;
-  bottom: calc(40 * var(--px));
-  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
   width: calc(324 * var(--px));
+  min-height: 0;
   max-width: 100%;
-  pointer-events: none;
+  margin-top: auto;
 }
 
 #chat ol {
-  max-height: calc(100vh - 160 * var(--px));
   margin: 0;
   padding: 0;
   overflow: hidden;
