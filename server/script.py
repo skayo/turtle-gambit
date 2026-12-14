@@ -369,8 +369,10 @@ def _names(kind: Kind) -> list[str]:
 def _forget_all() -> None:
     for package in (scripts, goals):
         package.__path__ = [str(folder) for folder in FOLDERS[package.__name__]]
-    for module in [module for module in sys.modules if module.startswith(("scripts.", "goals."))]:
-        del sys.modules[module]
+        for module in [module for module in sys.modules if module.startswith(f"{package.__name__}.")]:
+            del sys.modules[module]
+            # `from scripts import quarry` takes what is here, which would be the one from before.
+            vars(package).pop(module.rpartition(".")[2], None)
     importlib.invalidate_caches()
 
 

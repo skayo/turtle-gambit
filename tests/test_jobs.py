@@ -185,10 +185,13 @@ async def test_a_script_without_a_turtle_fails_its_job(control_server: ControlSe
     assert "alone() takes 0 positional arguments but 1 was given" in failed.text
 
 
-async def test_a_changed_script_takes_no_restart(control_server: ControlServer, turtle: FakeTurtle):
-    control_server.write_script(
-        "calls", "from scripts.climb import climb\n\ndef calls(turtle):\n    climb(turtle, 1)\n"
-    )
+@pytest.mark.parametrize(
+    ("imported", "called"), [("from scripts.climb import climb", "climb"), ("from scripts import climb", "climb.climb")]
+)
+async def test_a_changed_script_takes_no_restart(
+    control_server: ControlServer, turtle: FakeTurtle, imported: str, called: str
+):
+    control_server.write_script("calls", f"{imported}\n\ndef calls(turtle):\n    {called}(turtle, 1)\n")
     await control_server.turtles("run", 7, "calls", "--wait")
     control_server.write_script("climb", CLIMB.replace("turtle.up()", "turtle.turnLeft()"))
     await control_server.turtles("run", 7, "calls", "--wait")
