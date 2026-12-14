@@ -93,6 +93,11 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
                 await send(turtles, _told_once(news.blocks), ended(jobs_ended, map(store.goal, news.goals)))
             await socket.close()
 
+    async def storage(request: web.Request) -> web.Response:
+        """The last count of the storage, and the one from before a time, to see what came and went since."""
+        counts = {"now": store.stock(), "before": store.stock_at(float(request.query["since"]))}
+        return web.json_response(body=msgspec.json.encode(counts))
+
     def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
         if turtle is None:
@@ -116,6 +121,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
         [
             web.get("/", index),
             web.get("/live", live),
+            web.get("/storage", storage),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
         ]

@@ -17,6 +17,7 @@ const KEYS: Record<string, readonly Row[]> = {
     [["Esc"], "Close a screen"],
   ],
   "The map": [
+    [["E"], "Open the storage"],
     [["T"], "Show the news of the last day"],
     [["C"], "Copy the coordinates of the block you point at"],
     [["G"], "Show chunk borders"],

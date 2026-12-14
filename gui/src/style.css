@@ -247,10 +247,14 @@ body {
   text-decoration: none;
 }
 
-#panel {
+#panel,
+#storage {
   --window: url("./frames/window.svg");
   --inset: url("./frames/inset.svg");
   --slot: url("./frames/slot.svg");
+}
+
+#panel {
   --selected-slot: url("./frames/selected-slot.svg");
   --pushed-in: #8b8b8b;
 
@@ -281,7 +285,8 @@ body {
 }
 
 .window,
-.tools {
+.tools,
+#storage {
   border: calc(4 * var(--px)) solid;
   border-image: var(--window) 4 fill / calc(4 * var(--px));
 }
@@ -523,7 +528,7 @@ body {
 
 /* For those who hear the page. The list says the same in red. */
 #troubles,
-:is(.sides, .holds, .tools) .name {
+:is(.sides, .holds, .tools, #storage) .name {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -537,21 +542,21 @@ body {
   grid-template-columns: repeat(4, calc(18 * var(--px)));
 }
 
-:is(.sides, .holds, .tools) li {
+:is(.sides, .holds, .tools, #storage) li {
   position: relative;
   width: calc(18 * var(--px));
   height: calc(18 * var(--px));
   background: var(--slot) 0 0 / 100%;
 }
 
-:is(.sides, .holds, .tools) .pictured::before {
+:is(.sides, .holds, .tools, #storage) .pictured::before {
   position: absolute;
   inset: var(--px);
   background: var(--icon) center / contain no-repeat;
   content: "";
 }
 
-:is(.sides, .holds, .tools) .pictured:hover::before {
+:is(.sides, .holds, .tools, #storage) .pictured:hover::before {
   background-image: linear-gradient(rgb(255 255 255 / 50%) 0 100%), var(--icon);
 }
 
@@ -807,6 +812,107 @@ body {
   background: #000;
   color: var(--bad);
   text-shadow: none;
+}
+
+/* A chest's screen, wide enough for a few hundred kinds of items. */
+#storage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--px));
+  width: calc(272 * var(--px));
+  max-width: 100%;
+  height: fit-content;
+  max-height: 100%;
+  margin: auto;
+  padding: calc(3 * var(--px));
+  color: #404040;
+}
+
+#storage[inert] {
+  visibility: hidden;
+}
+
+#storage :is(h2, p, ol) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+
+#storage header {
+  display: flex;
+  gap: calc(4 * var(--px));
+  align-items: center;
+}
+
+#storage input {
+  flex: 1;
+  min-width: 0;
+  height: calc(12 * var(--px));
+  padding: 0 calc(3 * var(--px));
+  border: var(--px) solid #a0a0a0;
+  border-radius: 0;
+  outline: none;
+  background: #000;
+  color: #e0e0e0;
+  font: inherit;
+  appearance: none;
+}
+
+#storage input:focus {
+  border-color: #fff;
+}
+
+#storage .only-changes,
+#storage .close {
+  height: calc(12 * var(--px));
+  padding: 0 calc(3 * var(--px));
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#storage .only-changes {
+  border: var(--px) solid;
+  border-color: #fff #555 #555 #fff;
+}
+
+#storage .only-changes[aria-pressed="true"] {
+  border-color: #373737 #fff #fff #373737;
+  background: #8b8b8b;
+  color: #fff;
+}
+
+#storage ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(18 * var(--px)));
+  align-content: start;
+  height: calc(162 * var(--px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* As small as a storage system's own screen has them, so that four digits fit. */
+#storage .count {
+  position: absolute;
+  right: var(--px);
+  bottom: 0;
+  color: #fff;
+  font-size: calc(4 * var(--px));
+  line-height: calc(5 * var(--px));
+  text-shadow: calc(var(--px) / 2) calc(var(--px) / 2) #3f3f3f;
+}
+
+#storage .count.more {
+  color: #55ff55;
+}
+
+#storage .count.less {
+  color: var(--bad);
 }
 
 /* Where the game has its chat, and as wide. */

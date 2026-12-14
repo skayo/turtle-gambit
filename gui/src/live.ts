@@ -5,6 +5,7 @@ import {
   newsOfJob,
 } from "./news.ts";
 import type { Region } from "./region.ts";
+import type { Stock } from "./stock.ts";
 import type {
   Command,
   Control,
@@ -95,6 +96,21 @@ export async function send(control: Control, id: number): Promise<void> {
     signal: AbortSignal.timeout(LONGEST_WAIT_MS),
   });
   if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
+}
+
+type ToldStock = Omit<Stock, "counted"> & { counted: number };
+
+/** What the storage held at the last count, and at the last one before a time. */
+export async function askStock(
+  since: Date,
+): Promise<{ now: Stock | null; before: Stock | null }> {
+  const answer = await fetch(`/storage?since=${since.getTime() / 1000}`, {
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  const told: Record<"now" | "before", ToldStock | null> = await answer.json();
+  const read = (stock: ToldStock | null) =>
+    stock && { ...stock, counted: dateOf(stock.counted) };
+  return { now: read(told.now), before: read(told.before) };
 }
 
 /** The first time, what ended isn't new, since it's all of a day. */

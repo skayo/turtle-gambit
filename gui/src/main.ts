@@ -5,10 +5,11 @@ import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { keyList } from "./key-list.ts";
-import { follow, send } from "./live.ts";
+import { askStock, follow, send } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
 import { SeenWorld } from "./seen-world.ts";
+import { StorageWindow } from "./storage-window.ts";
 import { Textures } from "./textures.ts";
 import { Tooltip } from "./tooltip.ts";
 import type { Update } from "./turtle.ts";
@@ -35,10 +36,16 @@ const chat = new Chat(chatElement, textures, (turtle) => {
   map.goTo(turtle);
   showFollowed();
 });
-new Absence(document, localStorage, (since) => chat.sumUp(since));
+const storageElement = document.getElementById("storage") as HTMLElement;
+const storage = new StorageWindow(storageElement, textures, tooltip, askStock);
+new Absence(document, localStorage, (since) => {
+  chat.sumUp(since);
+  storage.since = since;
+});
 const windows = new WindowKeys(document, [
   { code: "KeyH", element: keys, onOpen: () => {} },
   { code: "KeyT", element: chatElement, onOpen: () => chat.scrollDown() },
+  { code: "KeyE", element: storageElement, onOpen: () => storage.open() },
 ]);
 for (const button of document.querySelectorAll<HTMLElement>(
   "#windows button",

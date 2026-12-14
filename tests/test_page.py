@@ -2,11 +2,14 @@ import asyncio
 import contextlib
 import json
 import sqlite3
+import time
+from collections import Counter
 
 import aiohttp
 import pytest
 
 from tests.conftest import ControlServer, FakeTurtle, News
+from tests.test_storage import Network
 
 STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
 LOG = {"name": "minecraft:oak_log", "state": {"axis": "x"}, "tags": {}}
@@ -144,6 +147,21 @@ async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: 
         assert sorted(told(page.everything)) == [("gives_up", "failed"), ("tells", "done"), ("try_it", "done")]
         [long_one] = [job for job in page.everything["ended"]["jobs"] if job["state"] == "done"]
         assert (long_one["arguments"], long_one["report"]) == ({"text": "short"}, "short")
+
+
+async def test_a_page_asks_what_the_storage_holds_and_held(control_server: ControlServer, turtle: FakeTurtle):
+    async def asked(since: float) -> dict[str, dict[str, int] | None]:
+        async with aiohttp.ClientSession() as client, client.get(f"{control_server.page}/storage?since={since}") as got:
+            return {when: stock and stock["counts"] for when, stock in (await got.json()).items()}
+
+    assert await asked(0) == {"now": None, "before": None}
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    turtle.answers = network = Network(turtle, {}, system={"minecraft:coal": 7})
+    await control_server.turtles("run", 7, "storage", "--wait")
+    control_server.let_minutes_pass(30)
+    network.system = Counter({"minecraft:coal": 2})
+    await control_server.turtles("run", 7, "storage", "--wait")
+    assert await asked(time.time() - 600) == {"now": {"minecraft:coal": 2}, "before": {"minecraft:coal": 7}}
 
 
 async def test_the_control_server_stops_with_a_page_open(control_server: ControlServer, turtle: FakeTurtle):
