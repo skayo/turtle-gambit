@@ -27,6 +27,14 @@ type Look = {
 };
 
 const ANYWHERE: Position = { x: 0, y: 0, z: 0 };
+const FROM_NORTH: Record<Direction, Turn> = {
+  north: {},
+  east: { y: 1 },
+  south: { y: 2 },
+  west: { y: 3 },
+  up: { x: 3 },
+  down: { x: 1 },
+};
 const WATER = "minecraft:water";
 const ALWAYS_IN_WATER =
   /^minecraft:(bubble_column|(tall_)?seagrass|kelp(_plant)?)$/;
@@ -61,6 +69,22 @@ export class BlockShapes {
     return this.lookOf(block).liquid;
   }
 
+  /** What a cable reaches out with toward each block beside it that it joins. */
+  armsOf(
+    block: Block,
+    besideAt: (side: Direction) => Block | null | undefined,
+  ): Quad[] {
+    const { arm } = this.index.joining[block.name] ?? {};
+    if (arm === undefined) return [];
+    return DIRECTIONS.filter((side) => {
+      const beside = besideAt(side);
+      return (
+        this.joinsAt(side, block) &&
+        Boolean(beside && this.joinsAt(opposite(side), beside))
+      );
+    }).flatMap((side) => this.model(arm, FROM_NORTH[side]));
+  }
+
   /** All the faces of a block that has nothing but walls around it. */
   alone(block: Block): readonly Quad[] {
     const { quads } = this.at(block, ANYWHERE);
@@ -89,6 +113,13 @@ export class BlockShapes {
   asUpgrade(item: string, side: "left" | "right"): readonly Quad[] | undefined {
     const models = this.index.upgrades[item];
     return models && this.model(models[side]);
+  }
+
+  /** A cable with something at its end, such as an importer, has no joint there. */
+  private joinsAt(side: Direction, { name, state }: Block): boolean {
+    const joint = this.index.joining[name];
+    const isCable = joint?.arm !== undefined;
+    return Boolean(joint) && !(isCable && state.direction === side);
   }
 
   private lookOf(block: Block): Look {

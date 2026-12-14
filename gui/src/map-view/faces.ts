@@ -84,10 +84,11 @@ export class FaceBuilder {
     if (isBuried && this.shapes.isSolid(block)) return [];
 
     const shape = this.shapes.at(block, cell);
+    const arms = this.armsOf(block, cell);
     const liquid = this.liquidFacesOf(block, cell).filter(
       (quad) => !shape.hidesLiquid(quad),
     );
-    return [...shape.quads, ...liquid].filter((quad) => {
+    return [...shape.quads, ...arms, ...liquid].filter((quad) => {
       const past =
         quad.hiddenFrom && beside[DIRECTIONS.indexOf(quad.hiddenFrom)];
       if (!past) return true;
@@ -110,7 +111,7 @@ export class FaceBuilder {
     if (block === undefined) return UNSEEN;
     if (!block) return [];
     const { quads } = this.shapes.at(block, cell);
-    if (quads.length > 0) return quads;
+    if (quads.length > 0) return [...quads, ...this.armsOf(block, cell)];
     return [...this.shapes.alone(block), ...this.liquidFacesOf(block, cell)];
   }
 
@@ -134,6 +135,12 @@ export class FaceBuilder {
       }
     }
     return faces;
+  }
+
+  private armsOf(block: Block, cell: Position): readonly Quad[] {
+    return this.shapes.armsOf(block, (side) =>
+      this.seen.blockAt(plus(cell, sideOf(side))),
+    );
   }
 
   private liquidFacesOf(block: Block, cell: Position): readonly Quad[] {

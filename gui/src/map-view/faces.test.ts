@@ -23,7 +23,9 @@ const PACK: PackIndex = {
     torch: [0, 2],
     lamp: [0, 3],
     slab: [0, 4],
+    cable: [0, 2],
   },
+  joining: { cable: { arm: 5 } },
   rules: [one],
   models: [
     [0, 0],
@@ -31,11 +33,13 @@ const PACK: PackIndex = {
     [1, 0],
     [0, 2],
     [2, 0],
+    [3, 0],
   ],
   shapes: [
     [plainBox(...WHOLE_BLOCK)],
     [plainBox([7, 0, 7], [9, 10, 9])],
     [plainBox([0, 0, 0], [16, 8, 16])],
+    [plainBox([7, 7, 0], [9, 9, 7])],
   ],
   tiles: [
     [0, 0, 1, OPAQUE],
@@ -97,6 +101,25 @@ test("a block shows only the sides that face open space", () => {
 
   assert.equal(count(solid), 1);
   assert.equal(count(unseen), 0);
+});
+
+test("a cable shows its arm toward the next one, on the map and when pointed at", () => {
+  const CABLE = block("cable");
+  const alone = worldOf([
+    [HERE, CABLE],
+    [UP, null],
+  ]);
+  const joined = worldOf([
+    [HERE, CABLE],
+    [UP, CABLE],
+  ]);
+  const shownIn = (seen: SeenWorld) => count(facesIn(seen, HERE).solid);
+  const wholeIn = (seen: SeenWorld) =>
+    new FaceBuilder(seen, new BlockShapes(PACK)).wholeAt(HERE).length;
+
+  // The next cable hides the end of the arm.
+  assert.equal(shownIn(joined) - shownIn(alone), 5);
+  assert.equal(wholeIn(joined) - wholeIn(alone), 6);
 });
 
 test("a block shows through glass, and glass only where nothing hides it", () => {

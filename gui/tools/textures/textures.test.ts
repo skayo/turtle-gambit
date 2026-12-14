@@ -20,6 +20,7 @@ import type { Block } from "../../src/world.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
+import { joinsUp, splitCables } from "./joining.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
@@ -199,6 +200,57 @@ test("a block that joins up in code is a cube over the glow under it", () => {
     ["mod:block/frame", false],
   ]);
   assert.deepEqual(looksOf("plain"), [["mod:block/frame", false]]);
+});
+
+test("a cable is its middle, and has an arm in its color", () => {
+  const block = "assets/refinedstorage/models/block/cable";
+  const pack = packOf(
+    {
+      [`${block}/red`]: { loader: "refinedstorage:cable", color: "red" },
+      [`${block}/core/red`]: {
+        textures: { cable: "mod:block/red" },
+        elements: [
+          {
+            from: [6, 6, 6],
+            to: [10, 10, 10],
+            faces: { up: { texture: "#cable" } },
+          },
+        ],
+      },
+    },
+    ["block/red"],
+  );
+  const arms = splitCables(pack);
+  const [middle] = modelOf(pack, "refinedstorage:block/cable/red").boxes;
+
+  assert.deepEqual(middle?.from, [6, 6, 6]);
+  assert.deepEqual(
+    [...arms],
+    [
+      [
+        "refinedstorage:block/cable/red",
+        "refinedstorage:block/cable/extension/red",
+      ],
+    ],
+  );
+});
+
+test("the blocks of a Refined Storage network join up, whoever adds them", () => {
+  const joined = [
+    "refinedstorage:cable",
+    "refinedstorage:disk_drive",
+    "refinedstorage_mekanism_integration:64b_chemical_storage_block",
+    "extrastorage:block_256k",
+    "advancedperipherals:rs_bridge",
+  ];
+  const apart = [
+    "refinedstorage:machine_casing",
+    "refinedstorage:creative_portable_grid",
+    "advancedperipherals:me_bridge",
+    "minecraft:chest",
+  ];
+
+  assert.deepEqual([...joined, ...apart].filter(joinsUp), joined);
 });
 
 test("a picture that a mod's code draws counts as one of the pack's", () => {

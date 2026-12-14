@@ -6,6 +6,7 @@ import {
   type Box,
   CLEAR,
   DIRECTIONS,
+  type Direction,
   HOLES,
   OPAQUE,
   plainBox,
@@ -151,6 +152,53 @@ test("a gray picture takes the color of its plant", () => {
     shapes.at(leaves, ORIGIN).quads[0]?.color ?? [];
 
   assert.ok(green > red && green > blue);
+});
+
+test("a cable reaches toward each block beside it that it joins", () => {
+  const shapes = new BlockShapes({
+    ...INDEX,
+    joining: { "a:cable": { arm: 4 }, "a:importer": { arm: 4 }, "a:lamp": {} },
+    models: [...INDEX.models, [3, 0]],
+    shapes: [...INDEX.shapes, [plainBox([6, 6, 0], [10, 10, 6])]],
+  });
+  const reachOf = (
+    block: { name: string; state: Record<string, string> },
+    around: Partial<Record<Direction, typeof block>>,
+  ) => {
+    const ends = shapes
+      .armsOf(block, (side) => around[side] ?? null)
+      .flatMap(({ corners }) => corners);
+    const isReached: Record<Direction, boolean> = {
+      up: ends.some(([, y]) => y === 1),
+      down: ends.some(([, y]) => y === 0),
+      north: ends.some(([, , z]) => z === 0),
+      east: ends.some(([x]) => x === 1),
+      south: ends.some(([, , z]) => z === 1),
+      west: ends.some(([x]) => x === 0),
+    };
+    return DIRECTIONS.filter((side) => isReached[side]);
+  };
+  const cable = { name: "a:cable", state: {} };
+  const lamp = { name: "a:lamp", state: { direction: "west" } };
+  const pebble = { name: "a:pebble", state: {} };
+  const importer = { name: "a:importer", state: { direction: "east" } };
+
+  assert.deepEqual(reachOf(cable, {}), []);
+  assert.deepEqual(reachOf(cable, { up: cable, east: lamp, south: pebble }), [
+    "up",
+    "east",
+  ]);
+  assert.deepEqual(reachOf(cable, { down: cable, west: cable, north: cable }), [
+    "down",
+    "north",
+    "west",
+  ]);
+  assert.deepEqual(reachOf(lamp, { up: cable }), []);
+  // An importer takes items in on its east side, and joins up on the others.
+  assert.deepEqual(reachOf(importer, { east: cable, west: cable }), ["west"]);
+  assert.deepEqual(reachOf(cable, { west: importer, east: importer }), [
+    "east",
+  ]);
 });
 
 test("a liquid has less of itself the farther it has flowed", () => {

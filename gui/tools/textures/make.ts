@@ -16,6 +16,7 @@ import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
+import { joinsUp, splitCables } from "./joining.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
@@ -87,10 +88,12 @@ const drawnInCode = blocksDrawnInCode(pack);
 for (const [block, blockstate] of drawnInCode) {
   pack.blocks.set(block, blockstate);
 }
+const arms = splitCables(pack);
 
 const rules = new Numbered<Rules>();
 const models = new Numbered<string>();
 const blocks: PackIndex["blocks"] = {};
+const joining: PackIndex["joining"] = {};
 const liquidBlocks = new Map<string, { still: string; flowing: string }>();
 for (const [block, blockstate] of pack.blocks) {
   const { rules: own, models: used } = rulesOf(blockstate);
@@ -101,6 +104,10 @@ for (const [block, blockstate] of pack.blocks) {
   else {
     const numbers = used.map((model) => models.numberOf(model));
     blocks[block] = [rules.numberOf(own), ...numbers];
+  }
+  if (joinsUp(block)) {
+    const arm = used.map((model) => arms.get(model)).find(Boolean);
+    joining[block] = arm ? { arm: models.numberOf(arm) } : {};
   }
 }
 
@@ -223,6 +230,7 @@ const index: PackIndex = {
   blockItems,
   upgrades,
   blocks,
+  joining,
   rules: rules.all,
   models: shapedModels,
   shapes: shapes.all,

@@ -32,6 +32,11 @@ export type PackIndex = {
   upgrades: Record<string, { left: number; right: number }>;
   /** Each block's rules, and then the models that those number from 0. */
   blocks: Record<string, readonly [rules: number, ...models: number[]]>;
+  /**
+   * The blocks that join up into a network, such as Refined Storage's. A cable
+   * among them reaches toward the others with an arm, whose model points north.
+   */
+  joining: Record<string, { arm?: number }>;
   rules: readonly Rules[];
   /** A shape, and then the tiles that its faces number from 0. */
   models: readonly (readonly [shape: number, ...tiles: number[]])[];
@@ -48,6 +53,7 @@ export const NO_PACK: PackIndex = {
   blockItems: {},
   upgrades: {},
   blocks: {},
+  joining: {},
   rules: [],
   models: [],
   shapes: [],
