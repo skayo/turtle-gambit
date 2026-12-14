@@ -46,6 +46,10 @@ Its blocks join by touching, and it grows one block at a time:
 
 - A person has to put each disk into its drive.
   A drive takes one from a turtle too, and the system then has no more room than before.
+- A turtle can put down every block of the system, and it has to stand right for three of them:
+  - A drive or a crafting grid faces the turtle if something is behind the place, and points up if nothing is.
+  - An External Storage points at the block that the turtle clicked.
+    So `turtle.placeUp()` from below joins it to the barrel above it.
 - What is in a barrel behind an External Storage shows up with everything else.
   The External Storage serves the block that it was placed against, so the barrel goes up first.
   A turtle does all of it with `fill`, once for each kind of block.
