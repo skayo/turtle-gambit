@@ -40,13 +40,20 @@ test("whoever comes back hears how much they missed", () => {
     isTrouble,
   });
   const all = [at(1), at(3), at(4, true), at(5)];
-  const summarySince = (hour: number) =>
-    summaryOf(all, new Date(2026, 11, 14, hour));
+  const summarySince = (hour: number, troubles = "") =>
+    summaryOf(all, new Date(2026, 11, 14, hour), troubles);
 
   assert.equal(
     summarySince(2),
-    "While you were away: 2 done and 1 failed. Press T to read",
+    "While you were away: 2 done, and no turtle needs help. Press T to read",
   );
-  assert.match(summarySince(4) ?? "", /^While you were away: 1 done\./);
-  assert.equal(summarySince(5), "");
+  assert.equal(summarySince(5), undefined);
+});
+
+test("a failure counts for whoever comes back while its turtle needs help", () => {
+  const failed = { at: ENDED, words: "", isTrouble: true };
+  assert.equal(
+    summaryOf([failed], new Date(0), "Turtle 8: Needs help"),
+    "While you were away: 0 done. Turtle 8: Needs help. Press T to read",
+  );
 });

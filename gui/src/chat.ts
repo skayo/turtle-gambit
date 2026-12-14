@@ -15,6 +15,7 @@ export class Chat {
   private readonly lines: HTMLElement;
   private readonly textures: Pick<Textures, "withNames">;
   private readonly onPick: (turtle: number) => void;
+  private readonly troubles: () => string;
   private news: News[] = [];
   private lastLine: HTMLElement | undefined;
   private awaySince: Date | undefined;
@@ -23,10 +24,12 @@ export class Chat {
     element: HTMLElement,
     textures: Pick<Textures, "withNames">,
     onPick: (turtle: number) => void,
+    troubles: () => string,
   ) {
     this.lines = element.querySelector("ol") as HTMLElement;
     this.textures = textures;
     this.onPick = onPick;
+    this.troubles = troubles;
   }
 
   /** All that is known follows, since the page heard nothing for a while. */
@@ -49,7 +52,7 @@ export class Chat {
   /** Marks where somebody left, and says how much has happened since. */
   sumUp(awaySince: Date): void {
     this.awaySince = awaySince;
-    const summary = summaryOf(this.news, awaySince);
+    const summary = summaryOf(this.news, awaySince, this.troubles());
     if (!summary) return; // also while the news aren't there yet
     this.awaySince = undefined;
     this.lines.querySelector(".left-here")?.remove();

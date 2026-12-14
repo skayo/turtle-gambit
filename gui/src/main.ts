@@ -32,10 +32,15 @@ let sendControl = send;
 const keys = document.getElementById("keys") as HTMLElement;
 keys.querySelector(".content")?.append(...keyList());
 const chatElement = document.getElementById("chat") as HTMLElement;
-const chat = new Chat(chatElement, textures, (turtle) => {
-  map.goTo(turtle);
-  showFollowed();
-});
+const chat = new Chat(
+  chatElement,
+  textures,
+  (turtle) => {
+    map.goTo(turtle);
+    showFollowed();
+  },
+  () => troublesOf(fleet, new Date()),
+);
 const storageElement = document.getElementById("storage") as HTMLElement;
 const storage = new StorageWindow(
   storageElement,

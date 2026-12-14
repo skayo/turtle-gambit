@@ -43,15 +43,19 @@ export function newsOfGoal({ name, ended, ...goal }: EndedGoal): News {
   return { at: ended, words, isTrouble: false };
 }
 
-/** What happened while nobody was looking, in one line, or nothing. */
+/**
+ * What happened while nobody was looking, in one line, or nothing. A job that
+ * fails holds its turtle up until somebody deals with it. So of those that
+ * failed, only the ones among the turtles' troubles still matter.
+ */
 export function summaryOf(
   all: readonly News[],
   since: Date,
+  troubles: string,
 ): string | undefined {
   const missed = all.filter(({ at }) => at > since);
-  const failed = missed.filter(({ isTrouble }) => isTrouble).length;
-  const done = missed.length - failed;
-  const parts = [done > 0 && `${done} done`, failed > 0 && `${failed} failed`];
-  const counts = parts.filter(Boolean).join(" and ");
-  return counts && `While you were away: ${counts}. Press T to read`;
+  if (missed.length === 0) return undefined;
+  const done = missed.filter(({ isTrouble }) => !isTrouble).length;
+  const now = troubles ? `. ${troubles}` : ", and no turtle needs help";
+  return `While you were away: ${done} done${now}. Press T to read`;
 }
