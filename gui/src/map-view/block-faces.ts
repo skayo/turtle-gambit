@@ -128,9 +128,12 @@ export class BlockFaces {
     this.sections.changed(position);
   }
 
-  /** Makes the meshes again that changed since the last time. */
-  refresh(): void {
-    this.sections.refresh();
+  /**
+   * Makes the meshes again that changed since the last time, and puts what's
+   * see through in order for an eye, if there's one to do it for.
+   */
+  refresh(eye?: Vector3): void {
+    this.sections.refresh(eye);
   }
 
   /** The animations on the blocks in view, which must be drawn already. */

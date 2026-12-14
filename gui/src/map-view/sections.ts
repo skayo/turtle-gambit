@@ -10,14 +10,16 @@ import {
 } from "three";
 import type { Region } from "../region.ts";
 import { keyOf, type Position, plus } from "../world.ts";
+import { ClearFaces } from "./clear-faces.ts";
 import { type Faces, KINDS } from "./faces.ts";
 
 export const SECTION = 16;
+const MIDDLE = new Vector3(SECTION / 2, SECTION / 2, SECTION / 2);
 
 /** One way to draw every mesh, with a material for each of KINDS. */
 export type Pass = {
   readonly materials: ShaderMaterial[];
-  /** When its turn comes, from `draw-order.ts`. */
+  /** When its turn comes, from `draw-order.ts`. Nearer sections come later in it. */
   readonly order: number;
 };
 
@@ -25,6 +27,7 @@ type Section = {
   readonly origin: Position;
   readonly meshes: readonly Mesh<BufferGeometry, ShaderMaterial[]>[];
   moving: ReadonlySet<number>;
+  clear: ClearFaces | undefined;
 };
 
 /**
@@ -68,8 +71,11 @@ export class Sections {
         }
   }
 
-  /** Makes the sections again that changed since the last time. */
-  refresh(): void {
+  /**
+   * Makes the sections again that changed since the last time, and puts what's
+   * see through in order for an eye, if there's one to do it for.
+   */
+  refresh(eye?: Vector3): void {
     for (const section of this.outdated) {
       const faces = this.facesIn(section.origin);
       const geometry = geometryOf(faces);
@@ -78,8 +84,11 @@ export class Sections {
         mesh.geometry = geometry;
       }
       section.moving = faces.moving;
+      section.clear = new ClearFaces(faces);
     }
     this.outdated.clear();
+    if (eye)
+      for (const section of this.sections.values()) this.sort(section, eye);
   }
 
   /** The animations on the faces in view, which must be drawn already. */
@@ -100,6 +109,24 @@ export class Sections {
     }
   }
 
+  private sort({ origin, meshes, clear }: Section, eye: Vector3): void {
+    const { x, y, z } = origin;
+    const inSection = eye.clone().sub(new Vector3(x, y, z));
+    const away = inSection.distanceTo(MIDDLE);
+    // three.js would go by how deep in the view each section is, which puts some
+    // that lie side by side in the wrong order.
+    meshes.forEach((mesh, pass) => {
+      mesh.renderOrder = (this.passes[pass]?.order ?? 0) + 1 / (1 + away);
+    });
+
+    const triangles = clear?.sortedFrom(inSection);
+    const index = meshes[0]?.geometry.index;
+    if (!triangles || !index) return;
+    // They come after the solid ones, in the geometry that all passes share.
+    index.array.set(triangles, index.count - triangles.length);
+    index.needsUpdate = true;
+  }
+
   private add(origin: Position): void {
     const key = keyOf(origin);
     if (this.sections.has(key)) return;
@@ -111,7 +138,8 @@ export class Sections {
       return mesh;
     });
     this.object.add(...meshes);
-    const section = { origin, meshes, moving: new Set<number>() };
+    const moving = new Set<number>();
+    const section = { origin, meshes, moving, clear: undefined };
     this.sections.set(key, section);
     this.outdated.add(section);
   }
@@ -135,10 +163,6 @@ function geometryOf({ position, uv, tile, color, triangles }: Faces) {
     if (length > 0) geometry.addGroup(start, length, material);
     start += length;
   });
-  const middle = SECTION / 2;
-  geometry.boundingSphere = new Sphere(
-    new Vector3(middle, middle, middle),
-    SECTION,
-  );
+  geometry.boundingSphere = new Sphere(MIDDLE, SECTION);
   return geometry;
 }

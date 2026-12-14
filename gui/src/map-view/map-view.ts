@@ -306,7 +306,7 @@ export class MapView {
     }
     turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
     this.backdrop.surround(camera.position);
-    this.faces.refresh();
+    this.faces.refresh(camera.position);
     this.work.refresh();
     this.nameWhatIsPointedAt();
     this.pictures.showAt(isMotionReduced() ? 0 : now);
