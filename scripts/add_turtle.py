@@ -95,6 +95,7 @@ def _wait_until_it_joins(turtle: Turtle) -> None:
     while not _has_joined(turtle):
         if time.monotonic() - started > LONGEST_SETUP:
             raise ScriptFailed(f"the new turtle did not join the fleet within {LONGEST_SETUP:g} seconds")
+        turtle.inspect()  # a brand new turtle has no ID until it is on, and the control server finds it by that
         time.sleep(0.5)
 
 
