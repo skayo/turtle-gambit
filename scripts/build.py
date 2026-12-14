@@ -15,7 +15,16 @@ from server.connection import CommandFailed
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel, why_left_alone
 from server.messages import AHEAD, Block, Place, written
 from server.placing import building_order, is_door
-from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
+from server.plan import (
+    Plan,
+    difference,
+    is_done,
+    is_in_the_way,
+    is_stripped,
+    items_for,
+    only_needs_stripping,
+    read_plan,
+)
 from server.script import NoWay, Preview, ScriptFailed, Turtle, carries_on
 
 # One slot stays empty, since a dig takes one, and each kind of block that is dug away fills another.
@@ -100,7 +109,7 @@ def _place_each(turtle: Turtle, plan: Plan, part: list[Place], order: list[Place
 def _place(turtle: Turtle, plan: Plan, place: Place, dig: bool) -> None:
     if not items_for(plan[place]) or _is_done(turtle, plan, place):
         return
-    if _only_needs_stripping(turtle, plan, place):
+    if only_needs_stripping(turtle.map, plan, place):
         step = _go_next_to(turtle, place)
         if step is not None:
             strip(turtle, "placeDown" if step == "down" else "place")
@@ -188,23 +197,11 @@ def _held(turtle: Turtle) -> Counter[str]:
 
 
 def _is_done(turtle: Turtle, plan: Plan, place: Place) -> bool:
-    there, block = turtle.map.at(place), plan[place]
-    if there is None or there.name != block.name:
-        return False
-    # Half of a double slab can be there already.
-    return block.state.get("type") != "double" or there.state.get("type") == "double"
-
-
-def _only_needs_stripping(turtle: Turtle, plan: Plan, place: Place) -> bool:
-    there, block = turtle.map.at(place), plan[place]
-    return there is not None and is_stripped(block) and there.name == unstripped(block.name)
+    return is_done(turtle.map, plan, place)
 
 
 def _is_in_the_way(turtle: Turtle, plan: Plan, place: Place) -> bool:
-    there = turtle.map.at(place)
-    if there is None or there.is_open or _only_needs_stripping(turtle, plan, place):
-        return False
-    return there.name != plan[place].name
+    return is_in_the_way(turtle.map, plan, place)
 
 
 def _in_the_way(turtle: Turtle, plan: Plan) -> list[Place]:
@@ -243,7 +240,7 @@ def _look_again(turtle: Turtle, plan: Plan, places: list[Place]) -> None:
     # With too little fuel for a look, the turtle still has enough to come home.
     with suppress(TooLittleFuel):
         for place in places:
-            if not _is_done(turtle, plan, place) or _difference(turtle, plan, place):
+            if not _is_done(turtle, plan, place) or difference(turtle.map, plan, place):
                 _look_at(turtle, place)
 
 
@@ -277,21 +274,11 @@ def _report(turtle: Turtle, plan: Plan, started: float) -> str:
         in_place += f", {seen_before} of them as last seen before this job"
     different: defaultdict[str, list[Place]] = defaultdict(list)
     for place, block in plan.items():
-        if difference := _difference(turtle, plan, place):
-            different[f"{block.name} with {difference}"].append(place)
+        if how := difference(turtle.map, plan, place):
+            different[f"{block.name} with {how}"].append(place)
     if not different:
         return in_place
     return "\n".join([f"{in_place}, and these came out different:", *(_example(*kind) for kind in different.items())])
-
-
-def _difference(turtle: Turtle, plan: Plan, place: Place) -> str:
-    there = turtle.map.at(place)
-    state = there.state if there else {}
-    return " and ".join(
-        f"{key}={str(state[key]).lower()} instead of {str(value).lower()}"
-        for key, value in plan[place].state.items()
-        if key in state and state[key] != value
-    )
 
 
 def _listed(blocks: dict[Place, Block], places: Iterable[Place]) -> str:

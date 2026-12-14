@@ -14,6 +14,7 @@ from server.fleet import DEFAULT_LIMIT, Fleet, Turtle
 from server.goals import Goals
 from server.jobs import Jobs
 from server.messages import Position
+from server.plan import checked, read_plan
 from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe
 from server.store import Choice, Store
@@ -162,6 +163,13 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
         low, high = (min(x1, x2), min(y1, y2), min(z1, z2)), (max(x1, x2), max(y1, y2), max(z1, z2))
         return _json(await asyncio.to_thread(fleet.map.everything, low, high))
 
+    async def check_plan(request: web.Request) -> web.Response:
+        x, y, z = (int(request.query[axis]) for axis in ("x", "y", "z"))
+        without = request.query.getall("without", [])
+        blocks = read_plan(request.match_info["plan"]).items()
+        plan = {(x + a, y + b, z + c): block for (a, b, c), block in blocks if block.name not in without}
+        return _json({"check": await asyncio.to_thread(checked, plan, fleet.map), "stock": store.stock()})
+
     async def find(request: web.Request) -> web.Response:
         homes = [turtle.state.home.place for turtle in fleet if turtle.state.home is not None]
         asked = [int(request.query[axis]) for axis in ("x", "y", "z") if axis in request.query]
@@ -231,6 +239,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),
             web.get(r"/map/{x1:-?\d+}/{y1:-?\d+}/{z1:-?\d+}/{x2:-?\d+}/{y2:-?\d+}/{z2:-?\d+}", blocks_between),
             web.get("/find", find),
+            web.get("/plans/{plan}", check_plan),
         ]
     )
     return app

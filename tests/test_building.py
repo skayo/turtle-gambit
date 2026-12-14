@@ -7,7 +7,7 @@ from server.fleet import PLACINGS
 from server.messages import Block, Place
 from server.placing import building_order, ways_to_place
 from server.plan import Plan, write_plan
-from tests.conftest import Command, ControlServer, FakeTurtle
+from tests.conftest import SCANNER, Command, ControlServer, FakeTurtle
 from tests.test_digging import block as seen
 from tests.test_previews import shown_blocks
 from tests.test_storage import HOME, Network, at_home, carries, chest, failure_of, run, stack
@@ -58,6 +58,53 @@ async def test_a_turtle_builds_a_wall_and_comes_home(control_server: ControlServ
     await run(control_server, "fill", "stone", 5, 64, -5, 5, 66, 0)
     assert len(built(turtle)) == 18
     assert site.held()["minecraft:stone"] == 2
+
+
+async def test_a_plan_is_checked_against_the_map_and_the_storage(control_server: ControlServer, turtle: FakeTurtle):
+    floor = {(x, 0, z): block("stone") for x in range(10) for z in range(20)}
+    posts = {(x, 1, 0): block("oak_log", axis="y") for x in range(3)}
+    write_plan(control_server.home / "plans/floor.nbt", {**floor, **posts, (5, 1, 5): block("chest")})
+
+    async def checked(*without: str) -> list[str]:
+        told = await control_server.turtles("check", "floor", 1, 66, -8, *(("--without", *without) if without else ()))
+        assert told.exit_code == 1, told.text
+        return told.text.splitlines()
+
+    assert await checked() == [
+        "0 of 204 blocks are in place",
+        "still missing: 200 minecraft:stone (one at 1 66 -8)",
+        "still missing: 3 minecraft:oak_log (one at 1 67 -8)",
+        "still missing: 1 minecraft:chest (one at 6 67 -3)",
+        "no turtle has counted the storage yet, so this takes:",
+        "  200 minecraft:stone (3 stacks and 8)",
+        "  3 minecraft:oak_log",
+        "  1 minecraft:chest",
+    ]
+
+    # Out of that, a turtle smelts 8 more stones and makes the chest.
+    stored = chest(*[stack("stone", 64)] * 2, stack("cobblestone", 8), stack("coal", 1), stack("oak_planks", 8))
+    turtle.answers = Site(turtle, {"minecraft:chest_0": stored})
+    await run(control_server, "storage")
+    turtle.blocks = {
+        (1, 66, -8): seen("minecraft:stone"),
+        (1, 67, -8): seen("minecraft:oak_log", "minecraft:logs") | {"state": {"axis": "x"}},
+        (2, 67, -8): seen("minecraft:dirt"),
+    }
+    turtle.other_tool = SCANNER
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+    told = await checked()
+    assert told[0] == "2 of 204 blocks are in place"
+    assert "in the way: 1 minecraft:dirt (one at 2 67 -8)" in told
+    assert "came out different: 1 minecraft:oak_log with axis=x instead of y (one at 1 67 -8)" in told
+    assert told[-4].startswith("left to gather, after what the storage held when turtle 7 counted it at ")
+    assert told[-3:] == [
+        "  63 minecraft:cobblestone",
+        "  8 minecraft:coal",
+        "  2 minecraft:oak_log",
+    ]
+    only_logs = await checked("minecraft:stone", "minecraft:chest")
+    assert only_logs[0] == "1 of 3 blocks are in place"
+    assert only_logs[-1] == "  2 minecraft:oak_log"
 
 
 async def test_the_map_shows_ahead_what_a_turtle_builds(control_server: ControlServer, turtle: FakeTurtle):

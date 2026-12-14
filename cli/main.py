@@ -4,12 +4,14 @@ import socket
 import sys
 import time
 from collections import Counter
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from http.client import HTTPConnection
 from typing import Any
 from urllib.parse import quote, urlencode
 
 from cli.drawing import TURTLE, drawn, key
+from scripts.craft import Lacking, steps_to_have
 from server import config
 from server.messages import Place, failure_in
 
@@ -22,6 +24,7 @@ LONGEST_LINE = 160
 LONGEST_CALL = 80  # since some jobs take a long list of places
 MOST_DRAWN = 20_000  # places of the map
 NEAREST = 20
+A_STACK = 64
 UNDER_WAY = ("waiting", "running")
 
 
@@ -202,6 +205,19 @@ def _parser() -> argparse.ArgumentParser:
         "--list", action="store_true", help="instead print each block on a line, with its place and its state"
     )
     command.set_defaults(run=_map)
+
+    command = commands.add_parser(
+        "check",
+        help="show how far a plan is at its place, and what is left to gather for the rest",
+        description="It goes by what turtles have seen and by the last count of the storage, so it takes no turtle.",
+    )
+    command.add_argument("plan", metavar="PLAN")
+    for axis in ("x", "y", "z"):
+        command.add_argument(axis, type=int, metavar=axis.upper())
+    command.add_argument(
+        "--without", nargs="+", default=(), metavar="BLOCK", help="leave these blocks out, as `build` can"
+    )
+    command.set_defaults(run=_check)
 
     command = commands.add_parser("find", help="find every block that turtles have seen with a word in its name")
     command.add_argument("word", metavar="WORD", help="such as lily_pad")
@@ -482,6 +498,43 @@ def _map(asked: argparse.Namespace) -> int:
         print(*drawn(there, (x1, y1, z1), (x2, y2, z2)), "", sep="\n")
     print(*key(there, size), sep="\n")
     return 0
+
+
+def _check(asked: argparse.Namespace) -> int:
+    where = {"x": asked.x, "y": asked.y, "z": asked.z, "without": asked.without}
+    answer = _request("GET", f"/plans/{quote(asked.plan, safe='')}?{urlencode(where, doseq=True)}")
+    check, stock = answer["check"], answer["stock"]
+    missing = sum(map(len, check["missing"].values()))
+    print(f"{check['blocks'] - missing} of {check['blocks']} blocks are in place")
+    for what, blocks in {
+        "still missing": check["missing"],
+        "in the way": check["in_the_way"],
+        "came out different": check["different"],
+    }.items():
+        for name, places in sorted(blocks.items(), key=lambda kind: -len(kind[1])):
+            print(f"{what}: {len(places)} {name} (one at {_written(places[0])})")
+    if not missing:
+        return 0
+    if stock is None:
+        print("no turtle has counted the storage yet, so this takes:")
+        return _print_stacks(check["needed"])
+    counted = f"when turtle {stock['turtle']} counted it at {_time(stock['counted'])}"
+    try:
+        steps_to_have(check["needed"], Counter(stock["counts"]))
+    except Lacking as lack:
+        print(f"left to gather, after what the storage held {counted}:")
+        return _print_stacks(lack.missing)
+    print(f"the storage held all that it takes {counted}")
+    return 1
+
+
+def _print_stacks(items: Mapping[str, int]) -> int:
+    """Prints how many of each item, also in stacks, which is how a person carries them."""
+    for name, count in sorted(items.items(), key=lambda item: -item[1]):
+        stacks, rest = divmod(count, A_STACK)
+        in_stacks = f" ({stacks} stack{'' if stacks == 1 else 's'}{f' and {rest}' if rest else ''})" if stacks else ""
+        print(f"  {count} {name}{in_stacks}")
+    return 1
 
 
 def _find(asked: argparse.Namespace) -> int:

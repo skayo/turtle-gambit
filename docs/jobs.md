@@ -30,6 +30,8 @@ The control server keeps a database, and these commands read it, so nobody has t
 - `uv run turtles storage iron` shows how much iron the storage held when a turtle last counted it, and `--since 22:30` what came and went since then.
 - `uv run turtles map 120 60 -44 136 66 -30` draws what turtles have seen between these two places, one height after another, and counts each kind of block.
   With `--list`, it names each block that is not air, with its place and its state.
+- `uv run turtles check house 120 64 -40` shows how far the plan `house` is at that place, what is in its way, and what is left to gather for the rest, in stacks.
+  It takes off what the storage held at the last count, and what turtles can craft or smelt out of that.
 - `uv run turtles find lily_pad` counts the blocks with that word in their name, and says where the nearest ones are.
 
 ## When one step is missing

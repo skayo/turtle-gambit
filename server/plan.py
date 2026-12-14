@@ -2,12 +2,14 @@
 
 import gzip
 import struct
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
 from msgspec import MsgspecError, Struct, convert, to_builtins
 
 from server import config
+from server.map import Map
 from server.messages import Block, Place
 from server.script import ScriptFailed
 
@@ -105,6 +107,67 @@ def is_stripped(block: Block) -> bool:
 def unstripped(name: str) -> str:
     """The log that a turtle places for a stripped one, which it then strips with an axe."""
     return name.replace("stripped_", "")
+
+
+def is_done(map: Map, plan: Plan, place: Place) -> bool:
+    """Whether the block of the plan is there, in whatever state."""
+    there, block = map.at(place), plan[place]
+    if there is None or there.name != block.name:
+        return False
+    # Half of a double slab can be there already.
+    return block.state.get("type") != "double" or there.state.get("type") == "double"
+
+
+def only_needs_stripping(map: Map, plan: Plan, place: Place) -> bool:
+    there, block = map.at(place), plan[place]
+    return there is not None and is_stripped(block) and there.name == unstripped(block.name)
+
+
+def is_in_the_way(map: Map, plan: Plan, place: Place) -> bool:
+    """Whether something else stands where a block of the plan goes."""
+    there = map.at(place)
+    if there is None or there.is_open or only_needs_stripping(map, plan, place):
+        return False
+    return there.name != plan[place].name
+
+
+def difference(map: Map, plan: Plan, place: Place) -> str:
+    """How the state of the block there differs from the plan, such as "axis=x instead of y", or nothing."""
+    there = map.at(place)
+    state = there.state if there else {}
+    return " and ".join(
+        f"{key}={str(state[key]).lower()} instead of {str(value).lower()}"
+        for key, value in plan[place].state.items()
+        if key in state and state[key] != value
+    )
+
+
+class Check(Struct):
+    """How far a plan is, as far as the map knows. Each kind of block comes with all its places."""
+
+    blocks: int
+    missing: dict[str, list[Place]]
+    in_the_way: dict[str, list[Place]]
+    different: dict[str, list[Place]]
+    """What is there in another state, such as "minecraft:oak_log with axis=x instead of y"."""
+    needed: dict[str, int]
+    """The items for all that is missing."""
+
+
+def checked(plan: Plan, map: Map) -> Check:
+    missing: defaultdict[str, list[Place]] = defaultdict(list)
+    in_the_way: defaultdict[str, list[Place]] = defaultdict(list)
+    different: defaultdict[str, list[Place]] = defaultdict(list)
+    needed: Counter[str] = Counter()
+    for place, block in plan.items():
+        if not is_done(map, plan, place):
+            missing[block.name].append(place)
+            needed.update(items_for(block))
+            if is_in_the_way(map, plan, place) and (there := map.at(place)):
+                in_the_way[there.name].append(place)
+        elif how := difference(map, plan, place):
+            different[f"{block.name} with {how}"].append(place)
+    return Check(len(plan), missing, in_the_way, different, needed)
 
 
 def _value(text: str) -> bool | int | str:

@@ -202,6 +202,7 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
   In water it then also digs any kelp on its way, which grows back within minutes.
 - For stripped logs it places plain ones and strips them, with an axe that it takes out of the storage.
 - What a chest holds and entities, such as item frames, are not built.
+- `turtles check house 120 64 -40` tells at any time what is missing, what is in the way, and what is left to gather.
 - At the end, the job tells which blocks came out different from the plan, for a person to change.
   A turtle can't open a trapdoor, for example.
 - Started again, it places what the map does not have yet, and tells how many blocks it did not look at again.

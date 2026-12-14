@@ -21,6 +21,11 @@ GRID = (1, 2, 3, 5, 6, 7, 9, 10, 11)
 class Lacking(ScriptFailed):
     """The storage has too little to make something."""
 
+    def __init__(self, missing: Mapping[str, int]):
+        self.missing = Counter(missing)
+        listed = ", ".join(f"{count} {item}" for item, count in self.missing.most_common())
+        super().__init__(f"the storage lacks {listed}")
+
 
 class Step(Struct):
     item: str
@@ -115,8 +120,7 @@ def steps_to_have(wanted: Mapping[str, int], stock: Counter[str]) -> list[Step]:
         else:
             missing[item] = short
     if missing:
-        most_first = Counter(dict(reversed(missing.items()))).most_common()
-        raise Lacking(f"the storage lacks {', '.join(f'{count} {item}' for item, count in most_first)}")
+        raise Lacking(dict(reversed(missing.items())))
     return steps[::-1]
 
 
