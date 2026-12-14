@@ -27,6 +27,9 @@ The control server keeps a database, and these commands read it, so nobody has t
 - `uv run turtles wait 639 640` waits until both jobs are over, and prints how each ended.
   Without a number, it waits for all that run or wait in line, or with `--turtles 5 8` for those of these two.
 - `uv run turtles show 7 --last 100` shows the last 100 commands of turtle 7, with what each returned.
+- `uv run turtles map 120 60 -44 136 66 -30` draws what turtles have seen between these two places, one height after another, and counts each kind of block.
+  With `--list`, it names each block that is not air, with its place and its state.
+- `uv run turtles find lily_pad` counts the blocks with that word in their name, and says where the nearest ones are.
 
 ## When one step is missing
 

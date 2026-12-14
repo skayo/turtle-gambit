@@ -9,8 +9,9 @@ from http.client import HTTPConnection
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from cli.drawing import TURTLE, drawn, key
 from server import config
-from server.messages import failure_in
+from server.messages import Place, failure_in
 
 # In seconds.
 BETWEEN_LOOKS = 0.2
@@ -19,6 +20,8 @@ LONGEST_RESTART = 120.0  # of the control server, while something waits for a jo
 LAST_JOBS = 20
 LONGEST_LINE = 160
 LONGEST_CALL = 80  # since some jobs take a long list of places
+MOST_DRAWN = 20_000  # places of the map
+NEAREST = 20
 UNDER_WAY = ("waiting", "running")
 
 
@@ -178,6 +181,28 @@ def _parser() -> argparse.ArgumentParser:
     for axis in ("x", "y", "z"):
         command.add_argument(axis, type=int, metavar=axis.upper())
     command.set_defaults(run=_block)
+
+    command = commands.add_parser(
+        "map",
+        help="draw what turtles have seen between two places, and count it",
+        description="It draws one height after another, or one wall after another if that takes fewer drawings.",
+    )
+    for axis in ("x1", "y1", "z1", "x2", "y2", "z2"):
+        command.add_argument(axis, type=int, metavar=axis.upper())
+    command.add_argument(
+        "--list", action="store_true", help="instead print each block on a line, with its place and its state"
+    )
+    command.set_defaults(run=_map)
+
+    command = commands.add_parser("find", help="find every block that turtles have seen with a word in its name")
+    command.add_argument("word", metavar="WORD", help="such as lily_pad")
+    command.add_argument(
+        "--near", nargs=3, type=int, metavar=("X", "Y", "Z"), help="where to look first, a turtle's home if left out"
+    )
+    command.add_argument(
+        "--last", type=int, default=NEAREST, metavar="COUNT", help=f"how many places to show, {NEAREST} if left out"
+    )
+    command.set_defaults(run=_find)
 
     command = commands.add_parser("install", help="print the line to type into a new turtle, at its > prompt")
     command.set_defaults(run=_install)
@@ -403,12 +428,43 @@ def _switch(asked: argparse.Namespace) -> int:
 
 def _block(asked: argparse.Namespace) -> int:
     block = _request("GET", f"/map/{asked.x}/{asked.y}/{asked.z}")
-    if block is None:
-        print("no turtle has looked there")
-    elif block["state"]:
-        print(block["name"], json.dumps(block["state"], sort_keys=True))
+    print("no turtle has looked there" if block is None else _block_itself(block))
+    return 0
+
+
+def _map(asked: argparse.Namespace) -> int:
+    corners = (asked.x1, asked.x2), (asked.y1, asked.y2), (asked.z1, asked.z2)
+    (x1, x2), (y1, y2), (z1, z2) = (sorted(pair) for pair in corners)
+    kinds = _request("GET", f"/map/{x1}/{y1}/{z1}/{x2}/{y2}/{z2}")
+    if asked.list:
+        blocks = [(place, kind) for kind in kinds for place in kind["places"] if not kind["name"].endswith(":air")]
+        for (x, y, z), kind in sorted(blocks, key=lambda block: (-block[0][1], block[0][2], block[0][0])):
+            print(f"{x} {y} {z}  {_block_itself(kind)}")
+        return 0
+    there: dict[Place, str] = {(x, y, z): kind["name"] for kind in kinds for x, y, z in kind["places"]}
+    for turtle in _request("GET", "/turtles"):
+        if (at := turtle["position"]) and x1 <= at["x"] <= x2 and y1 <= at["y"] <= y2 and z1 <= at["z"] <= z2:
+            there[at["x"], at["y"], at["z"]] = f"{TURTLE}{turtle['id']}"
+    size = (x2 - x1 + 1) * (y2 - y1 + 1) * (z2 - z1 + 1)
+    if size > MOST_DRAWN:
+        print(f"a box of {size} places is too large to draw, and this is what is in there:")
     else:
-        print(block["name"])
+        print(*drawn(there, (x1, y1, z1), (x2, y2, z2)), "", sep="\n")
+    print(*key(there, size), sep="\n")
+    return 0
+
+
+def _find(asked: argparse.Namespace) -> int:
+    near = dict(zip("xyz", asked.near, strict=True)) if asked.near else {}
+    found = _request("GET", f"/find?{urlencode({'word': asked.word, 'most': asked.last} | near)}")
+    if not found["kinds"]:
+        print(f"no turtle has seen a block with {asked.word} in its name")
+        return 1
+    for kind in found["kinds"]:
+        print(f"{kind['count']} {kind['name']}, {_between([kind['low'], kind['high']])}")
+    print(f"nearest to {_written(found['near'])}:")
+    for place, block in found["nearest"]:
+        print(f"  {_written(place)}  {_block_itself(block)}")
     return 0
 
 
@@ -473,6 +529,10 @@ def _goal(goal: dict[str, Any]) -> str:
 def _goal_itself(goal: dict[str, Any]) -> str:
     chosen = f", for turtle {', '.join(map(str, goal['chosen']))}" if goal["chosen"] else ""
     return f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}{chosen}"
+
+
+def _block_itself(block: dict[str, Any]) -> str:
+    return " ".join([block["name"], *([json.dumps(block["state"], sort_keys=True)] if block["state"] else [])])
 
 
 def _given(arguments: list[str]) -> dict[str, Any]:

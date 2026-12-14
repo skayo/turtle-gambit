@@ -153,6 +153,18 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
         return _json(fleet.map.at((x, y, z)))
 
+    async def blocks_between(request: web.Request) -> web.Response:
+        x1, y1, z1, x2, y2, z2 = (int(request.match_info[axis]) for axis in ("x1", "y1", "z1", "x2", "y2", "z2"))
+        low, high = (min(x1, x2), min(y1, y2), min(z1, z2)), (max(x1, x2), max(y1, y2), max(z1, z2))
+        return _json(await asyncio.to_thread(fleet.map.everything, low, high))
+
+    async def find(request: web.Request) -> web.Response:
+        homes = [turtle.state.home.place for turtle in fleet if turtle.state.home is not None]
+        asked = [int(request.query[axis]) for axis in ("x", "y", "z") if axis in request.query]
+        x, y, z = asked or next(iter(homes), (0, 64, 0))
+        most = int(request.query["most"])
+        return _json(await asyncio.to_thread(fleet.map.find, request.query["word"], (x, y, z), most))
+
     async def scripts(request: web.Request) -> web.Response:
         return _json({kind: await asyncio.to_thread(describe, kind) for kind in ("goals", "scripts")})
 
@@ -212,6 +224,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
             web.post("/stop", stop),
             web.post("/resume", resume),
             web.get(r"/map/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", block),
+            web.get(r"/map/{x1:-?\d+}/{y1:-?\d+}/{z1:-?\d+}/{x2:-?\d+}/{y2:-?\d+}/{z2:-?\d+}", blocks_between),
+            web.get("/find", find),
         ]
     )
     return app

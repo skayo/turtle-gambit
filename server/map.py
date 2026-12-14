@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import msgspec
+from msgspec import Struct
 
 from server.feed import Feed
 from server.messages import AIR, Block, Place, Position
@@ -32,6 +33,21 @@ BETWEEN = "x BETWEEN ? AND ? AND z BETWEEN ? AND ? AND y BETWEEN ? AND ?"
 
 # Every mod tags its ores this way, with the kind behind it.
 ORES = "c:ores/"
+
+
+class Kind(Struct, frozen=True):
+    """A kind of block, with the corners of the smallest box that holds all there are."""
+
+    name: str
+    count: int
+    low: Place
+    high: Place
+
+
+class Found(Struct, frozen=True):
+    near: Place
+    kinds: list[Kind]
+    nearest: list[tuple[Place, Block]]
 
 
 class Map:
@@ -166,17 +182,41 @@ class Map:
         for place, block in blocks.items():
             self._feed.block_seen(place, block)
 
-    def everything(self) -> list[dict[str, Any]]:
-        """Every block on the map in JSON, with all the places that hold the same one. A large map takes seconds."""
+    def everything(self, low: Place | None = None, high: Place | None = None) -> list[dict[str, Any]]:
+        """Every block on the map, or between two corners, in JSON, with all the places that hold the same one.
+
+        A large map takes seconds.
+        """
+        which, values = ("", ()) if low is None or high is None else (f"WHERE {BETWEEN}", _bounds(low, high))
         # With a connection of its own, it holds up nobody who uses the map in the meantime.
         with closing(sqlite3.connect(self._path)) as db:
             rows = db.execute(
-                "SELECT block, state, json_group_array(json_array(x, y, z)) FROM map GROUP BY block, state"
+                f"SELECT block, state, json_group_array(json_array(x, y, z)) FROM map {which} GROUP BY block, state",
+                values,
             )
             return [
                 {"name": name, "state": msgspec.Raw(state), "places": msgspec.Raw(places)}
                 for name, state, places in rows
             ]
+
+    def find(self, word: str, near: Place, most: int) -> Found:
+        """Every kind of block with a word in its name, and the places of those that are nearest to another place."""
+        named = "FROM map WHERE instr(block, ?)"
+        with closing(sqlite3.connect(self._path)) as db:
+            kinds = db.execute(
+                "SELECT block, count(*), min(x), min(y), min(z), max(x), max(y), max(z) "
+                f"{named} GROUP BY block ORDER BY count(*) DESC",
+                (word,),
+            ).fetchall()
+            nearest = db.execute(
+                f"SELECT x, y, z, block, state {named} ORDER BY abs(x - ?) + abs(y - ?) + abs(z - ?) LIMIT ?",
+                (word, *near, most),
+            ).fetchall()
+        return Found(
+            near,
+            [Kind(name, count, (x1, y1, z1), (x2, y2, z2)) for name, count, x1, y1, z1, x2, y2, z2 in kinds],
+            [((x, y, z), Block(name, msgspec.json.decode(state))) for x, y, z, name, state in nearest],
+        )
 
     def _learn_tags(self, name: str, tags: dict[str, bool]) -> None:
         known = self._tags.get(name)
