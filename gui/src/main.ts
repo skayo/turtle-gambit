@@ -1,4 +1,6 @@
 import "./style.css";
+import { Absence } from "./absence.ts";
+import { Chat } from "./chat.ts";
 import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
@@ -28,8 +30,15 @@ let sendControl = send;
 // Before the rest, so that Escape closes what is on top.
 const keys = document.getElementById("keys") as HTMLElement;
 keys.querySelector(".content")?.append(...keyList());
+const chatElement = document.getElementById("chat") as HTMLElement;
+const chat = new Chat(chatElement, textures, (turtle) => {
+  map.goTo(turtle);
+  showFollowed();
+});
+new Absence(document, localStorage, (since) => chat.sumUp(since));
 const windows = new WindowKeys(document, [
   { code: "KeyH", element: keys, onOpen: () => {} },
+  { code: "KeyT", element: chatElement, onOpen: () => chat.scrollDown() },
 ]);
 for (const button of document.querySelectorAll<HTMLElement>(
   "#windows button",
@@ -127,8 +136,12 @@ function receive(update: Update): void {
       showList();
       tell();
       break;
+    case "news":
+      chat.hear(update.news, update.areNew);
+      break;
     case "start":
       work.forget();
+      chat.startAnew();
       tell();
       break;
     case "lost":

@@ -1,14 +1,23 @@
 import asyncio
+import contextlib
 import json
 import sqlite3
 
 import aiohttp
 import pytest
 
-from tests.conftest import ControlServer, FakeTurtle
+from tests.conftest import ControlServer, FakeTurtle, News
 
 STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
 LOG = {"name": "minecraft:oak_log", "state": {"axis": "x"}, "tags": {}}
+
+TRY_IT = """
+from scripts.gives_up import gives_up
+from server.goals import job
+
+def try_it(turtle):
+    yield job(gives_up)
+"""
 
 
 async def test_a_page_hears_everything_when_it_opens(control_server: ControlServer, turtle: FakeTurtle):
@@ -101,6 +110,40 @@ async def test_a_page_hears_how_a_job_goes(control_server: ControlServer, turtle
                 news = await page.read()
                 states += [turtle["job"]["state"] for turtle in news["turtles"]]
         assert states[0] == "running"
+
+
+async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: ControlServer, turtle: FakeTurtle):
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    control_server.write_script("tells", "def tells(turtle, text: str, places: list[int]):\n    return text\n")
+    control_server.write_script("gives_up", "def gives_up(turtle):\n    turtle.up()\n    raise ValueError('no')\n")
+    control_server.write_goal("try_it", TRY_IT)
+
+    def told(news: News) -> list[tuple[str, str]]:
+        jobs = [(job["script"], job["state"]) for job in news["ended"]["jobs"]]
+        return jobs + [(goal["name"], goal["state"]) for goal in news["ended"]["goals"]]
+
+    async with control_server.open_page() as page:
+        assert told(page.everything) == []
+        await control_server.turtles("run", 7, "tells", "short", "[1,2]", "--wait")
+        await control_server.turtles("goal", "try_it")
+        heard: list[tuple[str, str]] = []
+        async with asyncio.timeout(10):
+            while ("gives_up", "failed") not in heard:
+                heard += told(await page.read())
+        # The goal gave the job a second try, and only that one is news.
+        assert heard == [("gives_up", "failed")]
+        await control_server.turtles("resume", 7)
+        control_server.write_goal("try_it", "def try_it(turtle):\n    return iter(())\n")
+        async with asyncio.timeout(10):
+            while ("try_it", "done") not in heard:
+                heard += told(await page.read())
+
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
+        db.execute("UPDATE jobs SET started = started - 60 WHERE script = 'tells'")
+    async with control_server.open_page() as page:
+        assert sorted(told(page.everything)) == [("gives_up", "failed"), ("tells", "done"), ("try_it", "done")]
+        [long_one] = [job for job in page.everything["ended"]["jobs"] if job["state"] == "done"]
+        assert (long_one["arguments"], long_one["report"]) == ({"text": "short"}, "short")
 
 
 async def test_the_control_server_stops_with_a_page_open(control_server: ControlServer, turtle: FakeTurtle):

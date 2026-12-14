@@ -809,6 +809,79 @@ body {
   text-shadow: none;
 }
 
+/* Where the game has its chat, and as wide. */
+#chat {
+  position: absolute;
+  bottom: calc(40 * var(--px));
+  left: 0;
+  width: calc(324 * var(--px));
+  max-width: 100%;
+  pointer-events: none;
+}
+
+#chat ol {
+  max-height: calc(100vh - 160 * var(--px));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+#chat:not([inert]) ol {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+#chat li {
+  padding: 0 calc(4 * var(--px));
+  background: rgb(0 0 0 / 50%);
+  overflow-wrap: anywhere;
+  text-shadow: var(--ink-shadow);
+}
+
+#chat:not([inert]) li {
+  background: rgb(0 0 0 / 80%);
+}
+
+#chat .trouble {
+  color: var(--bad);
+}
+
+#chat .summary {
+  color: #ffff55;
+}
+
+#chat .left-here {
+  color: #ffff55;
+  text-align: center;
+}
+
+.about-turtle {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.about-turtle:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+#chat time {
+  margin-right: calc(4 * var(--px));
+  color: #aaa;
+}
+
+#chat[inert] :is(.old, time) {
+  display: none;
+}
+
 @media (max-width: 760px) {
   #panel {
     top: auto;

@@ -1,3 +1,4 @@
+import type { News } from "./news.ts";
 import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
@@ -63,5 +64,7 @@ export type Update =
   | { kind: "turtle"; turtle: Turtle }
   | { kind: "command"; by: number; command: Command }
   | { kind: "block"; position: Position; block: Block | null }
+  /** What ended, with the earliest first. After a start, that's all of a day. */
+  | { kind: "news"; news: readonly News[]; areNew: boolean }
   /** All the work ahead that there is to show, in place of what there was. */
   | { kind: "previews"; previews: readonly Preview[] };

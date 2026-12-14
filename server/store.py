@@ -291,6 +291,8 @@ class Store:
             (job.state, job.problem, job.started, job.ended, job.report, job.id),
         )
         self._feed.turtle_changed(job.turtle)
+        if job.ended is not None:
+            self._feed.job_ended(job.id)
 
     def job(self, id: int) -> Job | None:
         return next(self._jobs("WHERE id = ?", id), None)
@@ -336,7 +338,7 @@ class Store:
 
     def save_goal(self, goal: Goal) -> None:
         self._db.execute("UPDATE goals SET state = ?, ended = ? WHERE id = ?", (goal.state, goal.ended, goal.id))
-        self._feed.previews_changed()  # nothing is left of a goal that ended
+        self._feed.goal_ended(goal.id)
 
     def is_active(self, goal: int | None) -> bool:
         return any(active.id == goal for active in self.active_goals())
@@ -346,6 +348,13 @@ class Store:
 
     def last_goals(self, count: int) -> list[Goal]:
         return self._goals("ORDER BY id DESC LIMIT ?", count)
+
+    def goals_ended_since(self, time: float) -> list[Goal]:
+        return self._goals("WHERE ended >= ?", time)
+
+    def goal(self, id: int) -> Goal:
+        [goal] = self._goals("WHERE id = ?", id)
+        return goal
 
     def save_stock(self, stock: Stock) -> None:
         self._db.execute(
@@ -387,7 +396,7 @@ class Store:
             for id, turtle, script, arguments, *rest in rows
         )
 
-    def _goals(self, which: str, *values: int) -> list[Goal]:
+    def _goals(self, which: str, *values: float) -> list[Goal]:
         rows = self._db.execute(f"SELECT id, name, arguments, state, started, ended, chosen FROM goals {which}", values)
         return [
             Goal(id, name, msgspec.json.decode(arguments), *rest, chosen=_decode(chosen, list[int]))

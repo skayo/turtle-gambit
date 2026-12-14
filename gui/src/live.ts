@@ -1,3 +1,9 @@
+import {
+  type EndedGoal,
+  type EndedJob,
+  newsOfGoal,
+  newsOfJob,
+} from "./news.ts";
 import type { Region } from "./region.ts";
 import type {
   Command,
@@ -27,6 +33,10 @@ type ToldBlocks = readonly {
 export type Told = {
   turtles: readonly ToldTurtle[];
   blocks: ToldBlocks;
+  ended: {
+    jobs: readonly (Omit<EndedJob, "ended"> & { ended: number })[];
+    goals: readonly (Omit<EndedGoal, "ended"> & { ended: number })[];
+  };
   /** Left out unless they changed. */
   previews?: readonly (Pick<Preview, "id" | "name" | "turtle" | "stage"> & {
     areas: readonly ToldBox[];
@@ -65,10 +75,12 @@ type ToldTurtle = {
 /** Hears from the control server everything it knows, and then each change. */
 export function follow(receive: (update: Update) => void): void {
   const server = new WebSocket(`ws://${location.host}/live`);
-  const start = () => receive({ kind: "start" });
-  server.addEventListener("message", start, { once: true });
+  let isFirst = true;
   server.addEventListener("message", ({ data }: MessageEvent<string>) => {
-    for (const update of updatesFrom(JSON.parse(data))) receive(update);
+    if (isFirst) receive({ kind: "start" });
+    const updates = updatesFrom(JSON.parse(data), isFirst);
+    isFirst = false;
+    for (const update of updates) receive(update);
   });
   server.addEventListener("close", () => {
     receive({ kind: "lost" });
@@ -85,11 +97,11 @@ export async function send(control: Control, id: number): Promise<void> {
   if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
 }
 
-export function* updatesFrom({
-  turtles,
-  blocks,
-  previews,
-}: Told): Generator<Update> {
+/** The first time, what ended isn't new, since it's all of a day. */
+export function* updatesFrom(
+  { turtles, blocks, ended, previews }: Told,
+  isFirst = false,
+): Generator<Update> {
   for (const { name, state, places } of blocks) {
     const block = name === AIR ? null : { name, state };
     for (const place of places) {
@@ -104,6 +116,16 @@ export function* updatesFrom({
     yield position
       ? { kind: "turtle", turtle: turtleFrom(turtle, position) }
       : { kind: "unplaced", id };
+  }
+  const news = [
+    ...ended.jobs.map((job) => newsOfJob({ ...job, ended: dateOf(job.ended) })),
+    ...ended.goals.map((goal) =>
+      newsOfGoal({ ...goal, ended: dateOf(goal.ended) }),
+    ),
+  ];
+  if (news.length > 0) {
+    news.sort((a, b) => a.at.getTime() - b.at.getTime());
+    yield { kind: "news", news, areNew: !isFirst };
   }
   if (previews) {
     yield {

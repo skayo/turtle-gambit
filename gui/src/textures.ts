@@ -1,6 +1,6 @@
 import { BlockShapes } from "./block-shapes.ts";
 import { carriedItem } from "./carried-item.ts";
-import { nameFromId } from "./names.ts";
+import { nameFromId, withNames } from "./names.ts";
 import { type Animation, NO_PACK, type PackIndex } from "./pack-index.ts";
 import { plainBox, type Quad, quadsOf, WHITE } from "./shape.ts";
 import {
@@ -59,6 +59,11 @@ export class Textures {
 
   nameOf(id: string): string {
     return this.index.names[id] ?? nameFromId(id);
+  }
+
+  /** A text with the game's names in place of the IDs in it. */
+  withNames(text: string): string {
+    return withNames(text, (id) => this.nameOf(id));
   }
 
   /** A turtle that faces north, with what it carries at its sides. */

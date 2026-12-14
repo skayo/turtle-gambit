@@ -11,6 +11,10 @@ class News:
     turtles: dict[int, list[int]] = field(default_factory=dict[int, list[int]])
     """Each turtle that changed, with the IDs of its commands that ended."""
     blocks: dict[Place, Block] = field(default_factory=dict[Place, Block])
+    jobs: list[int] = field(default_factory=list[int])
+    """The IDs of those that ended."""
+    goals: list[int] = field(default_factory=list[int])
+    """The IDs of those that ended."""
 
 
 class Follower:
@@ -59,6 +63,16 @@ class Feed:
     def block_seen(self, place: Place, block: Block) -> None:
         for follower in self._followers:
             follower.news.blocks[place] = block
+            follower.has_news.set()
+
+    def job_ended(self, job: int) -> None:
+        for follower in self._followers:
+            follower.news.jobs.append(job)
+            follower.has_news.set()
+
+    def goal_ended(self, goal: int) -> None:
+        for follower in self._followers:
+            follower.news.goals.append(goal)
             follower.has_news.set()
 
     def previews_changed(self) -> None:

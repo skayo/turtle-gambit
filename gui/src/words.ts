@@ -102,7 +102,9 @@ export function statusOf(
  * What a job works on, as far as what it was started with tells that: the name
  * of a plan, an item, or a mine, or else a place or a height.
  */
-export function aboutOf({ arguments: given }: Job): string | undefined {
+export function aboutOf({
+  arguments: given,
+}: Pick<Job, "arguments">): string | undefined {
   const name = Object.values(given).find((value) => typeof value === "string");
   if (name) return name.includes(":") ? nameFromId(name) : name;
   const { x, y, z } = given;

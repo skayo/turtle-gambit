@@ -2,7 +2,9 @@
 
 import asyncio
 import contextlib
+import time
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -15,13 +17,18 @@ from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
 from server.messages import Block, Place
 from server.previews import Previews
-from server.store import LoggedCommand, Store
+from server.store import Choice, Goal, Job, LoggedCommand, Store
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
     "The page is not built yet. Run `npm install` and `npm run build` in gui/, and start the control server again."
 )
 COMMANDS_AT_FIRST = 5000  # what a mining turtle does in about 45 minutes
+
+# Both in seconds.
+NEWS_GOES_BACK = 24 * 3600.0
+SMALL_STEP = 60.0  # agents do most things in many jobs that take less than this
+LONGEST_REPORT = 200
 
 
 def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previews) -> web.Application:
@@ -31,6 +38,16 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     def last_ended(turtle: Turtle) -> list[LoggedCommand]:
         last = reversed(turtle.last_commands(COMMANDS_AT_FIRST))
         return [command for command in last if command.result or command.failure]
+
+    def last_day() -> dict[str, Any]:
+        since = time.time() - NEWS_GOES_BACK
+        return ended(store.jobs(Choice(states=["done", "failed"], since=since)), store.goals_ended_since(since))
+
+    def ended(some_jobs: Iterable[Job], goals: Iterable[Goal]) -> dict[str, Any]:
+        return {
+            "jobs": [_told_job(job) for job in some_jobs if _is_news(job)],
+            "goals": [goal for goal in goals if goal.state == "done"],
+        }
 
     async def index(request: web.Request) -> web.StreamResponse:
         page = BUILT_PAGE / "index.html"
@@ -52,9 +69,9 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
         shown: list[str] | None = None
 
-        async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]]) -> None:
+        async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]], ended: dict[str, Any]) -> None:
             nonlocal shown
-            news: dict[str, Any] = {"turtles": turtles, "blocks": blocks}
+            news: dict[str, Any] = {"turtles": turtles, "blocks": blocks, "ended": ended}
             to_show = previews.all()
             if (ids := [preview.id for preview in to_show]) != shown:
                 shown = ids
@@ -64,7 +81,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
         # The page is gone once sending fails.
         with contextlib.suppress(ConnectionResetError):
             blocks = await asyncio.to_thread(fleet.map.everything)
-            await send([told(turtle, last_ended(turtle)) for turtle in fleet], blocks)
+            await send([told(turtle, last_ended(turtle)) for turtle in fleet], blocks, last_day())
 
             while news := await follower.read():
                 turtles = [
@@ -72,7 +89,8 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
                     for id, commands in news.turtles.items()
                     if (turtle := fleet.get(id))
                 ]
-                await send(turtles, _told_once(news.blocks))
+                jobs_ended = [job for id in news.jobs if (job := store.job(id))]
+                await send(turtles, _told_once(news.blocks), ended(jobs_ended, map(store.goal, news.goals)))
             await socket.close()
 
     def named(request: web.Request) -> Turtle:
@@ -105,6 +123,21 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     if BUILT_PAGE.exists():
         app.router.add_static("/", BUILT_PAGE)
     return app
+
+
+def _is_news(job: Job) -> bool:
+    """Whether a person wants to hear that a job is over. A goal's jobs are only steps on the way to its own end."""
+    if job.state == "failed":
+        return not job.gets_second_try
+    took = (job.ended or 0) - (job.started or 0)
+    return job.state == "done" and job.goal is None and took >= SMALL_STEP
+
+
+def _told_job(job: Job) -> dict[str, Any]:
+    """Without long lists, such as of places, and with no more than the first line of what it told."""
+    short = {name: value for name, value in job.arguments.items() if not isinstance(value, (list, dict))}
+    report = job.report and job.report.partition("\n")[0][:LONGEST_REPORT]
+    return msgspec.structs.asdict(job) | {"arguments": short, "report": report}
 
 
 def _told_once(blocks: dict[Place, Block]) -> list[dict[str, Any]]:

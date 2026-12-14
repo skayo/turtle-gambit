@@ -7,6 +7,14 @@ export function nameFromId(id: string): string {
     .join(" ");
 }
 
+/** Puts names in place of the IDs in a text, such as why a job failed. */
+export function withNames(
+  text: string,
+  nameOf: (id: string) => string = nameFromId,
+): string {
+  return text.replace(/\b[a-z][a-z0-9_]*:[a-z][a-z0-9_/]*/g, nameOf);
+}
+
 const PLAIN = new Set([
   "minecraft:stone",
   "minecraft:deepslate",

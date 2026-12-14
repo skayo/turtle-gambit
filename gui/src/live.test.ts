@@ -26,7 +26,12 @@ function told(id: number, state: Partial<ToldTurtle> = {}): ToldTurtle {
 }
 
 const heardFrom = (news: Partial<Told>) => [
-  ...updatesFrom({ turtles: [], blocks: [], ...news }),
+  ...updatesFrom({
+    turtles: [],
+    blocks: [],
+    ended: { jobs: [], goals: [] },
+    ...news,
+  }),
 ];
 
 test("a turtle is shown as the control server knows it", () => {
@@ -69,6 +74,33 @@ test("air is open space", () => {
       block: { name: "minecraft:oak_log", state: { axis: "x" } },
     },
   ]);
+});
+
+test("jobs and goals that ended come as news, the earliest first", () => {
+  const job = {
+    turtle: 5,
+    script: "survey",
+    arguments: {},
+    state: "done",
+    problem: null,
+    report: null,
+  } as const;
+  const jobs = [
+    { ...job, ended: 1797138300 },
+    { ...job, ended: 1797138000 },
+  ];
+  const goals = [{ name: "quarry", arguments: {}, ended: 1797138200 }];
+  const [update] = heardFrom({ ended: { jobs, goals } });
+
+  assert.equal(update?.kind, "news");
+  assert.deepEqual(
+    update.news.map(({ at, words }) => [at.getUTCMinutes(), words]),
+    [
+      [0, "Turtle 5 is done with survey"],
+      [3, "The goal quarry is done"],
+      [5, "Turtle 5 is done with survey"],
+    ],
+  );
 });
 
 test("the work ahead comes last, and only when it changed", () => {

@@ -86,6 +86,9 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Going to another turtle while a screen is open opens that one's instead.
   A turtle that is offline, needs help, or needs fuel says so in red, in the list, over the turtle, and on its screen.
   The title of the browser's tab names every such turtle.
+  Each job or goal that ends passes by in the lower left corner, where the game has its chat, and one that failed is red.
+  The jobs of a goal and those that took less than a minute pass by only if they fail, since agents do most things in many small steps.
+  T shows the news of the last day, and whoever comes back to the page after 10 minutes sees how much there was in the meantime.
   A button on its screen stops the turtle, and resumes it once it is stopped or parked.
   Presses in quick succession all do what the first one did, and a press right after the button changed does what it did before.
   So pressing Stop twice in a hurry, or just as a job fails, never resumes the turtle.

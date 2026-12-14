@@ -117,7 +117,7 @@ export class TurtlePanel {
     this.part("header").classList.toggle("trouble", isTrouble);
     this.stopSwitch.show(turtle);
     this.part(".problem").textContent = this.stopSwitch.problem;
-    const end = job && endOf(job);
+    const end = job && this.textures.withNames(endOf(job) ?? "");
     const next = job && nextAfter(job);
     const isFailed = job?.state === "failed";
     const done = inWords(totals);
