@@ -18,6 +18,10 @@ TABLE = "minecraft:crafting_table"
 GRID = (1, 2, 3, 5, 6, 7, 9, 10, 11)
 
 
+class Lacking(ScriptFailed):
+    """The storage has too little to make something."""
+
+
 class Step(Struct):
     item: str
     times: int
@@ -39,14 +43,20 @@ def make(turtle: Turtle, wanted: Mapping[str, int], besides_those_there: bool = 
     """Goes home and makes what the storage there lacks of each of these items, or that many more of them."""
     go_home(turtle)
     Storage(turtle).put_everything()
-    finish_smelting(turtle)
-    stock = Storage(turtle).counts(TABLE, *parts_of(wanted))
+    parts = parts_of(wanted)
+    stock = Storage(turtle).counts(TABLE, *parts)
     has_a_table = _wears_a_table(turtle) or stock[TABLE] > 0
-    if not _wears_a_table(turtle):
-        stock -= Counter([TABLE])  # it puts that one on
+    puts_on = Counter[str]() if _wears_a_table(turtle) else Counter([TABLE])
+    stock -= puts_on
     if besides_those_there:
         wanted = {item: stock[item] + count for item, count in wanted.items()}
-    steps = steps_to_have(wanted, stock)
+    try:
+        steps = steps_to_have(wanted, stock)
+    except Lacking:
+        # It can be in a furnace, where a job that was cut off leaves its load.
+        if not finish_smelting(turtle, parts):
+            raise
+        steps = steps_to_have(wanted, Storage(turtle).counts(*parts) - puts_on)
     if not has_a_table and any(step.recipe for step in steps):
         raise ScriptFailed("the turtle wears no crafting table, and the storage has none")
     # Smelting takes minutes, and a turtle that is cut off in the meantime should wear what it always does.
@@ -81,7 +91,7 @@ def parts_of(items: Iterable[str], woods: Iterable[str] = WOODS) -> list[str]:
 def steps_to_have(wanted: Mapping[str, int], stock: Counter[str]) -> list[Step]:
     """What to craft and smelt, one after another, for the stock to have this many of each of these items.
 
-    If that takes more than there is, it raises a ScriptFailed that names all that is missing.
+    If that takes more than there is, it raises a Lacking that names all that is missing.
     """
     wood = max(WOODS, key=lambda wood: stock[f"minecraft:{wood}_planks"] + 4 * stock[f"minecraft:{wood}_log"])
     needed = Counter(wanted)
@@ -106,7 +116,7 @@ def steps_to_have(wanted: Mapping[str, int], stock: Counter[str]) -> list[Step]:
             missing[item] = short
     if missing:
         most_first = Counter(dict(reversed(missing.items()))).most_common()
-        raise ScriptFailed(f"the storage lacks {', '.join(f'{count} {item}' for item, count in most_first)}")
+        raise Lacking(f"the storage lacks {', '.join(f'{count} {item}' for item, count in most_first)}")
     return steps[::-1]
 
 

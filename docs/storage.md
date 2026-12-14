@@ -126,6 +126,8 @@ It needs no crafting grid or furnace of the system for that.
 - `smelt(turtle, item, count)` smelts an item, as in `turtles run 9 smelt raw_iron 64`.
   It spreads the items over the furnaces that stand against the turtles' modems, and takes coal or charcoal out of the storage.
   A furnace takes 10 seconds for each item, so several save time.
+  Several turtles can smelt at the same time, each in the furnaces that nobody else uses, and one waits while all are in use.
+  What a job that was cut off left in a furnace goes into the storage.
 - The recipes are in `scripts/recipes.py`, a line for each, copied from the game.
   It has the parts of a turtle, its Geo Scanner, modems, and cables, a Refined Storage system with its generator and Extractor, the pots and the altar of a garden that grows resources, and what is made of any wood, stone, or brick, such as `spruce_stairs`.
   Wool comes out of the fibers of hemp, and red dye out of lead.
