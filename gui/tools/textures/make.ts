@@ -17,7 +17,7 @@ import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
-import { joinsUp, splitCables } from "./joining.ts";
+import { joinPipes, joinsUp, splitCables } from "./joining.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
 import { Sheet } from "./sheet.ts";
@@ -91,6 +91,7 @@ for (const [block, blockstate] of drawnInCode) {
   pack.blocks.set(block, blockstate);
 }
 const arms = splitCables(pack);
+joinPipes(pack);
 
 const rules = new Numbered<Rules>();
 const models = new Numbered<string>();

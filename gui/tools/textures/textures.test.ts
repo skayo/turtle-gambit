@@ -20,7 +20,7 @@ import type { Block } from "../../src/world.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
-import { joinsUp, splitCables } from "./joining.ts";
+import { joinPipes, joinsUp, splitCables } from "./joining.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack } from "./pack.ts";
 import {
@@ -350,6 +350,36 @@ test("a cable is its middle, and has an arm in its color", () => {
       ],
     ],
   );
+});
+
+test("a pipe has an arm to each side it's open to, and a casing at a junction", () => {
+  const pack = packOf(
+    {
+      "assets/create/blockstates/fluid_pipe": {
+        multipart: [{ apply: { model: "core" } }],
+      },
+    },
+    [],
+  );
+  joinPipes(pack);
+  const { rules, models } = rulesOf(pack.blocks.get("create:fluid_pipe"));
+  const partsOf = (...open: string[]) => {
+    const state = Object.fromEntries(open.map((side) => [side, true]));
+    return choicesFor(rules, state).map(([choice]) =>
+      models[choice?.model ?? -1]?.replace(/^\w+:(block\/fluid_pipe\/)?/, ""),
+    );
+  };
+
+  const [up, east, west] = ["up", "east", "west"].map((s) => `connection/${s}`);
+  assert.deepEqual(partsOf("up", "west"), ["core", up, west]);
+  assert.deepEqual(partsOf("up", "north", "west").includes("casing"), false);
+  assert.deepEqual(partsOf("up", "east", "west"), [
+    "core",
+    up,
+    east,
+    west,
+    "casing",
+  ]);
 });
 
 test("the blocks of a Refined Storage network join up, whoever adds them", () => {
