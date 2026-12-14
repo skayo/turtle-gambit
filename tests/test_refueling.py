@@ -1,4 +1,4 @@
-"""The script refuel_with_lava, on a pretend turtle beside a pretend cauldron."""
+"""The script refuel_with_lava, on a pretend turtle beside a pretend cauldron or tank."""
 
 from typing import Any
 
@@ -127,7 +127,7 @@ async def test_a_turtle_gives_up_on_lava_that_does_not_come(control_server: Cont
     control_server.write_script("impatient", IMPATIENT)
     fill_cauldron(turtle, buckets=1)
     failed = await control_server.turtles("run", 7, "impatient", *CAULDRON, "at_least=5000", "--wait")
-    assert failed.text.endswith("the turtle got no lava out of the cauldron at 4 64 -3 in 0.5 seconds")
+    assert failed.text.endswith("the turtle got no lava out of minecraft:cauldron at 4 64 -3 in 0.5 seconds")
     assert turtle.fuel > 1900
 
 
@@ -162,5 +162,39 @@ async def test_a_turtle_says_what_stands_in_place_of_the_cauldron(control_server
     fill_cauldron(turtle, buckets=1)
     turtle.blocks[CAULDRON] = block("minecraft:water_cauldron", "minecraft:cauldrons")
     failed = await control_server.turtles("run", 7, "refuel_with_lava", *CAULDRON, "--wait")
-    assert failed.text.endswith("there is no cauldron at 4 64 -3, where there is minecraft:water_cauldron")
+    assert failed.text.endswith("there is no cauldron or tank at 4 64 -3, where there is minecraft:water_cauldron")
     assert "place" not in [command["action"] for command in turtle.seen]
+
+
+async def test_a_turtle_fills_its_bucket_at_a_tank_that_is_never_empty_for_long(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_script("impatient", IMPATIENT)
+    buckets = 2
+
+    def obey(command: dict[str, Any]) -> dict[str, Any] | None:
+        nonlocal buckets
+        match command["action"]:
+            case "getFuelLimit":
+                return {"returned": [20000]}
+            case "place":
+                # An empty tank takes the click as well, and fills nothing.
+                if buckets:
+                    buckets -= 1
+                    turtle.slots[4] = LAVA_BUCKET
+            case "refuel":
+                turtle.slots[4] = BUCKET
+                turtle.fuel += 1000
+            case _:
+                return turtle.obey(command)
+        return {"returned": [True]}
+
+    turtle.answers = obey
+    turtle.blocks[CAULDRON] = block("pneumaticcraft:small_tank")
+    refueled = await control_server.turtles("run", 7, "impatient", *CAULDRON, "--wait")
+    assert refueled.exit_code == 0, refueled.text
+    assert 2960 < turtle.fuel < 3000
+    assert turtle.position == Position(0, 64, 0, "north")
+
+    failed = await control_server.turtles("run", 7, "impatient", *CAULDRON, "--wait")
+    assert failed.text.endswith("the turtle got no lava out of pneumaticcraft:small_tank at 4 64 -3 in 0.5 seconds")

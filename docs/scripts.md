@@ -65,7 +65,7 @@ So a script that ends with `put_away`, or has `@in_trips` above it, needs nothin
 - `refuel(turtle, at_least=20000)` goes home and does only that, up to this much fuel or a full tank.
   It waits while the lava tanks are empty, and fails if none comes for 10 minutes.
 - `refuel_with_lava(turtle, x, y, z)` needs no storage.
-  It goes to a cauldron at that place, burns the lava in it, and comes home.
+  It goes to a cauldron or a tank at that place, burns the lava in it, and comes home.
   The turtle has to carry an empty bucket, and `fetch bucket` gets one out of a storage.
   It waits for at least one bucket of lava, or for as much fuel as `at_least` says, and gives up as above.
   With the cauldron right beside its home, a turtle can refuel there even without any fuel.
