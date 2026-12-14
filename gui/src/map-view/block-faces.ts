@@ -19,7 +19,8 @@ export const vertexShader = /* glsl */ `
   attribute vec3 color;
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  // Read inside the face, or the edge of a chest shows what's beside its piece.
+  centroid varying vec2 vAt;
 
   void main() {
     vTile = tile;
@@ -32,7 +33,7 @@ export const vertexShader = /* glsl */ `
 const solidShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  centroid varying vec2 vAt;
 
   ${PICTURE}
 
@@ -46,7 +47,7 @@ const solidShader = /* glsl */ `
 const clearShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  centroid varying vec2 vAt;
 
   ${PICTURE}
 

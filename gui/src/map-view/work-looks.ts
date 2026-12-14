@@ -64,7 +64,7 @@ const tintShader = /* glsl */ `
 const plannedShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
-  varying vec2 vAt;
+  centroid varying vec2 vAt;
 
   const vec3 BLUE = ${inShader(TO_PLACE)};
 
