@@ -6,7 +6,7 @@ export type Part = {
   size: Point;
   /** Where its sides start on the model's picture, which shows them unfolded. */
   at: readonly [x: number, y: number];
-  /** It's on the model's second picture, and colored in. */
+  /** It's on the next picture, and colored in. */
   isDyed?: true;
   /** It stands turned around an upright line through this point. */
   turned?: { around: Point; degrees: number };
@@ -29,6 +29,7 @@ export function boxesOf(
   parts: readonly Part[],
   { origin = CORNER, scale = 1, pictureHeight = 64 }: Placing = {},
   degrees = 0,
+  picture = 0,
 ): Box[] {
   return parts.map((part) => {
     const { around, degrees: own } = part.turned ?? {
@@ -42,7 +43,7 @@ export function boxesOf(
     return {
       from: placed(part.from),
       to: placed(plus(part.from, part.size)),
-      faces: facesOf(part, pictureHeight),
+      faces: facesOf(part, pictureHeight, picture),
       ...(angle !== 0 && { tilt: { origin: middle, axis: "y", angle } }),
     };
   });
@@ -53,6 +54,7 @@ export function boxesOf(
 function facesOf(
   { size: [width, height, depth], at: [x, y], isDyed }: Part,
   pictureHeight: number,
+  picture: number,
 ): BoxFace[] {
   const [west, north, east] = [x, x + depth, x + depth + width];
   const [south, end] = [east + depth, east + depth + width];
@@ -71,7 +73,7 @@ function facesOf(
     )
     .map(([direction, [left, top, right, bottom]]) => [
       direction as Direction,
-      isDyed ? 1 : 0,
+      isDyed ? picture + 1 : picture,
       null,
       isDyed ?? false,
       0,

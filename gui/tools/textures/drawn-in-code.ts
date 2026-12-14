@@ -1,4 +1,3 @@
-import { plainBox, WHOLE_BLOCK } from "../../src/shape.ts";
 import type { Model } from "./models.ts";
 import type { Json, Pack } from "./pack.ts";
 import { boxesOf, type Part, type Placing } from "./unfolded.ts";
@@ -6,7 +5,17 @@ import { boxesOf, type Part, type Placing } from "./unfolded.ts";
 // The game draws these blocks in code and not from a model file. Their shapes
 // are written out here, and only the pictures come from the pack.
 
-type Shape = Placing & { parts: readonly Part[] };
+type Shape = Placing & {
+  parts: readonly Part[];
+  /** Each of its pictures covers all of it, such as metal that lies over wood. */
+  isLayered?: true;
+};
+
+/**
+ * What Sophisticated Storage's chests and barrels are made of here. They can be
+ * of any wood, and neither a block's name nor its state says which.
+ */
+export const WOOD = "spruce";
 
 // The front of these shapes is their south side, and an icon shows the first.
 const FROM_SOUTH = { north: 180, east: 270, south: 0, west: 90 };
@@ -25,14 +34,6 @@ const TURNS = {
   east: { y: 90 },
   south: { y: 180 },
   west: { y: 270 },
-};
-const FACING_OF_BARREL = {
-  up: {},
-  down: { x: 180 },
-  north: { x: 90 },
-  east: { x: 90, y: 90 },
-  south: { x: 90, y: 180 },
-  west: { x: 90, y: 270 },
 };
 const SIGN = /^(\w+):(\w+?)(_wall)?(_hanging)?_sign$/;
 const BED = /^(\w+):(\w+)_bed$/;
@@ -96,6 +97,7 @@ const SKULL: Part = { from: [-4, -8, -4], size: [8, 8, 8], at: [0, 0] };
 /** All but the chests are upside down, since the game turns them over. */
 const SHAPES: Record<string, Shape> = {
   chest: {
+    isLayered: true,
     parts: [
       { from: [1, 0, 1], size: [14, 10, 14], at: [0, 19] },
       { from: [1, 9, 1], size: [14, 5, 14], at: [0, 0] },
@@ -103,6 +105,7 @@ const SHAPES: Record<string, Shape> = {
     ],
   },
   left_chest: {
+    isLayered: true,
     parts: [
       { from: [0, 0, 1], size: [15, 10, 14], at: [0, 19] },
       { from: [0, 9, 1], size: [15, 5, 14], at: [0, 0] },
@@ -110,6 +113,7 @@ const SHAPES: Record<string, Shape> = {
     ],
   },
   right_chest: {
+    isLayered: true,
     parts: [
       { from: [1, 0, 1], size: [15, 10, 14], at: [0, 19] },
       { from: [1, 9, 1], size: [15, 5, 14], at: [0, 0] },
@@ -117,6 +121,7 @@ const SHAPES: Record<string, Shape> = {
     ],
   },
   shulker_box: {
+    isLayered: true,
     parts: [
       { from: [0, 0, 0], size: [16, 12, 16], at: [0, 0] },
       { from: [0, 8, 0], size: [16, 8, 16], at: [0, 28] },
@@ -189,18 +194,26 @@ const SHAPES: Record<string, Shape> = {
 };
 
 const BLOCKS: Record<string, Json> = {
-  "minecraft:chest": chest("normal", "normal_left", "normal_right"),
-  "minecraft:trapped_chest": chest("trapped", "trapped_left", "trapped_right"),
-  "minecraft:ender_chest": chest("ender"),
+  "minecraft:chest": chest(
+    "minecraft:entity/chest/normal",
+    "minecraft:entity/chest/normal_left",
+    "minecraft:entity/chest/normal_right",
+  ),
+  "minecraft:trapped_chest": chest(
+    "minecraft:entity/chest/trapped",
+    "minecraft:entity/chest/trapped_left",
+    "minecraft:entity/chest/trapped_right",
+  ),
+  "minecraft:ender_chest": chest("minecraft:entity/chest/ender"),
   // Its state doesn't say which way it faces.
   "enderstorage:ender_chest": {
     variants: { "": { model: "code:chest/enderstorage:enderchest" } },
   },
-  "minecraft:shulker_box": shulkerBox("shulker"),
+  "minecraft:shulker_box": shulkerBox("minecraft:entity/shulker/shulker"),
   ...Object.fromEntries(
     COLORS.split(" ").map((color) => [
       `minecraft:${color}_shulker_box`,
-      shulkerBox(`shulker_${color}`),
+      shulkerBox(`minecraft:entity/shulker/shulker_${color}`),
     ]),
   ),
   // The mod puts the disks into this model, and turns it, in code.
@@ -213,10 +226,15 @@ const BLOCKS: Record<string, Json> = {
     ),
   },
   ...Object.fromEntries(
-    ["", "copper_", "iron_", "gold_", "diamond_", "netherite_"].map((tier) => [
-      `sophisticatedstorage:${tier}barrel`,
-      sophisticatedBarrel(tier),
-    ]),
+    ["", "copper_", "iron_", "gold_", "diamond_", "netherite_"].flatMap(
+      (tier) => [
+        [`sophisticatedstorage:${tier}chest`, sophisticatedChest(tier)],
+        [
+          `sophisticatedstorage:${tier}shulker_box`,
+          sophisticatedShulkerBox(tier),
+        ],
+      ],
+    ),
   ),
 };
 
@@ -238,50 +256,55 @@ export function blocksDrawnInCode(pack: Pack): Map<string, Json> {
 export function modelDrawnInCode(id: string): Model | undefined {
   const [, name = "", step = "", pictures = ""] =
     id.match(/^code:([a-z_]+)(\d?)\/(.+)$/) ?? [];
-  // Its state doesn't say which wood it is made of.
-  if (name === "barrel") {
-    return wrapped([
-      "oak_barrel",
-      ...(pictures === "barrel" ? [] : [pictures]),
-    ]);
-  }
   const shape = SHAPES[name];
-  return (
-    shape && {
-      boxes: boxesOf(shape.parts, shape, (Number(step) * 360) / ROTATIONS),
-      textures: pictures.split("+"),
-    }
-  );
+  if (!shape) return undefined;
+  const textures = pictures.split("+");
+  const degrees = (Number(step) * 360) / ROTATIONS;
+  const layers = shape.isLayered ? textures : textures.slice(0, 1);
+  return {
+    boxes: layers.flatMap((_, picture) =>
+      boxesOf(shape.parts, shape, degrees, picture),
+    ),
+    textures,
+  };
 }
 
 function chest(single: string, left = single, right = single): Json {
-  const pictureOf = (sheet: string) => `minecraft:entity/chest/${sheet}`;
   const variants = {
-    ...facing("chest", pictureOf(single), {}, "type=single,"),
-    ...facing("left_chest", pictureOf(left), {}, "type=left,"),
-    ...facing("right_chest", pictureOf(right), {}, "type=right,"),
+    ...facing("chest", single, {}, "type=single,"),
+    ...facing("left_chest", left, {}, "type=left,"),
+    ...facing("right_chest", right, {}, "type=right,"),
     // An ender chest has no type, so it needs the facing alone.
-    ...facing("chest", pictureOf(single), {}),
+    ...facing("chest", single, {}),
   };
   return { variants };
 }
 
-function shulkerBox(sheet: string): Json {
+function shulkerBox(pictures: string): Json {
   const variants = Object.entries(FACING_OF_SHULKER_BOX).map(
     ([facing, turn]) => [
       `facing=${facing}`,
-      { model: `code:shulker_box/minecraft:entity/shulker/${sheet}`, ...turn },
+      { model: `code:shulker_box/${pictures}`, ...turn },
     ],
   );
   return { variants: Object.fromEntries(variants) };
 }
 
-function sophisticatedBarrel(tier: string): Json {
-  const variants = Object.entries(FACING_OF_BARREL).map(([facing, turn]) => [
-    `facing=${facing}`,
-    { model: `code:barrel/${tier}barrel`, ...turn },
-  ]);
-  return { variants: Object.fromEntries(variants) };
+/** Its second picture holds the latch, and the metal of its tier. */
+function sophisticatedChest(tier: string): Json {
+  const picturesOf = (half: string) =>
+    [WOOD, `${tier || "wood_"}tier`]
+      .map((name) => `sophisticatedstorage:entity/chest/${half}${name}`)
+      .join("+");
+  return chest(picturesOf(""), picturesOf("left_"), picturesOf("right_"));
+}
+
+function sophisticatedShulkerBox(tier: string): Json {
+  return shulkerBox(
+    ["no_tint", `${tier || "base_"}tier`]
+      .map((name) => `sophisticatedstorage:entity/shulker_box/${name}`)
+      .join("+"),
+  );
 }
 
 /** A sign of any mod, as long as its picture is where the game looks for it. */
@@ -372,22 +395,4 @@ function rotated(
       },
     ]),
   );
-}
-
-/** Whole blocks on top of each other, such as a barrel and its metal trim. */
-function wrapped(layers: readonly string[]): Model {
-  const sides = ["bottom", "top", "side"];
-  return {
-    boxes: layers.map((_, layer) => {
-      const box = plainBox(...WHOLE_BLOCK);
-      box.faces = box.faces.map(([direction, , ...rest]) => {
-        const side = { down: 0, up: 1 }[direction as string] ?? 2;
-        return [direction, layer * sides.length + side, ...rest];
-      });
-      return box;
-    }),
-    textures: layers.flatMap((name) =>
-      sides.map((side) => `sophisticatedstorage:block/${name}_${side}`),
-    ),
-  };
 }

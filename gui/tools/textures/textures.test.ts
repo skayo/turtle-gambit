@@ -613,24 +613,119 @@ test("a disk drive turns with its state, and is the mod's own model", () => {
   );
 });
 
-test("a gold barrel is an oak one with gold around it", () => {
+test("a chest with metal on it is a chest in wood, and again in the metal", () => {
   const pack = packOf({}, []);
-  const { models } = rulesOf(
-    blocksDrawnInCode(pack).get("sophisticatedstorage:gold_barrel"),
-  );
-  const { boxes, textures } = modelOf(pack, models[0] ?? "");
-  const pictureOf = (box: number, side: string) =>
-    textures[boxes[box]?.faces.find(([name]) => name === side)?.[1] ?? -1];
+  const halfOf = (block: string) => {
+    const { rules, models } = rulesOf(blocksDrawnInCode(pack).get(block));
+    const [[half] = []] = choicesFor(rules, { type: "left", facing: "north" });
+    return modelOf(pack, models[half?.model ?? -1] ?? "");
+  };
+  const { boxes, textures } = halfOf("sophisticatedstorage:gold_chest");
+  const placesOf = (list: typeof boxes) =>
+    list.map(({ from, to }) => [from, to]);
+  const plain = placesOf(halfOf("minecraft:chest").boxes);
 
-  assert.equal(pictureOf(0, "up"), "sophisticatedstorage:block/oak_barrel_top");
-  assert.equal(
-    pictureOf(1, "up"),
-    "sophisticatedstorage:block/gold_barrel_top",
+  assert.deepEqual(textures, [
+    "sophisticatedstorage:entity/chest/left_spruce",
+    "sophisticatedstorage:entity/chest/left_gold_tier",
+  ]);
+  assert.deepEqual(placesOf(boxes), [...plain, ...plain]);
+  assert.deepEqual(
+    boxes.map(({ faces }) => faces[0]?.[1]),
+    [0, 0, 0, 1, 1, 1],
   );
-  assert.equal(
-    pictureOf(1, "north"),
-    "sophisticatedstorage:block/gold_barrel_side",
+});
+
+test("a shulker box with metal on it opens the way it faces", () => {
+  const pack = packOf({}, []);
+  const box = "sophisticatedstorage:iron_shulker_box";
+  const lidOf = (facing: string) => facesOf(pack, box, { facing }).slice(0, 6);
+
+  assert.deepEqual(reachOf(lidOf("up"), 1), [-4, 8]);
+  assert.deepEqual(reachOf(lidOf("east"), 0), [-4, 8]);
+});
+
+test("a barrel is wood with metal on it, and takes the rest from its parent", () => {
+  const pack = packOf(
+    {
+      [model("barrel")]: {
+        loader: "sophisticatedstorage:limited_barrel",
+        flat_top_model: "mod:block/flat_barrel",
+        model_parts: {
+          base: {
+            model: "mod:block/whole",
+            textures: { top: "mod:block/acacia", side: "mod:block/acacia" },
+          },
+          tier: {
+            model: "mod:block/whole",
+            textures: { top: "mod:block/nails", side: "mod:block/nails" },
+          },
+          locked: { model: "mod:block/whole", textures: {} },
+        },
+        wood_overrides: {
+          spruce: {
+            base: {
+              textures: { top: "mod:block/spruce", side: "mod:block/spruce" },
+            },
+          },
+        },
+      },
+      [model("gold_barrel_2")]: {
+        loader: "sophisticatedstorage:limited_barrel",
+        parent: "mod:block/barrel",
+        model_parts: {
+          base: {
+            model: "mod:block/split",
+            textures: { top: "mod:block/split_acacia" },
+          },
+          tier: { textures: { top: "mod:block/gold" } },
+        },
+        wood_overrides: {
+          spruce: { base: { textures: { top: "mod:block/split_spruce" } } },
+        },
+      },
+      [model("split")]: {
+        loader: "sophisticatedstorage:simple_composite",
+        parts: {
+          whole: { parent: "mod:block/whole" },
+          bar: { parent: "mod:block/bar" },
+        },
+      },
+      [model("whole")]: {
+        textures: { top: "mod:block/acacia" },
+        elements: [
+          {
+            from: [0, 0, 0],
+            to: [16, 15, 16],
+            faces: { up: { texture: "#top" }, north: { texture: "#side" } },
+          },
+        ],
+      },
+      [model("bar")]: {
+        textures: { top: "mod:block/acacia" },
+        elements: [
+          {
+            from: [0, 15, 7],
+            to: [16, 16, 9],
+            faces: { up: { texture: "#top" } },
+          },
+        ],
+      },
+    },
+    ["acacia", "spruce", "split_acacia", "split_spruce", "nails", "gold"].map(
+      (name) => `block/${name}`,
+    ),
   );
+  const { boxes, textures } = modelOf(pack, "mod:block/gold_barrel_2");
+  const pictures = boxes.map(({ faces }) =>
+    faces.map(([, tile]) => textures[tile]?.replace("mod:block/", "")),
+  );
+
+  assert.deepEqual(pictures, [
+    ["split_spruce", "spruce"],
+    ["split_spruce"],
+    ["gold", "nails"],
+  ]);
 });
 
 test("an item is the layers of its icon", () => {

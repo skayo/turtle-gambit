@@ -8,7 +8,7 @@ import {
   plainBox,
   WHOLE_BLOCK,
 } from "../../src/shape.ts";
-import { modelDrawnInCode } from "./drawn-in-code.ts";
+import { modelDrawnInCode, WOOD } from "./drawn-in-code.ts";
 import { readMaterials, readModelFile } from "./model-file.ts";
 import { type Json, type Pack, withNamespace } from "./pack.ts";
 
@@ -230,6 +230,17 @@ function texturesOf(family: readonly Json[]): Record<string, Json> {
 function partsOf(pack: Pack, family: readonly Json[]): Json[] {
   for (const { loader, children, parent, textures, ...rest } of family) {
     if (!loader) continue;
+    if (/^sophisticatedstorage:(limited_)?barrel$/.test(loader)) {
+      return layersOfBarrel(family);
+    }
+    if (loader === "sophisticatedstorage:simple_composite") {
+      // Unlike the parts of other loaders, these take the pictures of the whole.
+      const named = texturesOf(family);
+      return Object.values(rest.parts).map((part: Json) => ({
+        ...part,
+        textures: named,
+      }));
+    }
     const parts = Object.values(children ?? rest).flatMap((part): Json[] => {
       if (typeof part !== "string") return isModel(part) ? [part] : [];
       return pack.models.has(withNamespace(part)) ? [{ parent: part }] : [];
@@ -237,6 +248,21 @@ function partsOf(pack: Pack, family: readonly Json[]): Json[] {
     if (parts.length > 0) return parts;
   }
   return [];
+}
+
+/** The wood of one of Sophisticated Storage's barrels, and the metal on it. */
+function layersOfBarrel(family: readonly Json[]): Json[] {
+  const oldestFirst = family.toReversed();
+  return ["base", "tier"].map((layer) => {
+    const given = [
+      ...oldestFirst.map((model) => model.model_parts?.[layer]),
+      ...oldestFirst.map((model) => model.wood_overrides?.[WOOD]?.[layer]),
+    ].filter(Boolean);
+    return {
+      parent: given.findLast(({ model }) => model)?.model,
+      textures: Object.assign({}, ...given.map(({ textures }) => textures)),
+    };
+  });
 }
 
 function isModel(part: Json): boolean {

@@ -45,7 +45,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
-  They are the heads of piglins and dragons, and blocks from some mods, such as Sophisticated Storage's chests, Modern Industrialization's machines, and most pipes.
+  They are the heads of piglins and dragons, and blocks from some mods, such as Modern Industrialization's machines and most pipes.
+  Sophisticated Storage's chests and barrels are always spruce on the map, since a turtle can't see which wood they are made of.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
   Where no turtle has looked, a tunnel has a solid dark wall.
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
