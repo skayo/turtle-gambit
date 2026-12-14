@@ -5,11 +5,12 @@ export type Stack = { name: string; count: number };
 
 /**
  * A script at work on a turtle, or the last one if it ended badly. One that was
- * cut off only lost its turtle, and one that failed needs a person.
+ * cut off only lost its turtle, and one that failed needs a person. One that
+ * waits was cut off too, and carries on once its turtle is back.
  */
 export type Job = {
   script: string;
-  state: "running" | "failed" | "cut off";
+  state: "running" | "waiting" | "failed" | "cut off";
   problem: string | null;
 };
 

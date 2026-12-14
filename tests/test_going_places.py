@@ -38,7 +38,7 @@ async def test_a_wall_is_found_without_looking_too(control_server: ControlServer
     assert there.exit_code == 0, there.text
     assert turtle.position is not None
     assert turtle.position.place == (0, 64, -5)
-    assert not any("look" in command for command in turtle.seen)
+    assert not any("look" in command for command in turtle.seen if command["action"] != "status")
 
 
 @pytest.mark.parametrize("look", ["look=true", "look=false"])

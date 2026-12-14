@@ -11,15 +11,26 @@ import msgspec
 
 from server.connection import CommandFailed, ConnectionLost
 from server.feed import Feed
-from server.fleet import Turtle, TurtleStopped
+from server.fleet import Fleet, Turtle, TurtleStopped
 from server.map import Map
-from server.script import JobRefused, Preview, Script, ScriptFailed, arguments_for, load, preview_of, where_it_broke
+from server.script import (
+    JobRefused,
+    Preview,
+    Script,
+    ScriptFailed,
+    arguments_for,
+    can_carry_on,
+    load,
+    preview_of,
+    where_it_broke,
+)
 from server.script import Turtle as ScriptTurtle
 from server.store import Job, JobState, Store
 from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
 
+BETWEEN_LOOKS = 1.0  # seconds
 CUT_OFF = "the control server stopped while this job was running"
 
 
@@ -31,16 +42,22 @@ class Jobs:
         self._map = map
         self._feed = feed
         self._lines: defaultdict[int, deque[_Run]] = defaultdict(deque)
-        """Each turtle's jobs, where the first one is running."""
+        """Each turtle's jobs, where the first one is running or waits for its turtle to come back."""
         self._previews: dict[int, tuple[int, Preview]] = {}
         """The ID of the last job on each turtle whose script told what it is going to do, and what that is."""
-        for job in store.unfinished_jobs():
-            if job.state == "running":
-                job.state, job.problem = "cut off", CUT_OFF
-            else:
-                job.state = "cancelled"
-            job.ended = time.time()
-            store.save_job(job)
+
+    def take_up_unfinished(self, fleet: Fleet) -> None:
+        """Puts the jobs from before the control server stopped back in line. One that cannot carry on ends here."""
+        for job in self._store.unfinished_jobs():
+            try:
+                script = load("scripts", job.script)
+                job.arguments = arguments_for(script, [], job.arguments)
+            except JobRefused as refusal:
+                script = _one_that_fails(str(refusal))
+            self._lines[job.turtle].append(self._run(job, script, fleet.admit(job.turtle)))
+        for line in self._lines.values():
+            if line[0].job.state == "running":
+                line[0].interrupt("cut off", CUT_OFF)
 
     async def start(self, turtle: Turtle, name: str, values: list[Any], options: dict[str, Any]) -> Job:
         script = await asyncio.to_thread(load, "scripts", name)
@@ -57,11 +74,9 @@ class Jobs:
     ) -> Job:
         """Starts a script that is loaded, or puts it in line."""
         job = self._store.add_job(turtle.state.id, name, arguments, goal, second_try_of)
-        run = _Run(job, script, turtle, self._map, self._store, self._keep_preview, self._move_up)
         line = self._lines[turtle.state.id]
-        line.append(run)
-        if line[0] is run:
-            run.begin()
+        line.append(self._run(job, script, turtle))
+        _begin_first(line)
         return job
 
     def cancel(self, turtle: Turtle) -> Job:
@@ -73,10 +88,17 @@ class Jobs:
         run.interrupt("cancelled")
         return run.job
 
+    async def wait_for_turtles(self) -> None:
+        """Begins the first job in line of each turtle that has come back. Goes on until it is cancelled."""
+        while True:
+            for line in self._lines.values():
+                _begin_first(line)
+            await asyncio.sleep(BETWEEN_LOOKS)
+
     def close(self) -> None:
-        """Ends every job, since none outlives the control server."""
+        """Interrupts every job, since none runs without the control server. The next one takes up those that can go on."""
         for line in self._lines.values():
-            if line:
+            if line and line[0].job.state == "running":
                 line[0].interrupt("cut off", CUT_OFF)
 
     def get(self, id: int) -> Job | None:
@@ -85,7 +107,8 @@ class Jobs:
     def last(self, count: int) -> list[Job]:
         return self._store.last_jobs(count)
 
-    def running(self, turtle: Turtle) -> Job | None:
+    def current(self, turtle: Turtle) -> Job | None:
+        """The job that the turtle is on, or carries on with once it is back."""
         line = self._lines[turtle.state.id]
         return line[0].job if line else None
 
@@ -103,26 +126,28 @@ class Jobs:
         return (job, kept[1]) if job is not None and kept is not None and kept[0] == job.id else None
 
     def _job_of(self, turtle: Turtle) -> Job | None:
-        """The job a turtle is busy with, the one that failed and left it parked, or the one that was cut off."""
+        """The job a turtle is busy with or carries on with, the one that left it parked, or the one that was cut off."""
         job = self._store.last_started_job(turtle.state.id)
         if job is None or (job.state == "failed" and not turtle.state.parked):
             return None
-        return job if job.state in ("running", "failed", "cut off") else None
+        return job if job.state in ("running", "waiting", "failed", "cut off") else None
 
     def _keep_preview(self, job: Job, preview: Preview) -> None:
         self._previews[job.turtle] = job.id, preview
         self._feed.previews_changed()
 
+    def _run(self, job: Job, script: Script, turtle: Turtle) -> _Run:
+        return _Run(job, script, turtle, self._map, self._store, self._keep_preview, self._move_up)
+
     def _move_up(self, ended: Job) -> None:
         line = self._lines[ended.turtle]
         line.popleft()
-        if ended.state != "done":
-            # The jobs behind it were counting on it.
+        # A job behind one that a person started was counting on it, and one behind a goal's job was not.
+        if ended.state != "done" and (ended.goal is None or ended.state == "cancelled"):
             for waiting in line:
                 waiting.drop()
             line.clear()
-        elif line:
-            line[0].begin()
+        _begin_first(line)
 
 
 class _Run:
@@ -139,20 +164,22 @@ class _Run:
         when_ended: Callable[[Job], None],
     ):
         self.job = job
+        self.turtle = turtle
         self._script = script
-        self._turtle = turtle
         self._map = map
         self._store = store
         self._when_previewed = when_previewed
         self._when_ended = when_ended
         self._loop = asyncio.get_running_loop()
-        self._thread = threading.Thread(target=self._work, name=f"job {job.id}", daemon=True)
+        self._thread: threading.Thread | None = None
         self._pause: asyncio.Future[None] | None = None
 
     def begin(self) -> None:
-        self.job.state, self.job.started = "running", time.time()
+        """Runs the script from its start, also when it carries on."""
+        self.job.state, self.job.problem, self.job.started = "running", None, self.job.started or time.time()
         log.info("job %d on turtle %d started: %s", self.job.id, self.job.turtle, self.job.script)
         self._store.save_job(self.job)
+        self._thread = threading.Thread(target=self._work, name=f"job {self.job.id}", daemon=True)
         self._thread.start()
 
     def drop(self) -> None:
@@ -165,17 +192,23 @@ class _Run:
         if self._pause is not None:
             self._pause.cancel()
         # A script that is busy with something other than a command has to be interrupted.
-        interrupt(self._thread)
+        if self._thread is not None:
+            interrupt(self._thread)
 
     def _end(self, state: JobState, problem: str | None = None, report: str | None = None) -> None:
-        if self.job.state != "running":
+        if self.job.state not in ("running", "waiting"):
+            return
+        log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
+        # A goal gives its job again by itself, and perhaps to another turtle.
+        if state == "cut off" and self.job.goal is None and can_carry_on(self._script):
+            self.job.state, self.job.problem = "waiting", problem
+            self._store.save_job(self.job)
             return
         self.job.state, self.job.problem, self.job.report, self.job.ended = state, problem, report, time.time()
-        log.info("job %d on turtle %d %s%s", self.job.id, self.job.turtle, state, f": {problem}" if problem else "")
         self._store.save_job(self.job)
         gets_second_try = self.job.gets_second_try and self._store.is_active(self.job.goal)
         if state in ("failed", "cancelled") and not gets_second_try:
-            self._turtle.park()
+            self.turtle.park()
         self._when_ended(self.job)
 
     def _work(self) -> None:
@@ -183,9 +216,9 @@ class _Run:
         report = None
         try:
             # The last command of a cancelled job still runs to its end, and can move the turtle.
-            asyncio.run_coroutine_threadsafe(self._turtle.until_free(), self._loop).result()
+            asyncio.run_coroutine_threadsafe(self.turtle.until_free(), self._loop).result()
             self._preview()
-            report = self._script(ScriptTurtle(self._turtle, self._map, self._command), **self.job.arguments)
+            report = self._script(ScriptTurtle(self.turtle, self._map, self._command), **self.job.arguments)
         except Interrupted:
             return
         except ConnectionLost as loss:
@@ -204,7 +237,7 @@ class _Run:
     def _preview(self) -> None:
         """Runs before the script takes a step, since what it does can depend on where the turtle stands."""
         try:
-            preview = preview_of(self._script, self._turtle, self._map, self.job.arguments)
+            preview = preview_of(self._script, self.turtle, self._map, self.job.arguments)
         except (CommandFailed, ScriptFailed) as failure:
             log.info("job %d has no preview: %s", self.job.id, failure)
         except Exception:
@@ -224,11 +257,26 @@ class _Run:
         while True:
             # An interruption cuts this pause short. A command under way still runs to its end, since giving up on one
             # hangs up on the turtle.
-            self._pause = asyncio.ensure_future(self._turtle.until_resumed())
+            self._pause = asyncio.ensure_future(self.turtle.until_resumed())
             await self._pause
             if self.job.state != "running":
                 raise asyncio.CancelledError
             try:
-                return await self._turtle.command(action, arguments, look=look)
+                return await self.turtle.command(action, arguments, look=look)
             except TurtleStopped:
                 continue
+
+
+def _begin_first(line: deque[_Run]) -> None:
+    """Begins the job that is first in line, unless it runs already or its turtle is offline."""
+    if line and line[0].job.state == "waiting" and line[0].turtle.online:
+        line[0].begin()
+
+
+def _one_that_fails(reason: str) -> Script:
+    """Stands in for a script that is gone by now, or that no longer takes what its job was started with."""
+
+    def fails(turtle: ScriptTurtle, **values: Any) -> None:
+        raise ScriptFailed(reason)
+
+    return fails

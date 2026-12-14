@@ -40,16 +40,18 @@ async def serve(settings: config.Config) -> None:
     # A page in a tab that sleeps doesn't hear that it's over, and would hold up the end for a minute.
     page = web.AppRunner(page_app(fleet, jobs, store, feed, previews), access_log=None, shutdown_timeout=1)
     try:
-        # A second control server fails here, before it could take over the first one's socket file.
+        # A second control server fails here, before it could take over the first one's jobs and socket file.
         await public.setup()
         await web.TCPSite(public, "127.0.0.1", settings.port).start()
+        jobs.take_up_unfinished(fleet)
         await local.setup()
         await web.UnixSite(local, str(config.socket_path())).start()
         await page.setup()
         await web.TCPSite(page, "127.0.0.1", settings.page_port).start()
         log.info("listening to turtles on port %d", settings.port)
         log.info("showing them at http://localhost:%d", settings.page_port)
-        at_work = [asyncio.create_task(work) for work in (goals.hand_out_jobs(), previews.keep_up())]
+        work = jobs.wait_for_turtles(), goals.hand_out_jobs(), previews.keep_up()
+        at_work = [asyncio.create_task(one) for one in work]
         await stopped.wait()
         for task in at_work:
             task.cancel()

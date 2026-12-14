@@ -360,11 +360,23 @@ class Turtle:
         return AIR
 
     async def _keep_asking_status(self) -> None:
+        # A new turtle has no position yet, so nothing that it sees could go on the map.
+        if self.state.position is not None:
+            await self._look_around()
         while await self.is_answering():
             if self.state.home is None:
                 with contextlib.suppress(CommandFailed):
                     await self._take_in()
             await asyncio.sleep(STATUS_INTERVAL)
+
+    async def _look_around(self) -> None:
+        """Puts on the map what the last command before the connection closed did, since its answer can be lost.
+
+        This comes first on every connection, so a turtle that is online has done it.
+        """
+        async with self._line:
+            with contextlib.suppress(CommandFailed):
+                await self._ask(Command(0, "status", [], ("front", "up", "down")), STATUS_LIMIT)
 
     async def _take_in(self) -> None:
         """Gets a new turtle ready for its first job, once the turtle that put it down has seen it there."""

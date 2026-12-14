@@ -15,6 +15,7 @@ import {
   NOT_SEEN,
   nameOf,
   needsFuel,
+  nextAfter,
   statusOf,
 } from "./words.ts";
 import { plus } from "./world.ts";
@@ -117,11 +118,12 @@ export class TurtlePanel {
     this.stopSwitch.show(turtle);
     this.part(".problem").textContent = this.stopSwitch.problem;
     const end = job && endOf(job);
+    const next = job && nextAfter(job);
     const isFailed = job?.state === "failed";
     const done = inWords(totals);
     const facts = [
       end && row("Why", make("dd", isFailed ? "why bad" : "why", end)),
-      isFailed && row("Next", make("dd", "", "Fix that, then press Resume")),
+      next && row("Next", make("dd", "", next)),
       row("At", make("dd", "", `${x} ${y} ${z}, facing ${facing}`)),
       row("Fuel", make("dd", needsFuel(turtle) ? "bad" : "", fuelOf(turtle))),
       done && row("Did", make("dd", "", done)),

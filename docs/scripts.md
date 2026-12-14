@@ -96,6 +96,31 @@ def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> None:
 - **Without room in the storage**, the job fails right away.
 - `docs/storage.md` says what a home needs for this.
 
+## When a job is cut off
+
+A turtle that loses its connection, or a restart of the control server, cuts the turtle's job off in the middle.
+A script that finds out by itself what is left to do has `@carries_on` above it, and then starts over as soon as the turtle is back:
+
+```python
+# scripts/light_up.py
+from scripts.place_block import place_block
+from server.messages import Block, Place
+from server.script import Turtle, carries_on
+
+
+@carries_on
+def light_up(turtle: Turtle, places: list[Place]) -> None:
+    """Puts a lantern on each of these places that has none yet."""
+    for place in places:
+        if turtle.map.is_open(place):
+            place_block(turtle, place, Block("minecraft:lantern"))
+```
+
+- Leave it out where starting over would do something twice, as in `fetch`, `craft`, `smelt`, and `tunnel`.
+  Such a job has to be started again by hand.
+- `@in_trips` includes it.
+- `turtles list` says what a turtle carries on with, `--wait` goes on waiting, and `turtles cancel` ends the job for good.
+
 ## Digging
 
 In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down the shaft nearest to the turtle's home, and digs nothing on the way there.
@@ -287,7 +312,7 @@ The same line without `--preview` starts it, and `turtles hide 5` takes it off t
 ## Changing and testing one
 
 - The control server reads a script anew for every job, together with the scripts it calls.
-  A change to anything in `server/` takes a restart, which fails the jobs that are running.
+  A change to anything in `server/` takes a restart, which cuts off the jobs that are running.
 - Run a new script once on the private Minecraft server, as `docs/testing.md` says.
 - This repo is public, so keep a script that holds something private, such as where a base is, in `~/.turtle-gambit/scripts/`.
   It runs the same from there.

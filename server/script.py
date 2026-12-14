@@ -38,8 +38,24 @@ UNSEEN = Block("unseen")
 type Script = Callable[..., object]
 type Kind = Literal["scripts", "goals"]
 
+CARRIES_ON = "carries_on"
+"""The attribute of a script that `carries_on` marks."""
+
 type Box = tuple[Place, Place]
 """Two opposite corners, which both belong to it."""
+
+
+def carries_on[S: Script](script: S) -> S:
+    """Marks a script that finds out by itself what is left to do, so that it can start over wherever it was cut off.
+
+    The control server then does that as soon as the turtle is back, also after it was restarted itself.
+    """
+    setattr(script, CARRIES_ON, True)
+    return script
+
+
+def can_carry_on(script: Script) -> bool:
+    return getattr(script, CARRIES_ON, False)
 
 
 class Preview(Struct, frozen=True):

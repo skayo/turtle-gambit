@@ -7,7 +7,7 @@ import msgspec
 from scripts.go_home import go_home
 from server.connection import CommandFailed
 from server.messages import Stack, written
-from server.script import NoPeripheral, ScriptFailed, Turtle
+from server.script import NoPeripheral, ScriptFailed, Turtle, carries_on
 
 RS_BRIDGE = "rs_bridge"
 # A block is part of the storage if its name has one of these in it. A furnace on the same network would take items too.
@@ -24,6 +24,7 @@ class NoStorage(ScriptFailed):
     """Where the turtle stands, no wired modem touches it."""
 
 
+@carries_on
 def storage(turtle: Turtle) -> str:
     """Goes home, and tells what is in the storage there."""
     go_home(turtle)

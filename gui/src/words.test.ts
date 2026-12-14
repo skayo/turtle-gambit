@@ -9,6 +9,7 @@ import {
   fuelOf,
   inWords,
   needsFuel,
+  nextAfter,
   noticesOf,
   plannedName,
   statusOf,
@@ -40,6 +41,7 @@ const NOW = new Date("2026-12-12T20:00:00");
 const AT_WORK = { script: "go_to", state: "running", problem: null } as const;
 const FAILED = { ...AT_WORK, state: "failed", problem: "no way" } as const;
 const CUT_OFF = { ...AT_WORK, state: "cut off", problem: "gone" } as const;
+const WAITING = { ...CUT_OFF, state: "waiting" } as const;
 
 const statusIn = (state: Partial<Turtle>) =>
   statusOf(turtle({ fuel: 100, ...state }), NOW);
@@ -153,7 +155,14 @@ test("a job that ended badly says why", () => {
   assert.equal(endOf(AT_WORK), undefined);
   assert.equal(endOf(FAILED), "go_to failed: no way");
   assert.equal(endOf(CUT_OFF), "go_to was cut off: gone");
+  assert.equal(endOf(WAITING), "go_to was cut off: gone");
   assert.equal(endOf({ ...FAILED, problem: null }), "go_to failed");
+});
+
+test("a job that ended badly says what comes next", () => {
+  assert.equal(nextAfter(FAILED), "Fix that, then press Resume");
+  assert.equal(nextAfter(WAITING), "It carries on once it's back");
+  assert.equal(nextAfter(CUT_OFF), undefined);
 });
 
 const fleetOf = (...turtles: readonly Turtle[]) => {

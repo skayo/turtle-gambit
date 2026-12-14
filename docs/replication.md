@@ -38,7 +38,7 @@ It has to be open, and so do the block above it and the two blocks beside those,
 The parent carries the child, a disk drive, and a floppy disk, and it gets the drive and the floppy disk back.
 It also hands the child 16 coal, or the items that `gives` names, as in `gives='{"minecraft:lava_bucket": 2, "minecraft:spruce_sapling": 10}'`.
 The child burns the coal and the lava among them.
-If the job is cut off, starting it again finishes it.
+If the job is cut off, it carries on once the turtle is back.
 A turtle that was in the fleet before is refused, since it would go by the position in its old label.
 
 A new turtle has no files, and the only way another turtle can put files on it is a floppy disk in a disk drive.

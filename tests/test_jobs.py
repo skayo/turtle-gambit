@@ -18,6 +18,16 @@ def climb(turtle, height: int) -> None:
         turtle.up()
 """
 
+# Finds out by itself how far it has to go, so it can start over anywhere.
+RISE = """
+from server.script import carries_on
+
+@carries_on
+def rise(turtle, to: int) -> None:
+    while turtle.position.y < to:
+        turtle.up()
+"""
+
 STUCK = """
 from pathlib import Path
 
@@ -36,6 +46,7 @@ def stuck(turtle, file: str) -> None:
 @pytest.fixture(autouse=True)
 async def at_home(control_server: ControlServer, turtle: FakeTurtle) -> None:
     control_server.write_script("climb", CLIMB)
+    control_server.write_script("rise", RISE)
     await control_server.turtles("position", 7, 0, 64, 0, "north")
 
 
@@ -260,3 +271,115 @@ async def test_one_command_lists_what_every_goal_and_script_takes_and_does(
     assert "in_trips" not in listed
     assert "parts" not in scripts
     assert "  broken\n      broken.py cannot be loaded: SyntaxError: " in scripts
+
+
+async def until_done(control_server: ControlServer, *jobs: int) -> None:
+    async with asyncio.timeout(15):
+        for id in jobs:
+            while not re.search(f"job {id} .* done after", (await control_server.turtles("jobs")).text):
+                await asyncio.sleep(0.1)
+
+
+async def test_a_job_that_can_start_over_carries_on_once_its_turtle_is_back(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "rise", 72)
+    await control_server.turtles("run", 7, "climb", 2)
+    await control_server.wait_for("0 67 0 .* running rise")
+    await turtle.leave()
+    await control_server.wait_for("turtle 7, offline, .* carries on with rise to=72 once it is back")
+    jobs = (await control_server.turtles("jobs")).text
+    assert re.search("^job 2 .* climb height=2, waiting$", jobs, re.MULTILINE)
+    assert re.search("^job 1 .* rise to=72, waiting to carry on: ", jobs, re.MULTILINE)
+
+    await turtle.connect()
+    await until_done(control_server, 1, 2)
+    assert turtle.position == Position(0, 74, 0, "north")
+
+
+@pytest.mark.parametrize("end", [ControlServer.stop, ControlServer.crash])
+async def test_jobs_carry_on_after_the_control_server_restarts(
+    control_server: ControlServer, turtle: FakeTurtle, end: Callable[[ControlServer], Awaitable[None]]
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "rise", 72)
+    waiting = asyncio.create_task(control_server.turtles("run", 7, "climb", 2, "--wait"))
+    await control_server.wait_for("0 67 0 .* running rise")
+    await end(control_server)
+    await turtle.leave()
+    await control_server.start()
+    await turtle.connect()
+    # Whoever waits for a job hears of its end, whatever happens in between.
+    told = await asyncio.wait_for(waiting, 20)
+    assert (told.exit_code, "job 2" in told.text, "done after" in told.text) == (0, True, True), told.text
+    await until_done(control_server, 1, 2)
+    assert turtle.position == Position(0, 74, 0, "north")
+
+
+async def test_a_job_that_waits_for_its_turtle_can_be_cancelled(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "rise", 90)
+    await control_server.turtles("run", 7, "climb", 2)
+    await control_server.wait_for("running rise")
+    await turtle.leave()
+    await control_server.wait_for("carries on with rise")
+    assert (await control_server.turtles("cancel", 7)).text.startswith("job 1 on turtle 7, rise to=90, cancelled")
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    before = turtle.position
+    await asyncio.sleep(2)
+    assert turtle.position == before
+    assert "job 2 on turtle 7, climb height=2, cancelled" in (await control_server.turtles("jobs")).text
+
+
+async def test_a_job_whose_script_changed_too_much_to_carry_on_says_so(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("run", 7, "rise", 90)
+    await control_server.wait_for("running rise")
+    await control_server.stop()
+    await turtle.leave()
+    control_server.write_script("rise", RISE.replace("to: int", "height: int").replace("< to", "< height"))
+    await control_server.start()
+    await turtle.connect()
+    await control_server.wait_for("needs help: rise takes \\(height: int\\): missing a required argument: 'height'")
+
+
+async def test_a_job_for_a_turtle_that_is_offline_starts_once_it_is_back(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await turtle.leave()
+    await control_server.wait_for("turtle 7, offline")
+    started = await control_server.turtles("run", 7, "climb", 3)
+    assert started.text == (
+        "job 1 on turtle 7, climb height=3, waiting\nturtle 7 is offline, and starts once it is back"
+    )
+    await turtle.connect()
+    await until_done(control_server, 1)
+    assert turtle.position == Position(0, 67, 0, "north")
+
+
+async def test_a_block_placed_right_before_the_control_server_crashed_is_on_the_map(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.slots[0] = {"name": "minecraft:stone", "count": 1}
+
+    def places_it_unheard(command: dict[str, Any]) -> dict[str, Any] | None:
+        answer = turtle.obey(command)
+        return None if command["action"] == "place" else answer
+
+    turtle.answers = places_it_unheard
+    placing = asyncio.create_task(control_server.turtles("send", 7, "place"))
+    async with asyncio.timeout(10):
+        while (0, 64, -1) not in turtle.blocks:
+            await asyncio.sleep(0.05)
+    await control_server.crash()
+    await placing
+    await turtle.leave()
+    await control_server.start()
+    assert (await control_server.turtles("block", 0, 64, -1)).text == "no turtle has looked there"
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    assert (await control_server.turtles("block", 0, 64, -1)).text == "minecraft:stone"

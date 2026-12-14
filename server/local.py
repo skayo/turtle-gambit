@@ -52,7 +52,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
 
     def idle(request: web.Request) -> Turtle:
         turtle = named(request)
-        job = jobs.running(turtle)
+        job = jobs.current(turtle)
         if job is not None:
             raise JobRefused(
                 f"turtle {job.turtle} is busy with {job.script}, and `turtles cancel {job.turtle}` ends that"
@@ -92,7 +92,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, previews: Previews) -> web
         turtle, asked = named(request), msgspec.json.decode(await request.read(), type=JobRequest)
         job = await jobs.start(turtle, asked.script, asked.arguments, asked.options)
         previews.started(turtle.state.id, asked.script)
-        return _json(job)
+        return _json(msgspec.structs.asdict(job) | {"online": turtle.online})
 
     async def preview_job(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=JobRequest)

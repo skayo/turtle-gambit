@@ -226,7 +226,7 @@ class Goals:
     def _is_idle(self, turtle: Turtle) -> bool:
         state = turtle.state
         is_ready = turtle.online and state.position is not None and not state.stopped and not state.parked
-        return is_ready and self._jobs.running(turtle) is None
+        return is_ready and self._jobs.current(turtle) is None
 
     def _note(self, goal: Goal, problem: str | None) -> None:
         if problem is None:

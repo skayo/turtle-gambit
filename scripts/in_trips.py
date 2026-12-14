@@ -7,7 +7,7 @@ from scripts.go_home import go_home
 from scripts.put_away import ENOUGH_FUEL, put_away
 from server.connection import CommandFailed, ConnectionLost
 from server.fleet import InventoryFull, TooLittleFuel
-from server.script import Script, ScriptFailed, Turtle
+from server.script import Script, ScriptFailed, Turtle, carries_on
 
 
 def in_trips(script: Script) -> Script:
@@ -32,7 +32,7 @@ def in_trips(script: Script) -> Script:
                 go_home(turtle, look=False)
             raise
 
-    return trips
+    return carries_on(trips)
 
 
 def _is_done(turtle: Turtle, script: Script, values: tuple[Any, ...], options: dict[str, Any]) -> bool:

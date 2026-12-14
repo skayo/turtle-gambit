@@ -8,12 +8,13 @@ from server.base import Column
 from server.fleet import TooLittleFuel
 from server.map import Map
 from server.messages import AIR
-from server.script import SCAN_REACH, NoWay, Turtle
+from server.script import SCAN_REACH, NoWay, Turtle, carries_on
 from server.way import Goal
 
 SPAN = 2 * SCAN_REACH + 1  # how wide and how high a scan is
 
 
+@carries_on
 def survey(turtle: Turtle, x1: int, z1: int, x2: int, z2: int) -> None:
     """Flies over an area with a Geo Scanner and puts the land on the map, trees and buildings included.
 

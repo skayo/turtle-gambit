@@ -149,9 +149,12 @@ When that fails too, or when a person started the job, the turtle parks, its sta
 Goals give a parked turtle no jobs until someone resumes it, from the GUI or the command line tool.
 
 A job is cut off when its turtle loses its connection and when the control server stops.
-Nothing is wrong in the game then, so a goal carries on as soon as the turtle is back, while a job that a person started has to be started again.
+Nothing is wrong in the game then, so a goal carries on as soon as the turtle is back.
+So does a job that a person started, with the same number and the jobs behind it, if its script can start over.
+`@carries_on` marks such a script, as `docs/scripts.md` says, and any other has to be started again.
 
-Either way, the jobs waiting behind it are cancelled, since they were counting on it.
+When a job that a person started ends early, the jobs waiting behind it are cancelled, since they were counting on it.
+Those behind a goal's job wait for the turtle instead, unless someone cancels that job.
 The control server never starts an agent.
 
 ## Position

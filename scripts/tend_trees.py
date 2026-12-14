@@ -9,12 +9,13 @@ from scripts.storage import NoStorage
 from server.connection import CommandFailed
 from server.fleet import InventoryFull, TooLittleFuel
 from server.messages import Place
-from server.script import ScriptFailed, Turtle
+from server.script import ScriptFailed, Turtle, carries_on
 
 # Two for the most logs that a tree has, and the one that has to be empty for a turtle to dig.
 SLOTS_FOR_A_TREE = 3
 
 
+@carries_on
 def tend_trees(
     turtle: Turtle,
     trees: list[Place],

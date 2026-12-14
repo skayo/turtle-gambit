@@ -16,7 +16,7 @@ from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.messages import AHEAD, Block, Place, written
 from server.placing import building_order, is_door
 from server.plan import Plan, is_stripped, items_for, read_plan, unstripped
-from server.script import NoWay, Preview, ScriptFailed, Turtle
+from server.script import NoWay, Preview, ScriptFailed, Turtle, carries_on
 
 # One slot stays empty, since a dig takes one, and each kind of block that is dug away fills another.
 SLOTS_TO_FILL = 15
@@ -25,6 +25,7 @@ A_STACK = 64
 MOST_DIGS = 3
 
 
+@carries_on
 def build(turtle: Turtle, plan: str, x: int, y: int, z: int, without: tuple[str, ...] = (), dig: bool = False) -> str:
     """Builds a plan from the folder `plans`, whose corner with the lowest x, y, and z goes to this place.
 

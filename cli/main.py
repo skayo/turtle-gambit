@@ -12,10 +12,21 @@ from urllib.parse import quote
 from server import config
 from server.messages import failure_in
 
+# In seconds.
+BETWEEN_LOOKS = 0.2
+LONGEST_RESTART = 120.0  # of the control server, while something waits for a job
+
+
+class NotRunning(Exception):
+    """The control server does not answer."""
+
 
 def main() -> None:
     asked = _parser().parse_args()
-    sys.exit(asked.run(asked))
+    try:
+        sys.exit(asked.run(asked))
+    except NotRunning:
+        sys.exit("The control server is not running.")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -210,11 +221,25 @@ def _run(asked: argparse.Namespace) -> int:
         return 0
     job = _request("POST", f"/turtles/{asked.id}/jobs", body)
     print(_job(job))
-    if not asked.wait:
-        return 0
-    while job["state"] in ("waiting", "running"):
-        time.sleep(0.2)
-        job = _request("GET", f"/jobs/{job['id']}")
+    if not job["online"]:
+        print(f"turtle {asked.id} is offline, and starts once it is back")
+    return _tell_end_of(job["id"]) if asked.wait else 0
+
+
+def _tell_end_of(id: int) -> int:
+    """Waits until a job is over, and prints how it ended and what it tells. A job can carry on after a restart."""
+    last_answer = time.monotonic()
+    while True:
+        try:
+            job = _request("GET", f"/jobs/{id}")
+        except NotRunning:
+            if time.monotonic() - last_answer > LONGEST_RESTART:
+                raise
+        else:
+            last_answer = time.monotonic()
+            if job["state"] not in ("waiting", "running"):
+                break
+        time.sleep(BETWEEN_LOOKS)
     print(_job(job))
     if job["report"]:
         print(job["report"])
@@ -318,6 +343,8 @@ def _described(turtle: dict[str, Any]) -> str:
     job = turtle["job"]
     if job and job["state"] == "running":
         parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job['script'], job['arguments'])}")
+    elif job and job["state"] == "waiting":
+        parts.append(f"carries on with {_call(job['script'], job['arguments'])} once it is back")
     elif job:
         parts.append(f"{'needs help' if job['state'] == 'failed' else 'was cut off'}: {job['problem']}")
     if turtle["held_back"] and not (job and job["state"] == "running"):
@@ -335,7 +362,8 @@ def _job(job: dict[str, Any]) -> str:
     call = _call(job["script"], job["arguments"])
     goal = f", for goal {job['goal']}" if job["goal"] else ""
     second_try = f", second try of job {job['second_try_of']}" if job["second_try_of"] else ""
-    return f"job {job['id']} on turtle {job['turtle']}{goal}{second_try}, {call}, {job['state']}{took}{problem}"
+    state = "waiting to carry on" if job["state"] == "waiting" and job["started"] else job["state"]
+    return f"job {job['id']} on turtle {job['turtle']}{goal}{second_try}, {call}, {state}{took}{problem}"
 
 
 def _goal(goal: dict[str, Any]) -> str:
@@ -429,7 +457,7 @@ def _request(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         response = server.getresponse()
         text = response.read()
     except FileNotFoundError, ConnectionError:
-        sys.exit("The control server is not running.")
+        raise NotRunning from None
     if response.status == 500:
         sys.exit("The control server ran into a bug. Its output says which.")
     answer = json.loads(text)

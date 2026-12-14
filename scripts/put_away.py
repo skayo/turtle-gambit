@@ -3,7 +3,7 @@ from math import ceil
 from scripts.burn_fuel import burn_fuel
 from scripts.go_home import go_home
 from scripts.storage import Storage
-from server.script import Turtle
+from server.script import Turtle, carries_on
 
 COAL = ("minecraft:charcoal", "minecraft:coal")
 FUEL_IN_COAL = 80
@@ -23,6 +23,7 @@ JUNK = {
 }
 
 
+@carries_on
 def put_away(turtle: Turtle, keep: tuple[str, ...] = ()) -> None:
     """Goes home, puts all that it carries into the storage there, and takes coal out if its fuel is low.
 

@@ -2,10 +2,11 @@ from scripts.dig_step import Digs
 from scripts.go_to import go_to
 from scripts.turn_to import turn_to
 from server.messages import AHEAD, Facing, Place, written
-from server.script import NoWay, Turtle
+from server.script import NoWay, Turtle, carries_on
 from server.way import distance
 
 
+@carries_on
 def go_beside(turtle: Turtle, x: int, y: int, z: int, room_above: bool = False, digs: Digs | None = None) -> None:
     """Goes next to a place, to the nearest side that a way leads to, and faces it.
 

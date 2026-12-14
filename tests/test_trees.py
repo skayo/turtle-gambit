@@ -43,7 +43,7 @@ async def cut_off_once(
         while list(turtle.blocks.values()).count(kept) != count:
             await asyncio.sleep(0.001)
     await turtle.leave()
-    await control_server.wait_for("was cut off")
+    await control_server.wait_for("was cut off|carries on with")
     turtle.seconds_per_command = 0
     await turtle.connect()
     await control_server.wait_for("turtle 7, online")

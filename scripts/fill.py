@@ -3,9 +3,10 @@ from itertools import product
 from scripts.build import build_blocks
 from server.messages import Block
 from server.plan import Plan
-from server.script import Preview, Turtle
+from server.script import Preview, Turtle, carries_on
 
 
+@carries_on
 def fill(turtle: Turtle, block: str, x1: int, y1: int, z1: int, x2: int, y2: int, z2: int, dig: bool = False) -> str:
     """Fills all from one corner to another with a block, such as a line, a wall, or a floor, and comes home.
 

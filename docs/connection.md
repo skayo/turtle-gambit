@@ -79,6 +79,8 @@ A turtle that looks around answers only after the animation and the looking, so 
 
 - **A command that gets no answer** fails after 30 seconds, or after the limit given with it, and the control server hangs up.
   The turtle misses any message that arrives while it is busy, so it must start over on a new connection.
+- **A turtle that connects** looks ahead, above, and below before anything else.
+  The answer to its last command can be lost with the old connection, and what that did to a block is not on the map then.
 - **An idle turtle** is sent a `status` every 30 seconds.
   The answer proves that its program is running, which an answered ping does not, and the traffic keeps Cloudflare from dropping the socket.
 - **A turtle that hears nothing for 90 seconds** hangs up and connects again.

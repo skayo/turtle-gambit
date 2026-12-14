@@ -6,7 +6,7 @@ from scripts.go_home import go_home
 from scripts.go_to import go_to
 from scripts.turn_to import turn_to
 from server.messages import Facing, Place, written
-from server.script import NoPeripheral, ScriptFailed, Turtle
+from server.script import NoPeripheral, ScriptFailed, Turtle, carries_on
 
 TURTLES = {"computercraft:turtle_normal", "computercraft:turtle_advanced"}
 DRIVE = "computercraft:disk_drive"
@@ -17,6 +17,7 @@ LONGEST_SETUP = 60.0  # seconds
 POSITION_LABEL = re.compile(r"-?\d+ -?\d+ -?\d+ [NESW]")
 
 
+@carries_on
 def add_turtle(turtle: Turtle, x: int, y: int, z: int, gives: dict[str, int] = SOME_COAL) -> None:
     """Puts down a turtle that this one carries, hands it some items, brings it into the fleet, and goes home.
 

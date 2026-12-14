@@ -119,7 +119,10 @@ class LoggedCommand(Struct):
 
 
 type JobState = Literal["waiting", "running", "done", "failed", "cut off", "cancelled"]
-"""A job is cut off when its turtle loses its connection or the control server stops, with nothing wrong in the game."""
+"""A job is cut off when its turtle loses its connection or the control server stops, with nothing wrong in the game.
+
+One that can carry on waits for the turtle instead, and has a time when it started, unlike one that waits in line.
+"""
 
 
 class Job(Struct):
@@ -129,7 +132,7 @@ class Job(Struct):
     arguments: dict[str, Any]
     state: JobState = "waiting"
     problem: str | None = None
-    """Why the job failed or was cut off."""
+    """Why the job failed, was cut off, or waits to carry on."""
     started: float | None = None
     ended: float | None = None
     goal: int | None = None
@@ -270,7 +273,8 @@ class Store:
         return next(self._jobs(which, goal, turtle), None)
 
     def unfinished_jobs(self) -> list[Job]:
-        return list(self._jobs("WHERE state IN ('waiting', 'running')"))
+        """Those of each turtle in the order that they were started in."""
+        return list(self._jobs("WHERE state IN ('waiting', 'running') ORDER BY id"))
 
     def failures(self, goal: int) -> list[Job]:
         """The jobs of a goal that failed, also those whose second try went well."""

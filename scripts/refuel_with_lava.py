@@ -5,7 +5,7 @@ from scripts.go_home import go_home
 from scripts.go_to import go_to
 from server.connection import CommandFailed
 from server.messages import AHEAD, Place, written
-from server.script import NoWay, ScriptFailed, Turtle
+from server.script import NoWay, ScriptFailed, Turtle, carries_on
 from server.way import distance
 
 BUCKET = "minecraft:bucket"
@@ -18,6 +18,7 @@ BETWEEN_LOOKS = 5.0
 LONGEST_WAIT = 600.0
 
 
+@carries_on
 def refuel_with_lava(turtle: Turtle, x: int, y: int, z: int, at_least: int = 0) -> None:
     """Burns the lava in a cauldron, with an empty bucket that the turtle carries, and comes home.
 

@@ -478,3 +478,21 @@ async def test_a_turtle_that_is_stopped_gets_no_job(control_server: ControlServe
     assert "waiting for an idle turtle" in (await control_server.turtles("goals")).text
     await control_server.turtles("resume", 7)
     await goal_says(control_server, "1 job done, done at")
+
+
+async def test_a_job_behind_one_of_a_goal_does_not_count_on_it(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script("spin", "def spin(turtle):\n    for _ in range(4):\n        turtle.turnLeft()\n")
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("goal", "visit", 1)
+    await control_server.wait_for("running go_to")
+    await control_server.turtles("run", 7, "spin")
+    await turtle.leave()
+    await control_server.wait_for("offline")
+    await turtle.connect()
+    await goal_says(control_server, "1 job done, done at")
+    jobs = [line.partition(", ")[2] for line in (await control_server.turtles("jobs")).text.splitlines()]
+    assert [line.partition(" after ")[0] for line in jobs] == [
+        "for goal 1, go_to x=4 y=70 z=0, done",
+        "spin, done",
+        "for goal 1, go_to x=4 y=70 z=0, cut off",
+    ]

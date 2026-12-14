@@ -1140,6 +1140,35 @@ async def test_a_turtle_comes_back_by_itself_after_the_control_server_restarts(
     await assert_right(control_server, minecraft, 7)
 
 
+async def test_a_wall_gets_finished_although_the_control_server_goes_down_twice(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.fill_turtle(8, -60, 8, slot0="minecraft:stone_bricks 24")
+    minecraft.run("tick rate 100")
+    wall = [(x, y, 4) for x in range(4, 12) for y in range(-60, -57)]
+
+    def laid() -> int:
+        return sum(minecraft.is_block("minecraft:stone_bricks", *place) for place in wall)
+
+    building = asyncio.create_task(
+        control_server.turtles("run", 7, "fill", "stone_bricks", *wall[0], *wall[-1], "--wait")
+    )
+    for end, blocks in ((control_server.crash, 6), (control_server.stop, 12)):
+        async with asyncio.timeout(60):
+            while laid() < blocks:
+                await asyncio.sleep(0.1)
+        await end()
+        assert laid() < len(wall)
+        await control_server.start()
+    built = await asyncio.wait_for(building, 60)
+    assert built.exit_code == 0, built.text
+    assert re.search("^job 1 .* done after", built.text, re.MULTILINE)
+    assert laid() == len(wall)
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+    assert_map_matches(control_server, minecraft)
+
+
 async def test_a_command_the_game_never_carries_out_fails_at_its_limit(
     control_server: ControlServer, minecraft: Minecraft
 ):

@@ -117,6 +117,13 @@ export function endOf({ script, state, problem }: Job): string | undefined {
   return problem ? `${end}: ${problem}` : end;
 }
 
+/** What comes after that, if it isn't up to whoever started the job. */
+export function nextAfter({ state }: Job): string | undefined {
+  if (state === "failed") return "Fix that, then press Resume";
+  if (state === "waiting") return "It carries on once it's back";
+  return undefined;
+}
+
 export function needsFuel({ position, home, fuel }: Turtle): boolean {
   return fuel === 0 || (home !== null && fuel < movesBetween(position, home));
 }

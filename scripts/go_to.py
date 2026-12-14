@@ -8,10 +8,11 @@ from server import base
 from server.base import Stop
 from server.fleet import CannotDig, TooLittleFuel
 from server.messages import Place, written
-from server.script import Blocked, NoWay, PlaceTaken, Turtle
+from server.script import Blocked, NoWay, PlaceTaken, Turtle, carries_on
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
 
+@carries_on
 def go_to(
     turtle: Turtle, x: int, y: int | None, z: int, look: bool = True, dig: bool = False, digs: Digs | None = None
 ) -> None:
