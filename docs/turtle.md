@@ -61,7 +61,7 @@ The turtle program needs none, since the control server sends nothing while the 
   Pigs, villagers, boats, and minecarts did not stop a turtle on the private Minecraft server, since it pushes them aside.
 - A turtle moves into water, lava, grass, snow, and fire as if they were air.
   Those blocks carry the tag `minecraft:replaceable` in what `turtle.inspect()` returns.
-  Water is still there once the turtle has left, and the others are gone.
+  Water is still there once the turtle has left, even where seagrass grew in it, and the others are gone.
 - A move into a chunk that is not loaded fails with "Cannot leave loaded world".
 - A move into a chunk that is loaded and not running succeeds, and the turtle then stands still there until something runs the chunk.
   This happened two chunks past the last one a `/forceload` covered.

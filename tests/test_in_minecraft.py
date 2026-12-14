@@ -137,6 +137,31 @@ async def test_the_map_matches_what_stands_around_a_turtle(control_server: Contr
     assert await block(7, -60, 7) == "no turtle has looked there"
 
 
+async def test_the_map_keeps_the_water_that_a_turtle_swims_through(control_server: ControlServer, minecraft: Minecraft):
+    await install(control_server, minecraft, 7, 8, -56, 12)
+    minecraft.run("fill 5 -61 1 11 -57 13 minecraft:sand")
+    minecraft.run("fill 6 -60 2 10 -57 12 minecraft:water")
+    minecraft.run("setblock 8 -60 10 minecraft:seagrass")
+    minecraft.run("setblock 8 -60 8 minecraft:tall_seagrass[half=lower]")
+    minecraft.run("setblock 8 -59 8 minecraft:tall_seagrass[half=upper]")
+    minecraft.run("setblock 8 -60 6 minecraft:kelp_plant")
+    minecraft.run("setblock 8 -59 6 minecraft:kelp")
+    minecraft.run("setblock 8 -60 4 minecraft:oak_slab[waterlogged=true]")
+
+    control_server.write_script(
+        "swims",
+        "from scripts.dig_step import dig_step\n\n\n"
+        "def swims(turtle):\n"
+        "    for _ in range(4):\n        turtle.down()\n"
+        "    for _ in range(10):\n        dig_step(turtle)\n"
+        "    with turtle.not_looking():\n        for _ in range(10):\n            turtle.back()\n",
+    )
+    await run(control_server, "swims")
+    assert minecraft.turtle_is_at(7, 8, -60, 12, "north")
+    assert all(minecraft.is_block("minecraft:water", 8, -60, z) for z in range(2, 12))
+    assert_map_matches(control_server, minecraft)
+
+
 @has_scanners
 async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlServer, minecraft: Minecraft):
     await install(control_server, minecraft, 7, 20, -55, 20, scans=True)
@@ -147,6 +172,7 @@ async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlSe
     minecraft.run("setblock 20 -54 20 minecraft:chest[facing=south]")
     minecraft.run("setblock 24 -58 24 minecraft:water")
     minecraft.run("setblock 21 -55 20 computercraft:turtle_normal")
+    minecraft.run("setblock 24 -58 26 computercraft:turtle_normal[waterlogged=true]")
 
     scanned = await control_server.turtles("send", 7, "scan")
     assert scanned.exit_code == 0, scanned.text
@@ -160,6 +186,7 @@ async def test_a_scan_shows_everything_around_a_turtle(control_server: ControlSe
     stairs = '{"facing": "east", "half": "top", "shape": "straight", "waterlogged": false}'
     assert await block(28, -47, 28) == f"minecraft:spruce_stairs {stairs}"
     assert await block(16, -60, 16) == await block(21, -55, 20) == "minecraft:air"
+    assert await block(24, -58, 24) == await block(24, -58, 26) == 'minecraft:water {"level": 0}'
     # It knows by the tags what it can go through, and the ore.
     tags = dict(log.execute("SELECT name, tags FROM blocks").fetchall())
     assert '"minecraft:replaceable":true' in tags["minecraft:water"]

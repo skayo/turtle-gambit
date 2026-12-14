@@ -1,5 +1,6 @@
 import asyncio
 from time import monotonic
+from typing import Any
 
 import aiohttp
 import pytest
@@ -12,6 +13,10 @@ FURNACE = {
     "state": {"facing": "east", "lit": False},
     "tags": {"minecraft:mineable/pickaxe": True},
 }
+
+
+def passable(name: str, **state: Any) -> dict[str, Any]:
+    return {"name": name, "state": state, "tags": {"minecraft:replaceable": True}}
 
 
 async def test_a_command_changes_the_state_and_lands_in_the_log(control_server: ControlServer, turtle: FakeTurtle):
@@ -60,6 +65,39 @@ async def test_what_a_turtle_inspects_goes_on_the_map(control_server: ControlSer
     turtle.answers = lambda command: {"returned": [False, "No block to inspect"]}
     await control_server.turtles("send", 7, "inspectDown")
     assert (await control_server.turtles("block", 120, 62, -40)).text == "minecraft:air"
+
+
+@pytest.mark.parametrize(
+    ("there", "stays"),
+    [
+        (passable("minecraft:water", level=0), 'minecraft:water {"level": 0}'),
+        (passable("minecraft:water", level=3), 'minecraft:water {"level": 3}'),
+        (passable("minecraft:seagrass"), 'minecraft:water {"level": 0}'),
+        (passable("minecraft:glow_lichen", waterlogged=True), 'minecraft:water {"level": 0}'),
+        (passable("minecraft:glow_lichen", waterlogged=False), "minecraft:air"),
+        (passable("minecraft:lava", level=0), "minecraft:air"),
+    ],
+)
+async def test_water_is_all_that_stays_on_the_map_where_a_turtle_went_through(
+    control_server: ControlServer, turtle: FakeTurtle, there: dict[str, Any], stays: str
+):
+    turtle.blocks[0, 64, -1] = there
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    await control_server.turtles("send", 7, "inspect")
+    for _ in range(2):
+        assert (await control_server.turtles("send", 7, "forward")).exit_code == 0
+        assert (await control_server.turtles("block", 0, 64, -1)).text == stays
+
+
+async def test_water_stays_on_the_map_where_a_turtle_dug_kelp(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks[0, 64, -1] = {"name": "minecraft:kelp", "state": {"age": 3}, "tags": {}}
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    control_server.write_script(
+        "cuts", "def cuts(turtle):\n    with turtle.not_looking():\n        turtle.dig()\n        turtle.forward()\n"
+    )
+    await control_server.turtles("run", 7, "cuts", "--wait")
+    assert turtle.position == Position(0, 64, -1, "north")
+    assert (await control_server.turtles("block", 0, 64, -1)).text == 'minecraft:water {"level": 0}'
 
 
 async def test_home_is_where_the_position_was_first_set_until_another_is_picked(

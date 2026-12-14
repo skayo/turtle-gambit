@@ -14,6 +14,7 @@ from server.feed import Feed
 from server.map import Map
 from server.messages import (
     AIR,
+    WATER,
     Area,
     Block,
     Chunk,
@@ -322,9 +323,11 @@ class Turtle:
     def _add_to_map(self, action: str, result: Result) -> None:
         if result.position is None:
             return
-        blocks = {result.position.place: AIR}
+        here = result.position.place
+        blocks = {here: self._left_by(self._map.at(here))}
         if action in DIGS and result.returned == [True]:
-            blocks[result.position.beside(DIGS[action])] = AIR
+            dug = result.position.beside(DIGS[action])
+            blocks[dug] = self._left_by(self._map.at(dug))
         for side, block in result.seen.items():
             blocks[result.position.beside(side)] = block or AIR
         if action in INSPECTIONS and result.returned is not None:
@@ -344,9 +347,17 @@ class Turtle:
 
         kinds = [Block(kind.name, kind.state, self._map.tags_of(kind.name) or {}) for kind in scan.kinds]
         # A turtle moves on, and a scan does not tell which one it is. Each of the fleet says by itself where it stands.
-        kinds = [AIR if kind.is_turtle else kind for kind in kinds]
+        kinds = [self._left_by(kind) if kind.is_turtle else kind for kind in kinds]
         self._map.see_all(dict(msgspec.structs.replace(scan, kinds=kinds).blocks(center)))
         self._most_moves_home = None  # something that the scan found may be in the way
+
+    def _left_by(self, block: Block | None) -> Block:
+        """What is at a block's place once the block is dug, or once a turtle has gone through it."""
+        if block is not None and block.name == WATER.name:
+            return block
+        if block is not None and block.is_in_water:
+            return msgspec.structs.replace(WATER, tags=self._map.tags_of(WATER.name) or WATER.tags)
+        return AIR
 
     async def _keep_asking_status(self) -> None:
         while await self.is_answering():

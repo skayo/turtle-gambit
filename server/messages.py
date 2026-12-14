@@ -14,6 +14,15 @@ type Chunk = tuple[int, int]
 type Area = tuple[Chunk, Chunk]
 """A rectangle of chunks, by its northwest and its southeast corner."""
 
+# The state of these does not say that they are in water.
+ALWAYS_IN_WATER = {
+    "minecraft:bubble_column",
+    "minecraft:kelp",
+    "minecraft:kelp_plant",
+    "minecraft:seagrass",
+    "minecraft:tall_seagrass",
+}
+
 # In the game, x grows to the east, y up, and z to the south.
 AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
 
@@ -72,6 +81,11 @@ class Block(Struct, frozen=True):
         return "minecraft:replaceable" in self.tags
 
     @property
+    def is_in_water(self) -> bool:
+        """Whether water stays in its place once it is gone, as it does after kelp or after a turtle that swims."""
+        return self.name in ALWAYS_IN_WATER or self.state.get("waterlogged") is True
+
+    @property
     def is_turtle(self) -> bool:
         return "computercraft:turtle" in self.tags
 
@@ -89,6 +103,7 @@ class Block(Struct, frozen=True):
 
 
 AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
+WATER = Block("minecraft:water", {"level": 0}, {"minecraft:replaceable": True})
 
 
 def chunk_of(place: Place) -> Chunk:

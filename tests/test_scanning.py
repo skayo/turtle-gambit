@@ -5,11 +5,10 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import SCANNER, ControlServer, FakeTurtle
+from tests.conftest import SCANNER, WATER, ControlServer, FakeTurtle
 
 LOG = {"name": "minecraft:oak_log", "state": {"axis": "x"}, "tags": {"minecraft:logs": True}}
 OTHER_LOG = LOG | {"state": {"axis": "y"}}
-WATER = {"name": "minecraft:water", "state": {"level": 0}, "tags": {"minecraft:replaceable": True}}
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +71,21 @@ async def test_a_scan_leaves_turtles_off_the_map(control_server: ControlServer, 
     }
     await control_server.turtles("send", 7, "scan")
     assert (await control_server.turtles("block", 101, 64, -100)).text == "minecraft:air"
+
+
+async def test_a_scan_keeps_the_water_that_a_turtle_is_in(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks[101, 64, -100] = {
+        "name": "computercraft:turtle_advanced",
+        "state": {"facing": "north", "waterlogged": True},
+        "tags": {"computercraft:turtle": True},
+    }
+    turtle.blocks[102, 64, -100] = WATER | {"tags": WATER["tags"] | {"minecraft:enderman_holdable": True}}
+    await control_server.turtles("send", 7, "scan")
+    assert (await control_server.turtles("block", 101, 64, -100)).text == 'minecraft:water {"level": 0}'
+    [(tags,)] = sqlite3.connect(control_server.home / "turtles.db").execute(
+        "SELECT tags FROM blocks WHERE name = 'minecraft:water'"
+    )
+    assert "minecraft:enderman_holdable" in tags
 
 
 async def test_a_scan_takes_a_scanner(control_server: ControlServer, turtle: FakeTurtle):

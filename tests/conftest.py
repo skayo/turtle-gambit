@@ -168,6 +168,7 @@ SCANNER = "advancedperipherals:geo_scanner"
 SCAN_RADIUS = 8
 ITSELF: dict[str, Any] = {"name": "computercraft:turtle_normal", "state": {}, "tags": {"computercraft:turtle": True}}
 NOTHING: dict[str, Any] = {"name": "minecraft:air", "state": {}, "tags": {}}
+WATER: dict[str, Any] = {"name": "minecraft:water", "state": {"level": 0}, "tags": {"minecraft:replaceable": True}}
 
 
 class FakeTurtle:
@@ -194,8 +195,11 @@ class FakeTurtle:
         elif action in MOVES:
             assert self.position
             after = self.position.after(action)
-            if after.place in self.blocks:
+            there = self.blocks.get(after.place)
+            if there and "minecraft:replaceable" not in there.get("tags", {}):
                 return {"returned": [False, "Movement obstructed"]}
+            if there and there["name"] != WATER["name"]:
+                del self.blocks[after.place]
             self.fuel -= after.place != self.position.place
             self.position = after
             return {"returned": [True]}
