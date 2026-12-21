@@ -1,0 +1,121 @@
+# Running the fleet in a loop
+
+One agent, the orchestrator, works through a plan in rounds, and gives each task to a subagent that commands only the turtles named in its brief.
+Goals and scripts do the work in between, so no agent runs while turtles are busy.
+
+A person starts the loop, with the place of the plan at the end of the line:
+
+```
+/loop Read docs/orchestrate.md, and run one round of it for the plan at PLAN
+```
+
+## The plan and the ledger
+
+- **The plan** lists the tasks in order.
+  Each task says what it needs first, whether a person has to do it, and its **done check**: a command or a count, and what that has to show.
+  It holds places, so keep it out of this repo.
+- **The ledger** is `~/.turtle-gambit/ledger.md`, and says who holds what right now.
+  The orchestrator alone writes it, and reads it at the start of every round, since the conversation may have been cut short in between.
+  It has three parts:
+  - **Tasks under way**, one line each: the task, its turtles, its place, its goals and jobs by number, the materials set aside for it, and its done check.
+  - **For a person**, a short numbered list of what no turtle can do, each with its place and what waits on it.
+  - **The last round**: when it ran, and what it changed.
+
+A turtle belongs to one task from the moment its line is in the ledger until that task's done check has passed.
+That holds after the subagent has ended, while a goal still runs.
+
+## A round
+
+1. **Read the state.**
+   Run `uv run turtles list`, `uv run turtles goals`, and `uv run turtles jobs --failed --since` with the time of the last round, and read the ledger.
+   You are done when you can say for every turtle whether it works, is idle, is stopped, needs help, or is offline, and which task holds it.
+   If the control server isn't running, starting it is a person's step: write that down, and go to "When the loop ends".
+2. **Settle what is finished.**
+   Run the done check of each task whose subagent has reported or whose goal is done, and judge by its output, since a report can be wrong.
+   If it passes, mark the task done in the plan, with the output, and take its line out of the ledger.
+   If it fails, hand the task back once, with what the check showed.
+   If it fails again, put it on the person's list.
+3. **Help the turtles that need it.**
+   `uv run turtles jobs 639` says why job 639 failed.
+   Fix the cause, or have the task's subagent fix it, and then run `uv run turtles resume 7`, always with the turtle's number.
+   The same failure twice goes on the person's list, and the turtle stays where it is.
+4. **Hand out the next tasks.**
+   Take them in the plan's order, as long as there are idle turtles, and pass over each one that still needs something.
+   Write the task's line into the ledger first, and then start its subagent with a brief as below.
+   You are done when every idle turtle has a task, or no task left can start.
+5. **Write down the round** in the ledger, and tell the person only what they have to do, what failed, and which part of the plan got done.
+6. **Set the next round.**
+   A subagent that ends starts one by itself.
+   Otherwise wake up when the next goal should be done, and after an hour at the latest.
+
+### Which tasks can run side by side
+
+- No two share a turtle, a home, a shaft, a tunnel, or a machine, since two turtles that meet in a tunnel can't pass each other.
+- One plan for a building takes one turtle.
+- No two count on the same materials.
+  The storage is shared, and a count can be wrong minutes later, so set aside in the ledger what each task may take.
+- At most three subagents run at once.
+  Turtles spend their time moving, and not waiting for an agent, so more subagents cost more without making anything faster.
+- A task that takes one command, such as setting a goal that has run before, needs no subagent.
+
+### What needs a person first
+
+Put these on the person's list, and work on something else in the meantime:
+
+- Digging or building in a place, or to a design, that the plan doesn't name as accepted.
+- Resuming a turtle that `turtles list` calls "stopped", since a person stopped it.
+- Starting or restarting the control server, and any change to `config.toml`.
+- Putting a change to this repo on main.
+- Spending something that the plan says to keep.
+
+Before you add a step in the game to that list, look for a way that turtles can do it, even one that costs more material.
+
+### When the loop ends
+
+End the loop, and don't set another round, when no goal, job, or subagent is running and every task left waits on a person.
+Tell them the list in one message.
+A loop that only waits would spend tokens on nothing.
+
+## The brief
+
+A subagent starts with an empty context, so the brief is all it knows.
+Start a new one for each task, and leave nothing in angle brackets:
+
+```
+You command turtles <7 and 8> of this repo's fleet for one task, and nothing else.
+
+Task: <what is there when it is done>
+Done check: <the command, and what it has to show>
+Place: <the corners of the area, and the way in>
+Materials: <what you may take from the storage, and how much>
+Already known: <what was tried or ruled out, and the goals and scripts that fit>
+Read first: docs/jobs.md, the part "The subagent's rules" of docs/orchestrate.md, and <the doc for this task>.
+```
+
+For a group, name all its turtles in one brief, and have them share one goal.
+Give a turtle a brief of its own when it does something the others don't.
+
+## The subagent's rules
+
+- **Command only your turtles.**
+  Put `--turtles 7 8` on every goal, and a turtle's number after every `stop` and `resume`, since either one without a number means the whole fleet.
+- **Set goals and run scripts, and send single commands only to look at something.**
+  If a step is missing, write only that step, as `docs/jobs.md` says.
+  Put it in `~/.turtle-gambit/scripts/`, where the control server finds it at once, and name it in your report, so that the orchestrator can propose it for this repo.
+- **Stay in your place, and take only your materials.**
+  Craft right before you build, since others use the same storage.
+- **Look at the queue before you cancel**, with `uv run turtles jobs --running --turtles 7`, since cancelling a job drops all that wait behind it.
+- **Leave to the orchestrator** the ledger, the plan, `base.toml`, commits, and starting other agents.
+  The control server, `config.toml`, and turtles that a person stopped are the person's.
+- **Stop after the same failure twice**, leave the turtle where it is, and report what it said.
+- **End when the work runs by itself.**
+  Once each of your turtles has brought its first load home, or has done its first part without a failure, report and stop.
+  The goal goes on without you, and the orchestrator runs the done check later.
+
+Report in this order:
+
+1. What you did differently from the brief, or "as briefed".
+2. The done check's output, pasted, and whether it passes yet.
+3. The goals and jobs still running, by number, and when they should be done.
+4. What only a person can do, with its place.
+5. What the next brief for such a task should say.
