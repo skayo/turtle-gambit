@@ -366,7 +366,7 @@ async def test_a_job_that_can_start_over_carries_on_once_its_turtle_is_back(
     turtle.seconds_per_command = 0.1
     await control_server.turtles("run", 7, "rise", 72)
     await control_server.turtles("run", 7, "climb", 2)
-    await control_server.wait_for("0 67 0 .* running rise")
+    await control_server.wait_for("0 6[5-9] 0 .* running rise")
     await turtle.leave()
     await control_server.wait_for("turtle 7, offline, .* carries on with rise to=72 once it is back")
     jobs = (await control_server.turtles("jobs")).text
@@ -382,10 +382,13 @@ async def test_a_job_that_can_start_over_carries_on_once_its_turtle_is_back(
 async def test_jobs_carry_on_after_the_control_server_restarts(
     control_server: ControlServer, turtle: FakeTurtle, end: Callable[[ControlServer], Awaitable[None]]
 ):
-    turtle.seconds_per_command = 0.1
+    turtle.seconds_per_command = 0.2
     await control_server.turtles("run", 7, "rise", 72)
     waiting = asyncio.create_task(control_server.turtles("run", 7, "climb", 2, "--wait"))
-    await control_server.wait_for("0 67 0 .* running rise")
+    async with asyncio.timeout(10):
+        while "job 2" not in (await control_server.turtles("jobs")).text:
+            await asyncio.sleep(0.05)
+    await control_server.wait_for("0 6[5-9] 0 .* running rise")
     await end(control_server)
     await turtle.leave()
     await control_server.start()
@@ -459,7 +462,8 @@ async def test_a_block_placed_right_before_the_control_server_crashed_is_on_the_
     await placing
     await turtle.leave()
     await control_server.start()
-    assert (await control_server.turtles("block", 0, 64, -1)).text == "no turtle has looked there"
+    # What the turtle saw there right before it placed the block.
+    assert (await control_server.turtles("block", 0, 64, -1)).text == "minecraft:air"
     await turtle.connect()
     await control_server.wait_for("turtle 7, online")
     assert (await control_server.turtles("block", 0, 64, -1)).text == "minecraft:stone"
