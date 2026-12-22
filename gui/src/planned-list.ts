@@ -7,6 +7,7 @@ import {
   plannedName,
   REPLACED,
   saidOf,
+  UNSENT,
   VERDICTS,
 } from "./words.ts";
 import type { Preview } from "./work-left.ts";
@@ -19,7 +20,6 @@ type Row = {
   /** When it last moved, or came to be about something else. */
   changedAt: number;
   isSending: boolean;
-  top: number;
   leads: HTMLElement;
   name: HTMLElement;
   status: HTMLElement;
@@ -38,7 +38,10 @@ export class PlannedList {
   private readonly problem: HTMLElement;
   private readonly onPick: (preview: Preview) => void;
   private readonly send: SendAnswer;
-  /** By whose work it is, so that a note stays while somebody writes it. */
+  /**
+   * By whose work it is, so that a note stays while somebody writes it. One with
+   * a note that wasn't sent also stays while its work is off the map.
+   */
   private readonly rows = new Map<string, Row>();
   private previews: readonly Preview[] = [];
   private answers: readonly Answer[] = [];
@@ -66,22 +69,28 @@ export class PlannedList {
   }
 
   private draw(): void {
+    const places = new Map(
+      [...this.rows.values()].map((row) => [row, placeOf(row)]),
+    );
     const rows = this.previews.map((preview) => {
       const row = this.rows.get(keyOf(preview)) ?? this.add(preview);
       this.fill(row, preview);
       return row;
     });
     for (const [key, row] of this.rows) {
-      if (!rows.includes(row)) this.rows.delete(key);
+      if (rows.includes(row)) continue;
+      const { preview, note, element, isSending } = row;
+      if (!note.value) this.rows.delete(key);
+      else if (element.isConnected && !isSending) {
+        this.problem.textContent = lostAnswer(preview, UNSENT);
+      }
     }
     arrange(
       this.list,
       rows.map(({ element }) => element),
     );
     for (const row of rows) {
-      const { offsetTop } = row.element;
-      if (offsetTop !== row.top) row.changedAt = Date.now();
-      row.top = offsetTop;
+      if (placeOf(row) !== places.get(row)) row.changedAt = Date.now();
     }
   }
 
@@ -154,7 +163,6 @@ export class PlannedList {
       isReplaced: false,
       changedAt: Date.now(),
       isSending: false,
-      top: -1,
       leads,
       name,
       status,
@@ -200,6 +208,12 @@ function button(says: string, tooltip: string): HTMLElement {
   element.dataset.tooltip = tooltip;
   element.dataset.tooltipSide = "beside";
   return element;
+}
+
+/** Where it is on the screen, since a list that scrolls or gets wider moves it too. */
+function placeOf({ element }: Row): string {
+  const { left, top, width } = element.getBoundingClientRect();
+  return `${left} ${top} ${width}`;
 }
 
 /** The control server shows at most one job for each turtle, and each goal once. */

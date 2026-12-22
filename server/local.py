@@ -1,6 +1,8 @@
 """What the command line tool reaches, through a socket file that only this computer's user can open."""
 
 import asyncio
+import time
+from collections.abc import Iterable
 from typing import Any
 
 import msgspec
@@ -17,10 +19,12 @@ from server.messages import Position
 from server.plan import checked, read_plan
 from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe, full_name, lacking, steps_to_have
-from server.store import Choice, Store
+from server.store import Answer, Choice, Store
 
 # What an older `turtles`, such as one in another checkout, shows without saying how many it wants.
 LAST_COMMANDS, LAST_JOBS = 10, 20
+
+LONGEST_READ = 5.0  # in seconds, and far more than a command needs to print what it got
 
 
 class CommandRequest(Struct):
@@ -40,6 +44,21 @@ class GoalRequest(Struct):
     arguments: list[Any] = []
     options: dict[str, Any] = {}
     turtles: list[int] | None = None
+
+
+class Holds:
+    """Gives each thing to one command at a time, and to another one if the first ended before it was done with it."""
+
+    def __init__(self) -> None:
+        self._until: dict[int, float] = {}
+
+    def take(self, ids: Iterable[int]) -> set[int]:
+        """Those that no command has right now."""
+        now = time.monotonic()
+        self._until = {id: until for id, until in self._until.items() if until > now}
+        free = set(ids) - self._until.keys()
+        self._until |= dict.fromkeys(free, now + LONGEST_READ)
+        return free
 
 
 def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Previews) -> web.Application:
@@ -123,11 +142,29 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             raise JobRefused(f"there is no job {id}")
         return _json(found)
 
+    being_read = Holds()
+
     async def answers(request: web.Request) -> web.Response:
-        """Those that nobody has read yet. Whoever reads one says so with `heard`, or gets it again."""
-        shown = {preview.id for preview in previews.all()}
-        unheard = store.unheard_answers()
-        return _json([msgspec.structs.asdict(answer) | {"shown": answer.preview in shown} for answer in unheard])
+        """Gives those that nobody has read yet to one command, which says so with `heard`, or they go to another."""
+        about = request.query.getall("about", [])
+
+        def is_about(one: Answer | Shown) -> bool:
+            return not about or str(one.name if one.turtle is None else one.turtle) in about
+
+        shown = {preview.id: preview for preview in previews.all() if preview.stage == "not started"}
+        unheard = list(filter(is_about, store.unheard_answers()))
+        free = being_read.take(answer.id for answer in unheard)
+        return _json(
+            {
+                "answers": [
+                    msgspec.structs.asdict(answer) | {"shown": answer.preview in shown}
+                    for answer in unheard
+                    if answer.id in free
+                ],
+                "others_read": len(free) < len(unheard),
+                "can_come": any(map(is_about, shown.values())),
+            }
+        )
 
     async def heard(request: web.Request) -> web.Response:
         store.mark_heard(int(request.match_info["id"]))
@@ -253,7 +290,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.get("/base", whole_base),
             web.get("/jobs", chosen_jobs),
             web.get(r"/jobs/{id:\d+}", job),
-            web.get("/answers", answers),
+            web.post("/answers/take", answers),
             web.post(r"/answers/{id:\d+}/heard", heard),
             web.get("/stock", stock),
             web.get("/making/{item}", making),

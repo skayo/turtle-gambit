@@ -28,7 +28,8 @@ That holds after the subagent has ended, while a goal still runs.
 
 1. **Read the state.**
    Run `uv run turtles list`, `uv run turtles goals`, and `uv run turtles jobs --failed --since` with the time of the last round, and read the ledger.
-   If no command of yours waits for answers to previews, `uv run turtles answers` prints those that came in since.
+   If you showed previews and no command of yours waits for the answers, print those that came in since with `uv run turtles answers 7 8 quarry`, which names the turtles and goals of your own previews.
+   Without names, it also takes the answers that another agent waits for.
    You are done when you can say for every turtle whether it works, is idle, is stopped, needs help, or is offline, and which task holds it.
    If the control server isn't running, starting it is a person's step: write that down, and go to "When the loop ends".
 2. **Settle what is finished.**
@@ -76,10 +77,11 @@ Before you add a step in the game to that list, look for a way that turtles can 
 
 1. **Show it** with the line that would start it and `--preview` at its end, as in `uv run turtles run 7 build house 120 64 -40 --preview`.
    The map shows one job for each turtle and each goal once, so another one for the same turtle takes the place of the first.
-2. **Wait for the answer in the background**, with `uv run turtles answers --wait` and no time limit, and work on something else.
+2. **Wait for the answer in the background**, with no time limit, and work on something else.
+   Name the turtles and goals of your own previews, as in `uv run turtles answers 7 8 quarry --wait`, since each answer goes to only one command.
+   Keep only one such command running.
    It ends once a person has answered on the page, which starts your next round, and until then it costs no tokens.
-   Each answer goes to whoever reads it first, so keep only one such command running.
-   If another agent shows something too, each one waits for its own turtles and goals, as in `uv run turtles answers 7 8 quarry --wait`.
+   It also ends, with exit code 1 and a line that says so, once the map shows none of what you named, such as after the control server restarted.
 3. **Write each answer into the ledger**, since it is printed only once:
 
    ```

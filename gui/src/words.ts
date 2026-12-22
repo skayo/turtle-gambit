@@ -82,6 +82,10 @@ const SAID: Record<Verdict, string> = {
 /** For work that has taken the place of what the page showed before. */
 export const REPLACED = "New, in place of the last one";
 
+/** For a note to work that went off the map, such as when the control server restarts. */
+export const UNSENT =
+  "it went off the map before your note was sent. The note is back once the agent shows it again";
+
 /** What has been answered about some work so far, or nothing. */
 export function saidOf(answers: readonly Answer[]): string {
   if (answers.length === 0) return "";

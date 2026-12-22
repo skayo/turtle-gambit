@@ -99,20 +99,67 @@ async def test_a_waiting_command_that_dies_loses_no_answer(control_server: Contr
     assert await read(control_server, "--wait") == [f"{RENOVATE_7}: accepted"]
 
 
+async def test_only_one_of_two_commands_gets_an_answer(control_server: ControlServer):
+    preview = await show(control_server)
+    for note in ("one", "two"):
+        await send(control_server, preview, None, note)
+    to_server = aiohttp.UnixConnector(path=str(control_server.home / "control.sock"))
+
+    async with aiohttp.ClientSession("http://control-server", connector=to_server) as client:
+
+        async def take(about: object) -> dict[str, Any]:
+            async with client.post("/answers/take", params={"about": str(about)}) as told:
+                return await told.json()
+
+        assert (await take(8))["answers"] == []
+        first, second = await asyncio.gather(take(7), take(7))
+    assert sorted(len(news["answers"]) for news in (first, second)) == [0, 2]
+    assert first["others_read"] != second["others_read"]
+
+    # Whoever got them never said that they were printed, so the next one that waits gets them.
+    assert await read(control_server) == ["another command is reading one right now"]
+    async with asyncio.timeout(10):
+        said = [f'{RENOVATE_7}: the person\'s note "{note}"' for note in ("one", "two")]
+        assert await read(control_server, "--wait") == said
+
+
+@pytest.mark.parametrize("end", ["restart", "hide", "start"])
+async def test_a_waiting_command_ends_once_the_map_shows_none_of_what_it_names(control_server: ControlServer, end: str):
+    await show(control_server)
+    await show(control_server, "goal", "levels", "[70]")
+    named = await control_server.begin_turtles("answers", 7, "levels", "--wait")
+    unnamed = await control_server.begin_turtles("answers", "--wait")
+    await control_server.turtles("hide", "levels")
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(named.wait(), 1)
+    if end == "restart":
+        await control_server.stop()
+        await control_server.start()
+    else:
+        await control_server.turtles(*(("hide", 7) if end == "hide" else ("run", 7, "renovate", 4)))
+    async with asyncio.timeout(5):
+        told = await control_server.end_of(named)
+    assert told.exit_code == 1
+    assert told.text.splitlines()[0] == "the map no longer shows what this waits for: turtle 7, goal levels"
+
+    await send(control_server, await show(control_server, "run", 7, "renovate", 5), "accept")
+    async with asyncio.timeout(5):
+        assert without_times(await control_server.end_of(unnamed)) == ["turtle 7, renovate x=5: accepted"]
+
+
+async def test_a_waiting_command_prints_an_answer_whose_preview_is_gone(control_server: ControlServer):
+    await send(control_server, await show(control_server), "decline")
+    assert await read(control_server, 7, "--wait") == [f"{RENOVATE_7}: declined"]
+
+
 async def test_an_answer_outlives_a_restart_and_a_crash(control_server: ControlServer):
     await send(control_server, await show(control_server), "accept", "with oak")
-    waiting = await control_server.begin_turtles("answers", "levels", "--wait")
     await control_server.stop()
     await control_server.start()
     await control_server.crash()
     await control_server.start()
     said = f'{RENOVATE_7}: accepted with the person\'s note "with oak", but the map no longer shows it'
     assert await read(control_server) == [said]
-
-    # The one that waited through all that still hears the next one.
-    await send(control_server, await show(control_server, "goal", "levels", "[70]"), "accept")
-    async with asyncio.timeout(5):
-        assert without_times(await control_server.end_of(waiting)) == ["goal levels heights=[70]: accepted"]
 
 
 async def test_an_answer_to_a_preview_that_was_replaced_does_not_count(control_server: ControlServer):
@@ -205,6 +252,11 @@ async def test_a_note_cannot_pass_for_something_else(control_server: ControlServ
     assert line == (
         f'{RENOVATE_7}: the person\'s note "fine\\"\\n12:00:00  turtle 8, renovate x=1: accepted\\u001b[2J ü"'
     )
+
+    unseen = "\x7f\x85\x9b\u200f\u2028\u202e\u2066"
+    await send(control_server, await show(control_server), None, f"é{unseen}木")
+    escaped = "\\u007f\\u0085\\u009b\\u200f\\u2028\\u202e\\u2066"
+    assert await read(control_server) == [f'{RENOVATE_7}: the person\'s note "é{escaped}木"']
 
 
 async def test_an_agent_can_pick_whose_answers_it_reads(control_server: ControlServer):

@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import socket
 import sys
 import time
@@ -26,6 +27,8 @@ NEAREST = 20
 A_STACK = 64
 UNDER_WAY = ("waiting", "running")
 SAID = {"accept": "accepted", "decline": "declined", "retry": "asked for another try"}
+# What JSON leaves as it is, but a terminal may act on: control characters, line breaks, and what turns text around.
+UNSAFE = re.compile(r"[\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
 
 
 class NotRunning(Exception):
@@ -165,7 +168,8 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser(
         "answers",
         help="print what a person answered on the page to what --preview shows",
-        description="Each answer is printed once. If this ends before an answer is printed, the next one prints it.",
+        description="Each answer is printed once. If this ends before an answer is printed, the next one prints it. "
+        "Exits with 1 if it waits for turtles or goals that you name, and the map no longer shows what they would do.",
     )
     command.add_argument(
         "about", nargs="*", metavar="ID|GOAL", help="only answers about these turtles' jobs, or goals with these names"
@@ -480,23 +484,24 @@ def _hide(asked: argparse.Namespace) -> int:
 
 
 def _answers(asked: argparse.Namespace) -> int:
-    def ask() -> list[dict[str, Any]]:
-        return [answer for answer in _request("GET", "/answers") if _is_about(answer, asked.about)]
+    def ask() -> dict[str, Any]:
+        return _request("POST", f"/answers/take?{urlencode({'about': asked.about}, doseq=True)}")
 
-    for answers in _again_and_again(ask) if asked.wait else [ask()]:
-        for answer in answers:
+    for news in _again_and_again(ask) if asked.wait else [ask()]:
+        for answer in news["answers"]:
             print(_answer(answer), flush=True)
             # Only now, since whoever ends this command before then has not read the answer.
             _request("POST", f"/answers/{answer['id']}/heard")
-        if answers:
+        if news["answers"]:
             return 0
-    print("there is no new answer")
+        if not asked.wait:
+            print("another command is reading one right now" if news["others_read"] else "there is no new answer")
+        elif asked.about and not news["others_read"] and not news["can_come"]:
+            whose = ", ".join(f"turtle {one}" if one.isdecimal() else f"goal {one}" for one in asked.about)
+            print(f"the map no longer shows what this waits for: {whose}")
+            print("It was started or taken off, or the control server restarted. Show it again to ask again.")
+            return 1
     return 0
-
-
-def _is_about(answer: dict[str, Any], about: list[str]) -> bool:
-    """Whether it is for one of these turtles or goals, or there are none to pick by."""
-    return not about or str(answer["name"] if answer["turtle"] is None else answer["turtle"]) in about
 
 
 def _goals(asked: argparse.Namespace) -> int:
@@ -678,12 +683,16 @@ def _goal(goal: dict[str, Any]) -> str:
 
 def _answer(answer: dict[str, Any]) -> str:
     whose = "goal " if answer["turtle"] is None else f"turtle {answer['turtle']}, "
-    note = f"the person's note {json.dumps(answer['note'], ensure_ascii=False)}" if answer["note"] else ""
+    note = f"the person's note {_quoted(answer['note'])}" if answer["note"] else ""
     said = " with ".join(filter(None, [SAID.get(answer["verdict"]), note]))
     # Someone could take it for an answer to whatever is there instead.
     is_gone = not answer["shown"] and answer["verdict"] != "decline"
     gone = ", but the map no longer shows it" if is_gone else ""
     return f"{_time(answer['given'])}  {whose}{_call(answer['name'], answer['arguments'], whole=True)}: {said}{gone}"
+
+
+def _quoted(text: str) -> str:
+    return UNSAFE.sub(lambda found: f"\\u{ord(found[0]):04x}", json.dumps(text, ensure_ascii=False))
 
 
 def _goal_itself(goal: dict[str, Any]) -> str:

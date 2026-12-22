@@ -65,10 +65,12 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Under it, a person accepts the job, declines it, or asks for another try, and sends a note with any of these or by itself.
   That starts nothing, since an agent has to check the materials first.
   The control server keeps the answer until an agent reads it with `turtles answers`, and the row says whether one has.
+  It gives each answer to one command at a time, and to another one only if the first has not said within 5 seconds that it printed it.
   What is declined goes off the map at once, and what is to be tried again stays until the agent shows another one.
   The agent can replace what is shown at any moment, and nobody should accept what they haven't seen.
   So an answer names exactly what was on the page, and the control server refuses it once the map shows something else.
   The buttons also do nothing for half a second after they moved or came to be about something else.
+  A note that was not sent before its row went away is back once the agent shows that turtle's job or that goal again.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   A planned block has a name too, and a note that it is not placed yet.
   A double click on any of them goes there.
