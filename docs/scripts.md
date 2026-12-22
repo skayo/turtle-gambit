@@ -367,6 +367,9 @@ The same line without `--preview` starts it, and `turtles hide 5` takes it off t
 
 - The control server reads a script anew for every job, together with the scripts it calls.
   A change to anything in `server/` takes a restart, which cuts off the jobs that are running.
+- A script that needs something new from `server/` waits for that restart too.
+  Until then, each job with it or with a script that calls it is refused, as in `mine.py cannot be loaded: ImportError`.
+  So restart the control server as soon as such a change is in place.
 - Run a new script once on the private Minecraft server, as `docs/testing.md` says.
 - This repo is public, so keep a script that holds something private, such as where a base is, in `~/.turtle-gambit/scripts/`.
   It runs the same from there.
