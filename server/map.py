@@ -178,17 +178,13 @@ class Map:
         with self._lock:
             for block in blocks.values():
                 self._learn_tags(block.name, block.tags)
-            self._db.execute("BEGIN IMMEDIATE")
-            try:
-                self._db.executemany(
-                    "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)", rows
-                )
-                self._db.execute("COMMIT")
-            except BaseException:
-                # A transaction that stays open makes every later write fail until the control server restarts.
-                if self._db.in_transaction:
-                    self._db.execute("ROLLBACK")
-                raise
+            # One statement for all rows. With one for each, Python lets the other threads run in between, and while
+            # they are busy, a scan keeps everyone else from writing for more than a minute.
+            self._db.execute(
+                "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) "
+                "SELECT value->>0, value->>1, value->>2, value->>3, value->>4, value->>5 FROM json_each(?)",
+                (_encode(rows),),
+            )
         for place, block in blocks.items():
             self._feed.block_seen(place, block)
 
@@ -254,5 +250,5 @@ def _is_ore(block: Block, kinds: Collection[str] | None) -> bool:
     return block.is_ore if kinds is None else any(ORES + kind in block.tags for kind in kinds)
 
 
-def _encode(values: Mapping[str, object]) -> str:
+def _encode(values: object) -> str:
     return msgspec.json.encode(values).decode()

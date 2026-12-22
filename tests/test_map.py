@@ -1,6 +1,8 @@
 """The map, when something goes wrong while it writes."""
 
 import sqlite3
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
@@ -42,10 +44,32 @@ def test_a_write_that_fails_halfway_leaves_nothing_behind(map: Map):
     class Unwritable(dict[Place, Block]):
         def items(self) -> Iterator[tuple[Place, Block]]:  # pyright: ignore[reportIncompatibleMethodOverride]
             yield (0, 0, 0), STONE
-            yield (1, 0, object()), STONE  # pyright: ignore[reportReturnType]
+            yield (1, 0, None), STONE  # pyright: ignore[reportReturnType]
 
     with pytest.raises(sqlite3.Error):
         map.see_all(Unwritable({(0, 0, 0): STONE}))
     assert map.at((0, 0, 0)) is None
     map.see_all({(2, 0, 0): STONE})
     assert map.at((2, 0, 0)) == STONE
+
+
+def test_a_whole_scan_is_written_quickly_while_other_threads_are_busy(map: Map):
+    is_over = threading.Event()
+
+    def keep_busy() -> None:
+        while not is_over.is_set():
+            sum(number * number for number in range(500))
+
+    threads = [threading.Thread(target=keep_busy) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    try:
+        began = time.perf_counter()
+        map.see_all({(x, y, z): STONE for x in range(17) for y in range(17) for z in range(17)})
+        took = time.perf_counter() - began
+    finally:
+        is_over.set()
+        for thread in threads:
+            thread.join()
+    assert took < 5
+    assert map.at((16, 16, 16)) == STONE
