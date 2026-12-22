@@ -50,6 +50,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - An agent that a person started to run the fleet in a loop may resume a turtle whose job failed once it has fixed the cause, so that the turtle doesn't wait for a person, but never one that a person stopped.
 - Work in the game that takes more than one job runs as a loop by default, in which one agent plans and checks and its subagents command the turtles.
+- The fleet may grow to 24 turtles, three times the 8 that it had on 2026-12-21.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.
 - A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until someone resumes it, while one that lost its connection carries on by itself.
@@ -91,19 +92,16 @@ Work stays on a single turtle until the way it is commanded and watched is appro
    The options are under "Chunk loading" in `docs/pack.md`, apart from the server settings, since the fleet changes none.
 
    Recommendation: a Chunk Controller on each turtle that leaves the base, once a test in the game confirms that it works on the server.
-2. **How large the fleet may grow.**
-
-   Recommendation: 4 turtles, until one replication has been watched from start to finish.
-3. **Where the control server runs once the Mac is not enough.**
+2. **Where the control server runs once the Mac is not enough.**
    Whichever of these is easiest:
    - A Raspberry Pi behind the same tunnel, which runs the same program at no new cost.
    - Cloudflare Workers with a Durable Object, which costs 5 dollars a month, needs code written for that platform, and loses what is in memory when idle.
-4. **How the lava gets to the cauldron at each home.**
+3. **How the lava gets to the cauldron at each home.**
    "Lava as fuel" in `docs/pack.md` describes an Extractor, which makes enough for nine turtles that mine, and fills only what is right below it.
    Either each home has one of its own above its cauldron, or a single one feeds all of them, if something can carry its lava there.
 
    Recommendation: one for each home, since that is known to work and needs no pipes.
-5. **What a turtle carries to use the storage without going home.**
+4. **What a turtle carries to use the storage without going home.**
    "Supply lines" in `docs/pack.md` compares a linked barrel with an ender chest.
    Either one only passes items to the storage system and back.
 
