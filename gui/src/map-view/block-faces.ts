@@ -39,6 +39,7 @@ export const vertexShader = /* glsl */ `
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
+  varying float vSunk;
   varying vec4 vWater;
   varying vec3 vPlace;
   flat varying vec3 vFacing;
@@ -56,6 +57,7 @@ export const vertexShader = /* glsl */ `
     vWater = waterOver(light, isInWater ? 0.0 : cameraPosition.y - vPlace.y);
     vFacing = facing;
     vHaze = hazeOver(vPlace - cameraPosition);
+    vSunk = sunkIn(vPlace - cameraPosition);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -66,6 +68,7 @@ const shaderStart = /* glsl */ `
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
+  varying float vSunk;
   varying vec4 vWater;
   varying vec3 vPlace;
   flat varying vec3 vFacing;
@@ -88,9 +91,16 @@ const shaderStart = /* glsl */ `
 const solidShader = /* glsl */ `
   ${shaderStart}
 
+  // What sinks into the sea loses pixels evenly, since blending would cost far
+  // more, and for every block.
+  float grain() {
+    float at = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));
+    return fract(52.9829189 * fract(at)) * 0.999 + 0.0005;
+  }
+
   void main() {
     vec4 shown = picture(vTile, vAt);
-    if (shown.a < 0.5) discard;
+    if (shown.a < 0.5 || vSunk > grain()) discard;
     gl_FragColor = vec4(shownIn(shown.rgb * vColor), 1.0);
   }
 `;
@@ -107,7 +117,7 @@ const clearShader = /* glsl */ `
       gl_FragColor = vec4(mix(water.rgb, hazeColor, vHaze), water.a);
       return;
     }
-    gl_FragColor = vec4(shownIn(shown.rgb * vColor), shown.a);
+    gl_FragColor = vec4(shownIn(shown.rgb * vColor), shown.a * (1.0 - vSunk));
   }
 `;
 

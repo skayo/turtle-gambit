@@ -67,8 +67,9 @@ export const SUNLIT = /* glsl */ `
   const float SEA_SURFACE = ${SEA_SURFACE.toFixed(4)};
   const vec3 SUNSHINE = vec3(0.76, 0.6, 0.38);
   const vec3 SHADE = vec3(0.68, 0.71, 0.77);
-  // The water over the sea floor already hides enough of it.
-  const vec3 SHADE_IN_SEA = vec3(0.9);
+  // The water over the sea floor hides enough of it, and a turtle has to stand
+  // out from the sand there.
+  const vec3 SHADE_IN_SEA = vec3(1.12);
 
   // How bright the game draws a face by its side, which its color holds already.
   float shadeOf(vec3 facing) {

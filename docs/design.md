@@ -68,6 +68,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A few blocks of mods that say it in neither are listed by hand.
   Far away over the sea it turns lighter and then into haze, so that the sea doesn't end at a hard edge where nobody has looked further.
   The haze lies low, so it hides hardly anything that is seen from above, and there is none underground.
+  Far away and nearly level with the eye, the sea also hides what lies under its surface, or an island would seem to hang over the sea on its own mine.
   Above sea level it is always the same afternoon, with the game's own sun and clouds.
   The sun stands in the west southwest, where the game never has it, so that the usual view from the southeast sees one side of a block lit and another in the shade.
   Everything outdoors throws a shadow in it except turtles, since every move of one would draw all shadows again.

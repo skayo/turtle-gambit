@@ -37,4 +37,17 @@ export const HAZE_OVER = /* glsl */ `
     float through = length(fromEye) * overSea * thickness / HAZE_DISTANCE;
     return (1.0 - exp(-through * through)) * haziness;
   }
+
+  /**
+   * How much the open sea hides of what's under its surface, from 0 to 1. Far
+   * away and nearly level with the eye that's all of it, or an island would seem
+   * to hang over the sea on whatever lies below. From higher up, a mine shows.
+   */
+  float sunkIn(vec3 fromEye) {
+    float eye = cameraPosition.y - SEA;
+    if (isInWater || eye < 0.0 || eye + fromEye.y > 0.0) return 0.0;
+    float away = length(fromEye);
+    float isFar = smoothstep(60.0, 110.0, away);
+    return isFar * (1.0 - smoothstep(0.1, 0.35, -fromEye.y / away));
+  }
 `;

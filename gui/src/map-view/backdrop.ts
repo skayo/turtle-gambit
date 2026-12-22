@@ -64,9 +64,12 @@ const fragmentShader = /* glsl */ `
 
   vec3 skyOrVoidIn(vec3 toward) {
     bool isSky = toward.y > 0.0;
-    float away = (isSky ? SKY_ABOVE : VOID_BELOW) / max(abs(toward.y), 0.001);
-    float fog = min(away / ALL_FOG_AT, 1.0);
-    if (isInWater) fog = isSky ? hazeOver(toward * away) : 1.0;
+    float steepness = max(abs(toward.y), 0.001);
+    float fog = min((isSky ? SKY_ABOVE : VOID_BELOW) / steepness / ALL_FOG_AT, 1.0);
+    if (isInWater) {
+      float toSurface = max(SEA_SURFACE - cameraPosition.y, 0.0) / steepness;
+      fog = isSky ? hazeOver(toward * toSurface) : 1.0;
+    }
     vec3 plain = isSky ? above + sunIn(toward) * day : below;
     return mix(plain, hazeColor, fog);
   }
