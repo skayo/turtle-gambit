@@ -93,7 +93,8 @@ class Mine(Struct, frozen=True, forbid_unknown_fields=True):
 
     def door_of(self, place: Place) -> Door:
         """The door whose turtle digs at a place, which is the nearest one. So no two turtles meet in the rock."""
-        return min(self.doors, key=lambda door: _squared(door.place, place))
+        x, y, z = place
+        return min(self.doors, key=lambda door: (door.x - x) ** 2 + (door.y - y) ** 2 + (door.z - z) ** 2)
 
     def doors_of(self, home: Place) -> list[Door]:
         """The doors of the turtle with this home, which are nearer to its shaft than to any other, then the rest."""

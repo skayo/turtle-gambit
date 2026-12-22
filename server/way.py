@@ -165,7 +165,11 @@ def _is_walled_off(goal: Place, start: Place, may_enter: Callable[[Place], bool]
 
 
 def what_could_run_in(
-    hole: Place, seen: Callable[[Place], Block | None], sideways: int = 7, up: int = 8
+    hole: Place,
+    seen: Callable[[Place], Block | None],
+    sideways: int = 7,
+    up: int = 8,
+    lets_through: dict[Place, bool | None] | None = None,
 ) -> Iterator[Place]:
     """The fluids near enough to run into a new hole, and the places where nobody has looked and there could be one.
 
@@ -173,12 +177,19 @@ def what_could_run_in(
     runs more than 7 blocks sideways from its source, but it starts anew wherever it falls, so each level counts again.
     What has a way down takes it at once. So a new hole draws only what stands level with it or right above, and going
     farther up is for a map that is out of date.
+
+    `lets_through` keeps whether a fluid runs through each place that was looked at, or None where one could be. Give the
+    same one for each of many holes in the same rock, which is a lot faster.
     """
+    if lets_through is None:
+        lets_through = {}
     level = {hole}
     for _ in range(up + 1):
         reached, edge = set(level), level
         above: set[Place] = set()
         for step in range(sideways + 1):
+            if not edge:
+                break
             further: set[Place] = set()
             for here in edge:
                 higher, _, *beside = around(here)
@@ -186,10 +197,12 @@ def what_could_run_in(
                     if place in reached:
                         continue
                     reached.add(place)
-                    there = seen(place)
-                    if there is None or there.spills:
+                    if place not in lets_through:
+                        there = seen(place)
+                        lets_through[place] = None if there is None or there.spills else _lets_through(there)
+                    if lets_through[place] is None:
                         yield place
-                    elif _lets_through(there):
+                    elif lets_through[place]:
                         (above if place == higher else further).add(place)
             edge = further
         level = above

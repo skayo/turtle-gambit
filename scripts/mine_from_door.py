@@ -23,6 +23,16 @@ from server.way import Step, around, distance, what_could_run_in
 SIDEWAYS = 48
 UP_AND_DOWN = SCAN_REACH
 
+# So many places does a search for a way find from its start before it also goes on from its goal.
+MANY = 100
+
+# What a turtle without a pickaxe may not dig, which is all that turtles of one goal can differ in here.
+ROCK = Block("minecraft:stone", tags={"minecraft:mineable/pickaxe": True})
+
+# What `doors_with_ore` found out, for each other turtle that the same goal is asked about right after. The control
+# server loads a goal anew before it asks, and this file with it, so nothing in here gets old. It never says where to dig.
+_has_ore: dict[tuple[Mine, Door, tuple[str, ...], bool], bool] = {}
+
 FALLING = ("#c:gravels", "#c:sands")
 # A block shows what is behind it if it can hold water, since only one that doesn't fill its place can. So do these.
 SEEN_PAST = {
@@ -58,8 +68,14 @@ def doors_with_ore(turtle: Turtle, mine: Mine, ores: tuple[str, ...] = ()) -> It
     ores_of: defaultdict[Door, list[Place]] = defaultdict(list)
     for ore in turtle.map.ores((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)), ores or None):
         ores_of[mine.door_of(ore)].append(ore)
+    seen, lets_through = cache(turtle.map.at), dict[Place, bool | None]()
     for door in mine.doors_of(turtle.home.place):
-        if door in ores_of and _can_get_to_any(share_behind(turtle, door.place, reads_all=False), ores_of[door]):
+        if door not in ores_of:
+            continue
+        asked = mine, door, ores, turtle.may_dig(ROCK)
+        if asked not in _has_ore:
+            _has_ore[asked] = _can_get_to_any(_share_of(turtle, mine, door, seen, lets_through), ores_of[door])
+        if _has_ore[asked]:
             yield door
 
 
@@ -89,17 +105,29 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
     door = next((door for door in mine.doors if door.place == place), None)
     if door is None:
         raise ScriptFailed(f"{base.path()} names no door at {written(place)}")
-    reach = _reach_of(door)
-    # What lies right outside of its reach can run or fall in too, or be a room that something stands in.
-    looked_at = _reach_of(door, margin=2)
-    # The tunnels behind the doors stay open, and are no rooms.
-    behind_doors = {door.behind for door in mine.doors}
-
-    read = turtle.map.between(*looked_at) if reads_all else None
+    if not reads_all:
+        return _share_of(turtle, mine, door, cache(turtle.map.at), {})
+    looked_at = _looked_at_from(door)
+    read = turtle.map.between(*looked_at)
 
     @cache
     def seen(place: Place) -> Block | None:
-        return turtle.map.at(place) if read is None or not is_in(place, looked_at) else read.get(place)
+        return read.get(place) if is_in(place, looked_at) else turtle.map.at(place)
+
+    return _share_of(turtle, mine, door, seen, {})
+
+
+def _share_of(
+    turtle: Turtle,
+    mine: Mine,
+    door: Door,
+    seen: Callable[[Place], Block | None],
+    lets_through: dict[Place, bool | None],
+) -> Share:
+    """`lets_through` is for `what_could_run_in`. Shares that read the map with the same `seen` can have the same one."""
+    reach, looked_at = _reach_of(door), _looked_at_from(door)
+    # The tunnels behind the doors stay open, and are no rooms.
+    behind_doors = {door.behind for door in mine.doors}
 
     def is_open(place: Place) -> bool:
         there = seen(place) if is_in(place, looked_at) and place not in behind_doors else None
@@ -146,7 +174,7 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
         # What nobody has seen can be water, or a cave below. Gravel on top may fall if a turtle could dig it too.
         if len(known) < len(beside) or _lets_something_in(known, place, may_fall=may_enter):
             return False
-        return next(what_could_run_in(place, seen), None) is None
+        return next(what_could_run_in(place, seen, lets_through=lets_through), None) is None
 
     @cache
     def may_enter(place: Place) -> bool:
@@ -169,6 +197,11 @@ def _reach_of(door: Door, margin: int = 0) -> Box:
     x, y, z = door.place
     sideways, up_and_down = SIDEWAYS + margin, UP_AND_DOWN + margin
     return (x - sideways, y - up_and_down, z - sideways), (x + sideways, y + up_and_down, z + sideways)
+
+
+def _looked_at_from(door: Door) -> Box:
+    """What lies right outside of its reach can run or fall in too, or be a room that something stands in."""
+    return _reach_of(door, margin=2)
 
 
 def _is_dug_from(mine: Mine, door: Door, place: Place) -> bool:
@@ -195,10 +228,13 @@ def _can_get_to_any(share: Share, ores: Iterable[Place]) -> bool:
 def _leads_to(goal: Place, may_enter: Callable[[Place], bool]) -> Callable[[Place], bool]:
     """Tells of any place that may be entered whether a way leads from there to the goal.
 
-    It searches from that place and not from the goal, since what is closed off is mostly small. So it looks at few
-    places, and at none twice.
+    It searches from that place first, since what is closed off is mostly small. Once it has found many, it goes on from
+    both ends in turn, since the goal can be closed off too. So it looks at few places, and at none twice.
     """
     known = {goal: True}
+    # All places from which a way is known, and whose neighbors nobody has looked at yet. Once there are none, every place
+    # with a way is known.
+    reached = deque([goal])
 
     def leads(start: Place) -> bool:
         if start in known:
@@ -206,15 +242,24 @@ def _leads_to(goal: Place, may_enter: Callable[[Place], bool]) -> Callable[[Plac
         found = {start}
         ahead = [(distance(start, goal), start)]
         is_there = False
-        while ahead and not is_there:
+        while ahead and reached and not is_there:
             _, here = heappop(ahead)
-            is_there = known.get(here, False)
             for place in around(here):
                 if place not in found and may_enter(place):
+                    is_there |= place in known
                     found.add(place)
                     heappush(ahead, (distance(place, goal), place))
+            if len(found) < MANY:
+                continue
+            for place in around(reached.popleft()):
+                if place not in known and may_enter(place):
+                    is_there |= place in found
+                    known[place] = True
+                    reached.append(place)
         # Ways lead from each of these places to every other, so what holds for one holds for all.
         known.update(dict.fromkeys(found, is_there))
+        if is_there:
+            reached.extend(place for _, place in ahead)
         return is_there
 
     return leads

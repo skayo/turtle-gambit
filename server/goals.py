@@ -4,7 +4,7 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
 from typing import Any, Literal
 
@@ -115,9 +115,11 @@ class Goals:
         """The goal's jobs that are under way."""
         return [job for job in self._jobs.unfinished() if job.goal == goal.id]
 
-    def jobs_left(self, name: str, arguments: dict[str, Any], turtle: Turtle) -> Iterator[NextJob]:
-        """Runs a goal's function, which names the jobs that are left for a turtle. Takes a thread, since it can be slow."""
-        function = load("goals", name)
+    def jobs_left(self, function: Callable[..., Any], arguments: dict[str, Any], turtle: Turtle) -> Iterator[NextJob]:
+        """Runs a goal's function, which names the jobs that are left for a turtle. Takes a thread, since it can be slow.
+
+        A function that is loaded once and asked for several turtles can keep what it finds out for the next one.
+        """
         try:
             for job in function(
                 ScriptTurtle(turtle, self._fleet.map, _refuse), **arguments_for(function, [], arguments)
@@ -216,7 +218,7 @@ class Goals:
         """
         named: list[NextJob] = []
         try:
-            for job in self.jobs_left(goal.name, goal.arguments, turtle):
+            for job in self.jobs_left(load("goals", goal.name), goal.arguments, turtle):
                 if job not in taken:
                     return job, True
                 named.append(job)

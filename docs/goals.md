@@ -57,6 +57,8 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   Once a turtle is on a spare goal's job, it finishes that before it goes to another goal.
 - While it is under way, the GUI outlines on its map what it has left.
   To find that out, the control server runs the function to its end whenever one of its jobs starts or ends.
+  It does so for each turtle in turn and loads the goal once for all of them, so a slow answer that is the same for several turtles can be kept in a variable of the file, as `doors_with_ore` in `scripts/mine_from_door.py` does.
+  Such an answer may only decide which job is named: the job reads the map itself before it digs.
 
 ## Dividing work between turtles
 

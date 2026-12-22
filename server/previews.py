@@ -232,13 +232,14 @@ class Previews:
         self, name: str, arguments: dict[str, Any], turtles: Iterable[Turtle], besides: list[NextJob]
     ) -> list[Preview]:
         """What each job does that a goal names for any of these turtles, besides some. It can take long."""
+        function = load("goals", name)
         seen = list(besides)
         scripts: dict[str, Script] = {}
         previews: list[Preview] = []
         problem = None
         for turtle in turtles:
             try:
-                for job in islice(self._goals.jobs_left(name, arguments, turtle), MOST_JOBS_AHEAD):
+                for job in islice(self._goals.jobs_left(function, arguments, turtle), MOST_JOBS_AHEAD):
                     if job in seen:
                         continue
                     seen.append(job)

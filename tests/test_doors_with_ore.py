@@ -1,21 +1,25 @@
 """Which doors of a mine the goal `mine_from_doors` names, and how little of the map it reads to find out."""
 
 import random
-from collections.abc import Callable, Collection, Mapping
+import sys
+from collections.abc import Callable, Collection, Iterator, Mapping
 from itertools import count, takewhile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from goals.mine_from_doors import mine_from_doors
-from scripts.mine_from_door import SIDEWAYS, share_behind
+import goals
+import scripts
+from scripts.mine_from_door import SIDEWAYS, doors_with_ore, share_behind
 from server import base, config
+from server.base import Door, Mine
 from server.feed import Feed
 from server.fleet import Fleet
+from server.goals import NextJob
 from server.map import Map
 from server.messages import AIR, WATER, Block, Equipment, Place, Position
-from server.script import Turtle
+from server.script import Turtle, load
 from server.store import Store
 from server.way import around
 
@@ -64,6 +68,17 @@ class CountingMap(Map):
             del self._seen[place]
 
 
+@pytest.fixture(autouse=True)
+def modules_stay(monkeypatch: pytest.MonkeyPatch):
+    """Puts the scripts and goals back that loading a goal forgets, since other tests hold on to those they imported."""
+    for package in (scripts, goals):
+        monkeypatch.setattr(package, "__path__", package.__path__)
+        for name, module in [*sys.modules.items()]:
+            if name.startswith(f"{package.__name__}."):
+                monkeypatch.setitem(sys.modules, name, module)
+                monkeypatch.setattr(package, name.rpartition(".")[2], module)
+
+
 @pytest.fixture
 def map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CountingMap:
     monkeypatch.setenv("TURTLE_GAMBIT_HOME", str(tmp_path))
@@ -76,10 +91,14 @@ def map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CountingMap:
 
 @pytest.fixture
 def turtle(tmp_path: Path, map: CountingMap) -> Turtle:
+    return turtle_with(tmp_path, map, Equipment(left="minecraft:diamond_pickaxe"))
+
+
+def turtle_with(tmp_path: Path, map: CountingMap, equipment: Equipment) -> Turtle:
     feed = Feed()
     turtle = Fleet(Store(tmp_path / "turtles.db", feed), map, feed, config.CurrentRules(config.load())).admit(7)
     turtle.state.position = turtle.state.home = Position(0, 64, 0, "south")
-    turtle.state.equipment = Equipment(left="minecraft:diamond_pickaxe")
+    turtle.state.equipment = equipment
 
     def refuse(action: str, arguments: list[Any], look: bool) -> list[Any]:
         raise AssertionError(f"a goal had the turtle {action}")
@@ -88,9 +107,12 @@ def turtle(tmp_path: Path, map: CountingMap) -> Turtle:
 
 
 def named(turtle: Turtle, *ores: str) -> list[Place]:
-    return [
-        (job.arguments["x"], job.arguments["y"], job.arguments["z"]) for job in mine_from_doors(turtle, "hill", ores)
-    ]
+    """What the control server hears from the goal, which it loads anew each time."""
+    return named_by(load("goals", "mine_from_doors"), turtle, *ores)
+
+
+def named_by(goal: Callable[..., Iterator[NextJob]], turtle: Turtle, *ores: str) -> list[Place]:
+    return [(job.arguments["x"], job.arguments["y"], job.arguments["z"]) for job in goal(turtle, "hill", ores)]
 
 
 def reached_from(start: Place, is_open: Callable[[Place], bool]) -> set[Place]:
@@ -119,6 +141,23 @@ def flooded(blocks: Mapping[Place, Block], holes: set[Place]) -> set[Place]:
         wet |= starts
         starts = {(x, y - 1, z) for x, y, z in starts if lets_in((x, y - 1, z))} - wet
     return wet
+
+
+def rooms_and_rock(blocks: Mapping[Place, Block], mine: Mine, door: Door) -> tuple[set[Place], set[Place]]:
+    """The rooms that a door opens into, and what is its own of the rock that is in none of them and beside none."""
+    x, y, z = door.place
+    reach = {
+        (px, py, pz) for px, py, pz in ROCK if abs(px - x) <= SIDEWAYS and abs(py - y) <= 8 and abs(pz - z) <= SIDEWAYS
+    }
+    looked_at = {
+        (px, py, pz)
+        for px, py, pz in ROCK
+        if abs(px - x) <= SIDEWAYS + 2 and abs(py - y) <= 10 and abs(pz - z) <= SIDEWAYS + 2
+    }
+    open_there = {place for place in looked_at if blocks[place].is_open} - {door.behind for door in mine.doors}
+    rooms = reached_from(door.place, open_there.__contains__)
+    own = {place for place in reach if mine.covers(place) and mine.door_of(place) == door}
+    return rooms, {place for place in own - rooms if rooms.isdisjoint(around(place))} | {door.behind} & own
 
 
 def gravel_above(blocks: Mapping[Place, Block], place: Place) -> set[Place]:
@@ -251,6 +290,64 @@ def test_a_turtle_digs_ore_from_under_a_column(
 
 
 @pytest.mark.parametrize("seed", range(8))
+def test_a_turtle_knows_each_room_whatever_it_asks_about_first(turtle: Turtle, map: CountingMap, seed: int):
+    chance = random.Random(seed)
+    # Long tunnels with many turns, some from the gallery and some that touch no room.
+    tunnels = set[Place]()
+    for start in [*chance.sample(sorted(GALLERY), 6), *chance.sample(sorted(ROCK), 6)]:
+        place = start
+        for _ in range(60):
+            step = chance.choice(around(place))
+            place = step if step in ROCK else place
+            tunnels.add(place)
+    blocks = dict.fromkeys(ROCK, STONE) | dict.fromkeys(GALLERY | tunnels, AIR)
+    map.see_all(blocks)
+    mine = base.load().mine("hill")
+    for door in mine.doors:
+        _, rock = rooms_and_rock(blocks, mine, door)
+        for _ in range(5):
+            share = share_behind(turtle, door.place, reads_all=chance.random() < 0.5)
+            asked = chance.sample(sorted(ROCK), len(ROCK))
+            assert {place for place in asked if share.is_in_it(place)} == rock
+
+
+def test_a_closed_door_is_settled_without_a_search_through_all_the_rock(turtle: Turtle, map: CountingMap):
+    base.path().write_text(ONE_DOOR)
+    map.see_all(dict.fromkeys(set(around((0, 41, -2))) - {(0, 41, -1)}, BEDROCK) | {(3, 44, -9): DIAMOND})
+    map.read = 0
+    assert named(turtle) == []
+    assert map.read < len(ROCK) / 10
+
+
+def test_the_next_turtle_of_a_goal_hears_what_the_first_one_did_and_a_job_looks_again(turtle: Turtle, map: CountingMap):
+    base.path().write_text(ONE_DOOR)
+    ore = 3, 44, -9
+    map.see(ore, DIAMOND)
+    goal = load("goals", "mine_from_doors")
+    assert named_by(goal, turtle) == [(0, 41, -1)]
+    map.read = 0
+    assert named_by(goal, turtle) == [(0, 41, -1)]
+    assert map.read == 1  # the ore
+
+    # The rock changes before the job begins. It digs by what the map holds then, whatever the goal still says.
+    assert share_behind(turtle, (0, 41, -1)).may_enter(ore)
+    map.see((3, 45, -9), LAVA)
+    assert named_by(goal, turtle) == [(0, 41, -1)]
+    for reads_all in (True, False):
+        assert not share_behind(turtle, (0, 41, -1), reads_all).may_enter(ore)
+    assert named(turtle) == []
+
+
+def test_a_turtle_without_a_pickaxe_does_not_hear_what_one_with_a_pickaxe_did(
+    turtle: Turtle, map: CountingMap, tmp_path: Path
+):
+    map.see((3, 44, -9), DIAMOND)
+    mine = base.load().mine("hill")
+    assert [door.place for door in doors_with_ore(turtle, mine)] == [(0, 41, -1)]
+    assert list(doors_with_ore(turtle_with(tmp_path, map, Equipment()), mine)) == []
+
+
+@pytest.mark.parametrize("seed", range(8))
 def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Turtle, map: CountingMap, seed: int):
     chance = random.Random(seed)
     blocks = dict.fromkeys(ROCK, STONE) | dict.fromkeys(GALLERY, AIR)
@@ -274,17 +371,7 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
     with_ore: list[Place] = []
     for door in mine.doors:
         share, share_for_the_goal = share_behind(turtle, door.place), share_behind(turtle, door.place, reads_all=False)
-        x, y, z = door.place
-        reach = {
-            (px, py, pz)
-            for px, py, pz in ROCK
-            if abs(px - x) <= SIDEWAYS and abs(py - y) <= 8 and abs(pz - z) <= SIDEWAYS
-        }
-        looked_at = reach | {beside for place in reach for beside in around(place)} & ROCK
-        open_there = {place for place in looked_at - behind_doors if blocks[place].is_open}
-        rooms = reached_from(door.place, open_there.__contains__)
-        own = {place for place in reach if mine.covers(place) and mine.door_of(place) == door}
-        beside_no_room = {place for place in own - rooms if rooms.isdisjoint(around(place))} | {door.behind} & own
+        rooms, beside_no_room = rooms_and_rock(blocks, mine, door)
         assert {place for place in ROCK if share.is_in_it(place)} == beside_no_room
         assert {place for place in ROCK if share_for_the_goal.is_in_it(place)} == beside_no_room
         assert all(share.may_enter(place) == share_for_the_goal.may_enter(place) for place in ROCK)
