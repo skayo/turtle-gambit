@@ -39,6 +39,7 @@ const vertexShader = /* glsl */ `
   attribute vec3 color;
   flat varying vec4 vTile;
   varying vec3 vColor;
+  varying float vHeight;
   // Or a pixel on an edge could show what's beside the face's piece of the picture.
   centroid varying vec2 vAt;
 
@@ -52,6 +53,7 @@ const vertexShader = /* glsl */ `
     vTile = tile;
     vColor = color * min(0.4 + 0.6 * lamps, 1.0);
     vAt = uv;
+    vHeight = (modelMatrix * vec4(position, 1.0)).y;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     gl_Position.z = mix(-gl_Position.w, gl_Position.z, DEPTH);
   }
@@ -61,6 +63,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 light;
   flat varying vec4 vTile;
   varying vec3 vColor;
+  varying float vHeight;
   centroid varying vec2 vAt;
 
   ${PICTURE}
@@ -69,7 +72,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    gl_FragColor = vec4(lit(shown.rgb * vColor, light), OPACITY);
+    gl_FragColor = vec4(lit(shown.rgb * vColor, light, vHeight), OPACITY);
   }
 `;
 

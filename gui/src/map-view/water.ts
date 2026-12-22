@@ -35,16 +35,22 @@ export function isUnderWater(
 
 /**
  * GLSL for a color under so many blocks of water, which takes the red out of
- * daylight first and adds a blue of its own. By a lamp there's less of both.
+ * daylight first and adds a blue of its own. By a lamp there's less of both, and
+ * it comes to an end, so that rock and ore on a deep floor can still be told apart.
+ * An eye under water has only the fog between itself and what it sees, as in the
+ * game.
  * `waterOver` reads the light of a corner, so that pixels have less to do.
  */
 export const UNDER_WATER = /* glsl */ `
   const vec3 DEEP_WATER = vec3(0.04, 0.12, 0.3);
   const vec3 LOST_A_BLOCK = vec3(0.07, 0.03, 0.018);
   const float BLUE_A_BLOCK = 0.05;
+  const float MOST_BLOCKS = 5.0;
 
-  vec4 waterOver(vec3 light) {
-    float dim = light.z * (1.0 - light.x);
+  vec4 waterOver(vec3 light, bool isInWater) {
+    if (isInWater) return vec4(1.0, 1.0, 1.0, 0.0);
+    float deep = MOST_BLOCKS * (1.0 - exp(-light.z / MOST_BLOCKS));
+    float dim = deep * (1.0 - light.x);
     return vec4(exp(-dim * LOST_A_BLOCK), 1.0 - exp(-dim * BLUE_A_BLOCK));
   }
 

@@ -28,6 +28,7 @@ export const vertexShader = /* glsl */ `
   varying vec3 vLight;
   varying float vHaze;
   varying vec4 vWater;
+  varying vec3 vPlace;
   // Read inside the face, or the edge of a chest shows what's beside its piece.
   centroid varying vec2 vAt;
 
@@ -38,8 +39,9 @@ export const vertexShader = /* glsl */ `
     vTile = tile;
     vColor = color;
     vLight = light;
-    vWater = waterOver(light);
-    vHaze = hazeOver((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
+    vWater = waterOver(light, isInWater);
+    vPlace = (modelMatrix * vec4(position, 1.0)).xyz;
+    vHaze = hazeOver(vPlace - cameraPosition);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -51,6 +53,7 @@ const solidShader = /* glsl */ `
   varying vec3 vLight;
   varying float vHaze;
   varying vec4 vWater;
+  varying vec3 vPlace;
   centroid varying vec2 vAt;
   uniform vec3 hazeColor;
 
@@ -61,7 +64,7 @@ const solidShader = /* glsl */ `
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    vec3 near = underWater(lit(shown.rgb * vColor, vLight), vWater);
+    vec3 near = underWater(lit(shown.rgb * vColor, vLight, vPlace.y), vWater);
     gl_FragColor = vec4(mix(near, hazeColor, vHaze), 1.0);
   }
 `;
@@ -72,6 +75,7 @@ const clearShader = /* glsl */ `
   varying vec3 vLight;
   varying float vHaze;
   varying vec4 vWater;
+  varying vec3 vPlace;
   centroid varying vec2 vAt;
   uniform vec3 hazeColor;
 
@@ -81,7 +85,7 @@ const clearShader = /* glsl */ `
 
   void main() {
     vec4 shown = picture(vTile, vAt);
-    vec3 near = underWater(lit(shown.rgb * vColor, vLight), vWater);
+    vec3 near = underWater(lit(shown.rgb * vColor, vLight, vPlace.y), vWater);
     gl_FragColor = vec4(mix(near, hazeColor, vHaze), shown.a);
   }
 `;
