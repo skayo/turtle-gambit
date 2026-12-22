@@ -44,9 +44,11 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It can't tell the GUI from another program on that computer, so an answer, a request, or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
-  Pipes and cables reach toward others of their kind, but not toward a machine or a chest, since a turtle can't see what a pipe has joined there.
+  Pipes and cables reach toward others of their kind.
+  Those of Refined Storage, Applied Energistics 2, and Integrated Dynamics also reach toward their own mod's machines, and XNet's toward whatever their state names.
+  None other reaches toward a machine or a chest, since a turtle can't see what a pipe has joined there.
   Where only the block's own data says what it holds, it shows its usual kind, such as fluix glass cable for any cable of Applied Energistics 2, and a machine of Modern Industrialization faces north and is off.
-  Some blocks still show as plain cubes, since only their mod's code says what shape they have, such as Create's belts, tracks, and copycats, and Twilight Forest's trophies.
+  Some blocks still show as plain cubes, since only their mod's code says what shape they have, such as Create's belts and copycats, and Twilight Forest's trophies.
   Glass and other blocks that join up in the game show no frame between them, whether the mod Fusion, Athena, CTM, Create, XyCraft, or Applied Energistics 2 joins them.
   Some still show a frame around each block, since their mods join them in ways of their own, such as Create's pillars and tanks.
   A Botany Pot shows the soil and the plant in it, once a turtle has looked inside.
@@ -63,6 +65,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A turtle can't measure light, so all of it is worked out from the blocks on the map, and a place outdoors that no turtle has looked at counts as open sky.
   Two things differ from the game: a place without light is only a little darker, so that every ore in a tunnel still shows, and lamps light what is around them in a warm color.
   How much light a block gives comes from the game's code, and for a block of a mod from its state, or from its name if that says it is a lantern or a torch.
+  A few blocks of mods that say it in neither are listed by hand.
   Far away over the sea it turns lighter and then into haze, so that the sea doesn't end at a hard edge where nobody has looked further.
   The haze lies low, so it hides hardly anything that is seen from above, and there is none underground.
   Above sea level it is always the same afternoon, with the game's own sun and clouds.

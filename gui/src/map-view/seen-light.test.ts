@@ -176,6 +176,15 @@ test("a place knows how much water stands over it", () => {
   assert.deepEqual(water(...depths), [0, 0, 1, 1, 0]);
 });
 
+test("a place that's seen later, far down, knows it too", () => {
+  const { see, water } = shaft(48);
+  for (const y of along(48, SEA_LEVEL - 1)) see(at(0, y), WATER);
+  const deeper = [at(0, 47), at(0, 46)];
+  assert.deepEqual(water(at(0, 48)), [SEA_LEVEL - 1 - 48]);
+  for (const place of deeper) see(place, WATER);
+  assert.deepEqual(water(...deeper), [SEA_LEVEL - 48, SEA_LEVEL - 47]);
+});
+
 test("what nobody has seen over the sea is open sky", () => {
   const { see, sky } = world();
   see(at(0, 80), null);

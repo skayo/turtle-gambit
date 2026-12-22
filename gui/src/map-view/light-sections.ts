@@ -12,6 +12,8 @@ export const NOWHERE = -32768;
 /** The section with sea level in it. */
 const SEA_SECTION = Math.floor(SEA_LEVEL / SIZE);
 
+export const MOST_WATER = 255;
+
 /** What a section keeps for each place: two kinds of light, and the water over it. */
 export const LAMPS = 0;
 export const SKY = 1;
@@ -83,6 +85,11 @@ export function skyBeyond(y: number): number {
  */
 export class LightSections {
   readonly columns = new Map<number, Column>();
+  private readonly kinds: LightKinds;
+
+  constructor(kinds: LightKinds) {
+    this.kinds = kinds;
+  }
 
   at(x: number, y: number, z: number): LightSection | undefined {
     return this.columns.get(columnKey(x, z))?.sections.get(y >> 4);
@@ -144,7 +151,23 @@ export class LightSections {
       if (other) other.beside[BACK[direction] ?? 0] = section;
     });
     column.sections.set(high, section);
+    this.coverWithWater(section);
     return section;
+  }
+
+  /** Has its highest places know the water over them, if that was seen earlier. */
+  private coverWithWater(section: LightSection): void {
+    const above = section.beside[UP];
+    if (!above) return;
+    for (let at = 0; at < LAYER; at++) {
+      section.levels[WATER][PLACES - LAYER + at] = this.waterUnder(above, at);
+    }
+  }
+
+  /** How much water stands over the place right under this one. */
+  waterUnder({ kinds, levels }: LightSection, place: number): number {
+    if (!this.kinds.isWater[kinds[place] ?? 0]) return 0;
+    return Math.min((levels[WATER][place] ?? 0) + 1, MOST_WATER);
   }
 }
 

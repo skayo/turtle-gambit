@@ -65,6 +65,8 @@ export class MapView {
   private readonly blockName = document.createElement("span");
   private readonly blockPlace = document.createElement("span");
   private pointer: { x: number; y: number } | undefined;
+  /** Where blocks show turtles that nothing else was heard of yet. */
+  private strangers: Position[] = [];
   private followed: ShownTurtle | undefined;
   private selected: PointedAt | undefined;
   private isScreenOpen = false;
@@ -141,6 +143,9 @@ export class MapView {
   }
 
   blockChanged(position: Position): void {
+    if (idOfTurtle(this.blockAt(position)) !== undefined) {
+      this.strangers.push(position);
+    }
     this.faces.changed(position);
     this.work.changed(position);
     this.view.include(position);
@@ -209,7 +214,9 @@ export class MapView {
   }
 
   turtleChanged(turtle: Turtle): void {
+    const isNew = !this.turtles.get(turtle.id);
     const shown = this.turtles.show(turtle, performance.now());
+    if (isNew) this.takeAway(turtle.id);
     this.view.include(turtle.position);
     if (!this.followed) {
       this.turnTo(shown);
@@ -377,8 +384,18 @@ export class MapView {
   /** What's seen at a place, apart from turtles that show where they are now. */
   private blockAt(position: Position): Sight {
     const sight = this.seen.blockAt(position);
-    const isTurtle = sight?.name.startsWith("computercraft:turtle_");
-    return isTurtle && this.turtles.get(Number(sight?.state.id)) ? null : sight;
+    const id = idOfTurtle(sight);
+    return id !== undefined && this.turtles.get(id) ? null : sight;
+  }
+
+  /** Has a turtle's blocks go, now that its figure shows where it is. */
+  private takeAway(id: number): void {
+    const isIt = (position: Position) =>
+      idOfTurtle(this.seen.blockAt(position)) === id;
+    for (const position of this.strangers.filter(isIt)) {
+      this.faces.changed(position);
+    }
+    this.strangers = this.strangers.filter((position) => !isIt(position));
   }
 
   private fit(): void {
@@ -509,4 +526,9 @@ export class MapView {
 /** As the command line tool takes a place. */
 function written({ x, y, z }: Position): string {
   return `${x} ${y} ${z}`;
+}
+
+function idOfTurtle(sight: Sight): number | undefined {
+  const isTurtle = sight?.name.startsWith("computercraft:turtle_");
+  return isTurtle ? Number(sight?.state.id) : undefined;
 }

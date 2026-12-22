@@ -11,6 +11,7 @@ import {
   LAMPS,
   type LightSection,
   LightSections,
+  MOST_WATER,
   NOWHERE,
   PLACES,
   placeOf,
@@ -23,7 +24,6 @@ import {
 
 const LAYER = 256;
 const LAST = 15;
-const MOST_WATER = 255;
 
 /** What there is of light in a place, from 0 to 15, and how much water over it. */
 export type Light = { lamps: number; sky: number; water: number };
@@ -56,7 +56,7 @@ class Queue {
 export class SeenLight {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly kinds: LightKinds;
-  private readonly sections = new LightSections();
+  private readonly sections: LightSections;
   private readonly touched: LightSection[] = [];
   private pending: Position[] = [];
   private isLit = false;
@@ -64,6 +64,7 @@ export class SeenLight {
   constructor(seen: Pick<SeenWorld, "blockAt">, shapes: BlockShapes) {
     this.seen = seen;
     this.kinds = new LightKinds(shapes);
+    this.sections = new LightSections(this.kinds);
   }
 
   changed(position: Position): void {
@@ -404,12 +405,9 @@ export class SeenLight {
   }
 
   private measureWater(from: LightSection, at: number): void {
-    const { isWater } = this.kinds;
     let [section, place] = [from, at];
     for (;;) {
-      const isWet = isWater[section.kinds[place] ?? 0];
-      const own = section.levels[WATER][place] ?? 0;
-      const over = isWet ? Math.min(own + 1, MOST_WATER) : 0;
+      const over = this.sections.waterUnder(section, place);
       const below = isAtEdge(place, DOWN) ? section.beside[DOWN] : section;
       place = stepped(place, DOWN);
       if (!below || below.levels[WATER][place] === over) return;
