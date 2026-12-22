@@ -1,4 +1,5 @@
 import { BlockShapes } from "./block-shapes.ts";
+import { itemsIn } from "./botany-pot.ts";
 import { carriedItem } from "./carried-item.ts";
 import { nameFromId, withNames } from "./names.ts";
 import { type Animation, NO_PACK, type PackIndex } from "./pack-index.ts";
@@ -10,6 +11,7 @@ import {
   type View,
 } from "./small-block.ts";
 import type { Turtle } from "./turtle.ts";
+import type { Block } from "./world.ts";
 
 const FOLDER = "/textures/";
 const LEVELS = [0, 1, 2, 3, 4];
@@ -54,11 +56,18 @@ export class Textures {
       picture("items.png"),
       ...LEVELS.map((level) => picture(`blocks-${level}.png`)),
     ]);
-    return new Textures(index, blockSheet, itemSheet);
+    // One from before the page knew something new lacks that part.
+    return new Textures({ ...NO_PACK, ...index }, blockSheet, itemSheet);
   }
 
   nameOf(id: string): string {
     return this.index.names[id] ?? nameFromId(id);
+  }
+
+  /** What grows in a pot, or nothing. */
+  nameOfPlantIn(block: Block): string {
+    const seed = itemsIn(block)?.seed;
+    return seed ? this.nameOf(seed) : "";
   }
 
   /** A text with the game's names in place of the IDs in it. */

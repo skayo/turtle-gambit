@@ -2,7 +2,13 @@
 // Minecraft install's own files. The pictures belong to Mojang and the mods'
 // authors, so all of it stays on this computer and out of git.
 
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Rules } from "../../src/block-rules.ts";
 import { nameFromId } from "../../src/names.ts";
@@ -15,11 +21,13 @@ import type { Box, BoxFace, Patch, Tile } from "../../src/shape.ts";
 import { tintOf } from "../../src/tints.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
+import { addCrops } from "./crops.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
 import { joinPipes, joinsUp, splitCables } from "./joining.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
+import { potsOf } from "./pots.ts";
 import { Sheet } from "./sheet.ts";
 import {
   blank,
@@ -84,7 +92,20 @@ const jars = paths.flatMap((path) =>
     : [path],
 );
 console.log(`Reading ${jars.length} jars`);
-const pack = new Pack(jars);
+// A pack changes the mods, and adds to them, from folders beside theirs.
+const beside = paths
+  .filter((path) => statSync(path).isDirectory())
+  .map((path) => join(path, ".."));
+const changes = beside
+  .map((folder) => join(folder, "kubejs"))
+  .filter((folder) => existsSync(folder));
+const pack = new Pack([...jars, ...changes]);
+const tints = Object.assign(
+  {},
+  ...beside.map((folder) =>
+    addCrops(pack, join(folder, "config/mysticalcustomization/crops")),
+  ),
+);
 pack.drawnInCode.set("xycraft_core:block/cloudfx", cloud());
 const drawnInCode = blocksDrawnInCode(pack);
 for (const [block, blockstate] of drawnInCode) {
@@ -235,6 +256,7 @@ for (const id of new Set([
   if (name && name !== nameFromId(id)) names[id] = name;
 }
 
+const pots = potsOf(pack);
 const index: PackIndex = {
   names,
   items,
@@ -242,6 +264,8 @@ const index: PackIndex = {
   upgrades,
   blocks,
   joining,
+  pots,
+  tints,
   rules: rules.all,
   models: shapedModels,
   shapes: shapes.all,
@@ -265,6 +289,9 @@ const shaped = Object.values(blocks).filter(([, first]) => {
 });
 console.log(
   `Drew ${shaped.length + liquidBlocks.size} of ${pack.blocks.size} blocks and ${Object.keys(items).length} items into ${OUTPUT}`,
+);
+console.log(
+  `Potted ${Object.keys(pots.soils).length} soils and ${Object.keys(pots.plants).length} seeds`,
 );
 if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 

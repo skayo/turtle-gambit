@@ -1,5 +1,6 @@
 import type { Rules } from "./block-rules.ts";
-import type { Box, Patch, Tile } from "./shape.ts";
+import type { Box, Patch, Point, Tile } from "./shape.ts";
+import type { Block } from "./world.ts";
 
 /** A picture that moves. Its frames are as wide as the tile that names it. */
 export type Animation = {
@@ -14,6 +15,20 @@ export type LiquidPictures = {
   still: number;
   flowing: number;
   isTinted: boolean;
+};
+
+/** A block that Botany Pots shows inside a pot, shrunk to 5/8 of its size. */
+export type InPot = {
+  block: string;
+  state: Block["state"];
+  /** How large it is instead, next to a whole block. */
+  scale?: Point;
+  /** How much higher it stands, next to its own height. */
+  lift?: number;
+  /** How many quarters it's turned around x, as in a block's rules. */
+  x?: number;
+  /** Only its top shows. */
+  onlyTop?: true;
 };
 
 /**
@@ -37,6 +52,13 @@ export type PackIndex = {
    * among them reaches toward the others with an arm, whose model points north.
    */
   joining: Record<string, { arm?: number }>;
+  /** What a pot shows for the items in it, from the soil up. */
+  pots: {
+    soils: Readonly<Record<string, InPot>>;
+    plants: Readonly<Record<string, readonly InPot[]>>;
+  };
+  /** The color of a block's gray pictures, where the pack's settings say it. */
+  tints: Readonly<Record<string, number>>;
   rules: readonly Rules[];
   /** A shape, and then the tiles that its faces number from 0. */
   models: readonly (readonly [shape: number, ...tiles: number[]])[];
@@ -54,6 +76,8 @@ export const NO_PACK: PackIndex = {
   upgrades: {},
   blocks: {},
   joining: {},
+  pots: { soils: {}, plants: {} },
+  tints: {},
   rules: [],
   models: [],
   shapes: [],

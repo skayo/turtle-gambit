@@ -1,8 +1,9 @@
 import { type Choice, choicesFor, pickAt } from "./block-rules.ts";
+import { itemsIn, plantIn, soilIn } from "./botany-pot.ts";
 import { colorOf } from "./colors.ts";
 import { type Liquid, liquidFaces } from "./liquids.ts";
 import { offTheWall } from "./names.ts";
-import type { PackIndex } from "./pack-index.ts";
+import type { InPot, PackIndex } from "./pack-index.ts";
 import {
   DIRECTIONS,
   type Direction,
@@ -12,6 +13,7 @@ import {
   plainBox,
   type Quad,
   quadsOf,
+  rgb,
   sideOf,
   type Turn,
   WHITE,
@@ -108,7 +110,7 @@ export class BlockShapes {
   asItem(id: string): readonly Quad[] {
     const block = { name: id, state: {} };
     const [model = -1, y = 0, x = 0] = this.index.blockItems[id] ?? [];
-    const own = this.model(model, { x, y }, tintOf(block));
+    const own = this.model(model, { x, y }, this.tintOf(block));
     return own.length > 0 ? own : this.alone(block);
   }
 
@@ -173,14 +175,45 @@ export class BlockShapes {
 
   private draw(block: Block, picked: readonly Choice[]): Quad[] {
     const [, ...models] = this.index.blocks[block.name] ?? [];
-    const tint = tintOf(block);
+    const tint = this.tintOf(block);
     const quads = picked.flatMap((choice) =>
       this.model(models[choice.model] ?? -1, choice, tint),
     );
     const isLiquid = block.name in this.index.liquids;
     return quads.length > 0 || isLiquid
-      ? quads
+      ? [...quads, ...this.insidePot(block)]
       : plainCube(colorOf(block.name));
+  }
+
+  /** The soil in a pot, and what grows there. */
+  private insidePot(pot: Block): Quad[] {
+    const items = itemsIn(pot);
+    if (!items) return [];
+    const { soil, seed = "" } = items;
+    const { soils, plants } = this.index.pots;
+    const plant = plants[seed] ?? [];
+    // A plant that grows on what isn't a soil elsewhere shows that whole block.
+    const ownBlock = plant.length > 0 && soil in this.index.blocks;
+    const ground = soils[soil] ?? (ownBlock && { block: soil, state: {} });
+    return [
+      ...(ground
+        ? soilIn(ground, this.shownInPot(ground), pot.state.facing)
+        : []),
+      ...plantIn(plant, (piece) => this.shownInPot(piece)),
+    ];
+  }
+
+  private shownInPot({ block: name, state }: InPot): readonly Quad[] {
+    const block = { name, state };
+    const liquid = name in this.index.liquids && this.liquidIn(block);
+    return liquid
+      ? plainCube(liquid.color, liquid.still)
+      : this.at(block, ANYWHERE).quads;
+  }
+
+  private tintOf(block: Block): Point {
+    const own = this.index.tints[block.name];
+    return own === undefined ? tintOf(block) : rgb(own);
   }
 
   private model(model: number, turn?: Turn, tint?: Point): Quad[] {
@@ -296,9 +329,9 @@ function bitsFrom(start: number, end: number): number {
   return end > start ? ((1 << end) - 1) & ~((1 << start) - 1) : 0;
 }
 
-/** For a block without a picture, or one that only a mod's code can draw. */
-function plainCube(color: Point): Quad[] {
-  const cube = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]);
+/** Without a picture, it's for a block that only a mod's code can draw. */
+function plainCube(color: Point, picture = WHITE): Quad[] {
+  const cube = quadsOf([plainBox(...WHOLE_BLOCK)], [picture]);
   return cube.map((quad) => ({ ...quad, color }));
 }
 

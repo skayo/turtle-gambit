@@ -67,6 +67,7 @@ npm run build
 
 The second line reads how blocks and text look from a Minecraft install with the same mods, which takes about 15 seconds.
 Its first path is the game's own jar, and its second is the folder of mods.
+What the pack itself changes about the mods is read too, from the folders `kubejs` and `config` beside that one.
 Without it, every block is a cube in a flat color, and text is in a font of the system's.
 Start the control server again after the first build.
 

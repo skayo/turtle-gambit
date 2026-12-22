@@ -429,7 +429,8 @@ export class MapView {
     if (!position) return undefined;
     const block = this.seen.blockAt(position);
     const name = block ? textures.nameOf(block.name) : NOT_SEEN;
-    return { position, name, note: "", whole: this.faces.wholeAt(position) };
+    const note = block ? textures.nameOfPlantIn(block) : "";
+    return { position, name, note, whole: this.faces.wholeAt(position) };
   }
 
   private nameWhatIsPointedAt(): void {

@@ -4,7 +4,7 @@ export type Position = { x: number; y: number; z: number };
 /** A block as a turtle sees it, such as a furnace that's lit and faces north. */
 export type Block = {
   name: string;
-  state: Readonly<Record<string, string | number | boolean>>;
+  state: Readonly<Record<string, string | number | boolean | null>>;
 };
 
 export type Facing = "north" | "east" | "south" | "west";
