@@ -5,6 +5,7 @@ import {
   changedOf,
   heldIn,
   inStacks,
+  noneOf,
   type Stock,
   shortCount,
   signed,
@@ -51,4 +52,11 @@ test("a count says how old it is and how much more fits", () => {
     aboutStock(stock({ "a:iron": 8000, "a:coal": 983 })),
     /^8,983 items, room for 7,465 more\. Turtle 14 counted at 12:06$/,
   );
+});
+
+test("a search or a tab without any items says so", () => {
+  assert.equal(noneOf("zzzz"), 'Nothing here is called "zzzz"');
+  assert.equal(noneOf("zzzz", "7:09"), 'Nothing here is called "zzzz"');
+  assert.equal(noneOf("", "7:09"), "Nothing came or went since 7:09");
+  assert.equal(noneOf(""), "The storage is empty");
 });

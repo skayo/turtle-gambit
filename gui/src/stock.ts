@@ -71,6 +71,12 @@ export function signed(change: number, short = false): string {
   return `${change < 0 ? "-" : "+"}${told}`;
 }
 
+/** What to say where there's no item to show, for a search or since a time. */
+export function noneOf(asked: string, since?: string): string {
+  if (asked) return `Nothing here is called "${asked}"`;
+  return since ? `Nothing came or went since ${since}` : "The storage is empty";
+}
+
 /** How full it is, and how old that is. */
 export function aboutStock({ counts, room, turtle, counted }: Stock): string {
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);

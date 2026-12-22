@@ -126,12 +126,12 @@ if (import.meta.env.DEV && wantsSample) {
   follow(receive);
 }
 
-/** Puts the open screen beside its turtle, and what else is over the map beside that. */
+/** Puts the open screen beside its turtle, and has what else is over the map keep off it. */
 function makeRoom(turtle = map.followedInWindow): void {
   const list = corner.getBoundingClientRect();
   panel.makeWay({ window: map.window, list, turtle });
   map.keepClear(panel.cover);
-  form.placeIn(map.clear);
+  form.placeIn(map.window, panel.cover, map.clear);
 }
 
 /** Opens a turtle's screen, or closes it if it's the one that's open. */

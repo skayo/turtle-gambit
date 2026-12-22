@@ -14,10 +14,13 @@ export class Tooltip {
   constructor(element: HTMLElement) {
     this.element = element;
     const page = document.documentElement;
-    page.addEventListener("pointermove", ({ clientX: x, clientY: y }) => {
+    const follow = ({ clientX: x, clientY: y }: PointerEvent) => {
       this.pointer = { x, y };
       this.refresh();
-    });
+    };
+    page.addEventListener("pointermove", follow);
+    // Also when the thing under a still pointer goes away, such as with Escape.
+    page.addEventListener("pointerover", follow);
     page.addEventListener("pointerleave", () => {
       this.pointer = undefined;
       this.refresh();

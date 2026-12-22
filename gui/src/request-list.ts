@@ -30,7 +30,11 @@ export class RequestList {
     });
     const isNew = rows.some((row) => !row.isConnected);
     arrange(this.list, rows);
-    if (isNew) this.list.scrollTop = this.list.scrollHeight;
+    // The newest from its first line, also where the list is lower than that.
+    const newest = rows.at(-1);
+    if (isNew && newest) {
+      this.list.scrollTop = newest.offsetTop - this.list.offsetTop;
+    }
     const shown = new Set(requests.map(({ id }) => id));
     for (const id of this.rows.keys()) {
       if (!shown.has(id)) this.rows.delete(id);

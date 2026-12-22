@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Box } from "./map-view/viewpoint.ts";
 import { RequestForm } from "./request-form.ts";
 import type { Position } from "./world.ts";
 
@@ -11,6 +12,12 @@ class Part extends EventTarget {
   textContent = "";
   value = "";
   inert = true;
+  offsetWidth = 480;
+  style = {
+    left: "",
+    top: "",
+    setProperty(): void {},
+  };
   focus(): void {}
   blur(): void {}
 }
@@ -82,4 +89,26 @@ test("a request goes out once, however often somebody sends it", async () => {
   field.value = "too low";
   await Promise.all([submit(), submit()]);
   assert.equal(count, 1);
+});
+
+test("the form stays in the middle unless a turtle's screen would cover it", () => {
+  const { element, form } = openForm(async () => {});
+  const window = { width: 1728, height: 1000 };
+  const standsAt = (cover?: Box) => {
+    const { width, height } = window;
+    const clear = {
+      left: 0,
+      top: 0,
+      right: cover?.left ?? width,
+      bottom: height,
+    };
+    form.placeIn(window, cover, clear);
+    return [element.style.left, element.style.top];
+  };
+  assert.deepEqual(standsAt(), ["864px", "1000px"]);
+
+  const beside = { left: 1134, top: 287, right: 1720, bottom: 713 };
+  assert.deepEqual(standsAt(beside), ["864px", "1000px"]);
+  const above = { left: 1000, top: 440, right: 1586, bottom: 866 };
+  assert.deepEqual(standsAt(above), ["500px", "1000px"]);
 });

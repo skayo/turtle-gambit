@@ -111,7 +111,7 @@ function grown({ left, top, right, bottom }: Box, by: number): Box {
   };
 }
 
-function overlap(a: Box, b: Box): boolean {
+export function overlap(a: Box, b: Box): boolean {
   return shared(a, b) > 0;
 }
 

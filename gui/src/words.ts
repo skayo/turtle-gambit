@@ -82,6 +82,9 @@ const SAID: Record<Verdict, string> = {
 /** For work that has taken the place of what the page showed before. */
 export const REPLACED = "New, in place of the last one";
 
+/** For work whose row stays for as long as the pointer is there. */
+export const GONE = "It's off this list now";
+
 /** For a note to work that went off the map, such as when the control server restarts. */
 export const UNSENT =
   "it went off the map before your note was sent. The note is back once the agent shows it again";

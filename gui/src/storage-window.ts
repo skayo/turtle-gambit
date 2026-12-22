@@ -6,6 +6,7 @@ import {
   type Held,
   heldIn,
   inStacks,
+  noneOf,
   type Storage,
   shortCount,
   signed,
@@ -82,8 +83,14 @@ export class StorageWindow {
     if (!build && this.tab !== CHANGES) this.tab = ALL; // it can be done by now
     this.part(".about").textContent = now ? aboutStock(now) : NOT_COUNTED;
     refresh(this.part(".tabs"), this.tabs());
-    refresh(this.part(".grid"), build ? [] : this.slots());
-    refresh(this.part(".takes"), build ? this.takes(build) : []);
+    const slots = build ? [] : this.slots();
+    const takes = build ? this.takes(build) : [];
+    refresh(this.part(".grid"), slots);
+    refresh(this.part(".takes"), takes);
+    const isEmpty = now && slots.length + takes.length === 0;
+    const since = this.tab === CHANGES ? this.start : undefined;
+    const none = isEmpty ? noneOf(this.search.value.trim(), since) : "";
+    this.part(".none").textContent = none;
     this.tooltip.refresh();
   }
 
@@ -134,11 +141,14 @@ export class StorageWindow {
   private takes({ needed, toGather }: Build): HTMLElement[] {
     const title = (words: string) => make("h3", "", words);
     const left = Object.keys(toGather).length > 0;
+    const [gathered, all] = [this.rows(toGather), this.rows(needed)];
+    const isFound = gathered.length + all.length > 0;
+    if (this.search.value.trim() && !isFound) return [];
     return [
       title(left ? "Left to gather" : "Turtles have or make all it takes"),
-      ...this.rows(toGather),
+      ...gathered,
       title("It takes"),
-      ...this.rows(needed),
+      ...all,
     ];
   }
 

@@ -101,6 +101,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The agent can replace what is shown at any moment, and nobody should accept what they haven't seen.
   So an answer names exactly what was on the page, and the control server refuses it once the map shows something else.
   The buttons also do nothing for half a second after they moved or came to be about something else.
+  While the pointer is on these rows nothing in them moves, so that a second click in the same place never answers something else: what is gone stays there without buttons, and what is new in a row gets its buttons once the pointer has left.
   A note that was not sent before its row went away is back once the agent shows that turtle's job or that goal again.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   A planned block has a name too, and a note that it is not placed yet.
@@ -108,6 +109,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A click on any of them selects it, and a person writes there what they want at that place, such as that a tower is too low.
   R does the same for what the pointer is on, and goes right into the field, since after a click W, A, S, and D still fly.
   The text stays in the field until the control server has it, also when that restarts meanwhile.
+  The field stands at the bottom in the middle, and goes aside only for a turtle's screen that would cover it.
   A request starts nothing.
   The control server keeps it until an agent reads it with `turtles requests`, and a row under the list says whether one has, for an hour after that.
   Fire, lava, and other pictures move as they do in the game.
@@ -143,6 +145,8 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It can also show only what came and what went since someone was at the page last, or what each build on the map still takes, in stacks.
   For a build, what is left to gather comes first, after what the storage holds and what turtles make out of it.
   T shows the news of the last day.
+  The buttons for these windows stand right under the list of turtles, above the rows and notices that come and go.
+  In a low window those rows get shorter and scroll, so that the news always have a few lines.
   Whoever comes back to the page after 10 minutes sees how much got done in the meantime, and which turtles need help now, if any.
   A button on its screen stops the turtle, and resumes it once it is stopped or parked.
   Presses in quick succession all do what the first one did, and a press right after the button changed does what it did before.

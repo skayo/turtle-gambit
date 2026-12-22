@@ -1,7 +1,11 @@
 import type { Selected } from "./map-view/map-view.ts";
-import type { Box } from "./map-view/viewpoint.ts";
+import type { Box, Size } from "./map-view/viewpoint.ts";
 import type { SendRequest } from "./request.ts";
+import { overlap } from "./screen-place.ts";
 import { LOST_REQUEST } from "./words.ts";
+
+/** With the five lines of text that it shows at most, and what's under it. */
+const TALLEST_PX = 144;
 
 /**
  * Where somebody writes what they want at the block that they selected. What's
@@ -65,8 +69,23 @@ export class RequestForm {
     this.field.focus();
   }
 
-  /** Stands at the bottom of a part of the window, in the middle. */
-  placeIn({ left, right, bottom }: Box): void {
+  /**
+   * Stands at the bottom of the window, in the middle. Only if a turtle's screen
+   * would cover it there, it stands in the part that the screen leaves clear.
+   */
+  placeIn({ width, height }: Size, cover: Box | undefined, clear: Box): void {
+    this.standIn({ left: 0, top: 0, right: width, bottom: height });
+    const half = this.form.offsetWidth / 2;
+    const own = {
+      left: width / 2 - half,
+      top: height - TALLEST_PX,
+      right: width / 2 + half,
+      bottom: height,
+    };
+    if (cover && overlap(cover, own)) this.standIn(clear);
+  }
+
+  private standIn({ left, right, bottom }: Box): void {
     this.form.style.left = `${(left + right) / 2}px`;
     this.form.style.top = `${bottom}px`;
     this.form.style.setProperty("--room", `${right - left}px`);

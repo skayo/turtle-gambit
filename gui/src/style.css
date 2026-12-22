@@ -214,10 +214,17 @@ body {
   display: none;
 }
 
-/* The news below the list of turtles have the room that it leaves them. */
+/*
+ * The news below the corner have the room that it leaves them, and end above the
+ * line for a request. What gives way to either is the end of a list in the corner,
+ * so nothing moves.
+ */
 #left {
+  --line-for-request: calc(36 * var(--px));
+  --taken: 0px;
+
   position: absolute;
-  inset: calc(4 * var(--px)) auto calc(40 * var(--px)) 0;
+  inset: calc(4 * var(--px)) auto calc(4 * var(--px)) 0;
   display: flex;
   flex-direction: column;
   gap: calc(4 * var(--px));
@@ -225,9 +232,20 @@ body {
   pointer-events: none;
 }
 
+#left:has(~ #request:not([inert])) {
+  --taken: var(--line-for-request);
+}
+
+#left:has(> #chat:not([inert])) {
+  --taken: calc(var(--line-for-request) + 44 * var(--px));
+}
+
 #corner {
+  display: flex;
   flex: none;
+  flex-direction: column;
   align-self: start;
+  max-height: calc(100% - var(--taken));
   margin: 0 calc(4 * var(--px));
   text-shadow: var(--ink-shadow);
   pointer-events: auto;
@@ -734,7 +752,9 @@ body {
 
 #windows {
   display: flex;
+  flex: none;
   gap: calc(2 * var(--px));
+  margin-bottom: calc(2 * var(--px));
 }
 
 #windows button {
@@ -764,22 +784,37 @@ body {
   max-width: 100%;
   margin: 0 0 calc(2 * var(--px));
   padding: var(--px);
+  overflow: hidden auto;
   background: rgb(0 0 0 / 80%);
   list-style: none;
-}
-
-/* Each one takes several lines, and the news below need some room too. */
-#planned,
-#requests {
-  grid-template-columns: auto 1fr;
-  row-gap: calc(3 * var(--px));
-  max-height: 60vh;
-  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
+/*
+ * Each one takes several lines. Where that's too much, first the requests get as
+ * low as one line, then the plans as low as one of them, and only then the turtles
+ * give way.
+ */
+#planned,
 #requests {
+  flex-shrink: 1e5;
+  grid-template-columns: auto 1fr;
+  row-gap: calc(3 * var(--px));
+  min-height: calc(37 * var(--px));
+  max-height: 60vh;
+}
+
+#requests {
+  flex-shrink: 1e10;
+  min-height: calc(13 * var(--px));
   max-height: 25vh;
+  scroll-padding: var(--px);
+  scroll-snap-type: y mandatory;
+}
+
+/* So that one line is a whole one. */
+#requests > li {
+  scroll-snap-align: start;
 }
 
 :is(#turtles, #planned, #requests):empty {
@@ -855,8 +890,18 @@ body {
   row-gap: var(--px);
 }
 
+/* While the pointer is on the list, a row keeps its height, and what's longer waits. */
+#planned > li {
+  align-content: start;
+  overflow: clip;
+}
+
+#planned > [inert] {
+  opacity: 50%;
+}
+
 /* Inside, since the list cuts off what's around it. */
-:is(#planned, #requests) :focus-visible {
+:is(#turtles, #planned, #requests) :focus-visible {
   outline-offset: calc(-1 * var(--px));
 }
 
@@ -939,7 +984,8 @@ body {
   display: none;
 }
 
-/* A chest's screen, wide enough for a few hundred kinds of items. */
+/* A chest's screen, wide enough for a few hundred kinds of items. It's always as
+   high as with nine rows, so that a search moves nothing. */
 #storage {
   position: absolute;
   inset: 0;
@@ -948,7 +994,7 @@ body {
   gap: calc(4 * var(--px));
   width: calc(272 * var(--px));
   max-width: 100%;
-  height: fit-content;
+  height: calc(232 * var(--px));
   max-height: 100%;
   margin: auto;
   padding: calc(3 * var(--px));
@@ -1028,14 +1074,25 @@ body {
   align-content: start;
 }
 
-#storage :is(.grid, .takes) {
-  max-height: calc(162 * var(--px));
+#storage :is(.grid, .takes, .none) {
+  flex: 1;
+  min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
-#storage :is(.grid, .takes):empty {
+#storage .none {
+  place-content: center;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+#storage :is(.grid, .takes, .none):empty {
   display: none;
+}
+
+#storage .about {
+  margin-top: auto;
 }
 
 #storage .row {
@@ -1164,6 +1221,7 @@ body {
   min-height: 0;
   max-width: 100%;
   margin-top: auto;
+  margin-bottom: var(--line-for-request);
 }
 
 #chat ol {

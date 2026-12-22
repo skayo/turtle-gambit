@@ -3,6 +3,7 @@ import { arrange, make } from "./elements.ts";
 import { IN_A_HURRY_MS } from "./stop-switch.ts";
 import {
   calledBy,
+  GONE,
   lostAnswer,
   plannedName,
   REPLACED,
@@ -17,6 +18,10 @@ type Row = {
   preview: Preview;
   /** Whether it took the place of another one that the page showed. */
   isReplaced: boolean;
+  /** Whether its buttons wait until the pointer has left the list. */
+  isWaiting: boolean;
+  /** Whether its work is off the list. */
+  isGone: boolean;
   /** When it last moved, or came to be about something else. */
   changedAt: number;
   isSending: boolean;
@@ -31,7 +36,9 @@ type Row = {
 
 /**
  * The jobs and goals that somebody only asked to see. A click leads to one, and
- * the buttons below it send an agent what to do about it.
+ * the buttons below it send an agent what to do about it. While the pointer is on
+ * the list nothing in it moves, so that a second click in the same place never
+ * answers something else.
  */
 export class PlannedList {
   private readonly list: HTMLElement;
@@ -43,6 +50,9 @@ export class PlannedList {
    * a note that wasn't sent also stays while its work is off the map.
    */
   private readonly rows = new Map<string, Row>();
+  /** The rows in the list, from the top. */
+  private shown: readonly Row[] = [];
+  private hasPointer = false;
   private previews: readonly Preview[] = [];
   private answers: readonly Answer[] = [];
 
@@ -56,6 +66,14 @@ export class PlannedList {
     this.problem = problem;
     this.onPick = onPick;
     this.send = send;
+    list.addEventListener("mouseenter", () => {
+      this.hasPointer = true;
+    });
+    list.addEventListener("mouseleave", () => {
+      this.hasPointer = false;
+      for (const row of this.rows.values()) row.isWaiting = false;
+      this.draw();
+    });
   }
 
   show(previews: readonly Preview[]): void {
@@ -72,6 +90,7 @@ export class PlannedList {
     const places = new Map(
       [...this.rows.values()].map((row) => [row, placeOf(row)]),
     );
+    this.holdSizes();
     const rows = this.previews.map((preview) => {
       const row = this.rows.get(keyOf(preview)) ?? this.add(preview);
       this.fill(row, preview);
@@ -79,18 +98,40 @@ export class PlannedList {
     });
     for (const [key, row] of this.rows) {
       if (rows.includes(row)) continue;
-      const { preview, note, element, isSending } = row;
-      if (!note.value) this.rows.delete(key);
-      else if (element.isConnected && !isSending) {
-        this.problem.textContent = lostAnswer(preview, UNSENT);
-      }
+      this.takeOff(row);
+      if (!row.note.value && !this.hasPointer) this.rows.delete(key);
     }
+    const staying = this.hasPointer ? this.shown : [];
+    this.shown = [...new Set([...staying, ...rows])];
     arrange(
       this.list,
-      rows.map(({ element }) => element),
+      this.shown.map(({ element }) => element),
     );
     for (const row of rows) {
       if (placeOf(row) !== places.get(row)) row.changedAt = Date.now();
+    }
+  }
+
+  /** Under the pointer, new text gets only the room that its row had before. */
+  private holdSizes(): void {
+    const { list, shown, hasPointer } = this;
+    const hold = (element: HTMLElement, side: "width" | "height") => {
+      const size = element.getBoundingClientRect()[side];
+      element.style[side] = hasPointer ? `${size}px` : "";
+    };
+    hold(list, "width");
+    for (const { element } of shown) hold(element, "height");
+  }
+
+  private takeOff(row: Row): void {
+    if (row.isGone) return;
+    row.isGone = true;
+    row.element.inert = true;
+    row.verdicts.hidden = true;
+    row.said.textContent = GONE;
+    row.notes.textContent = "";
+    if (row.note.value && !row.isSending) {
+      this.problem.textContent = lostAnswer(row.preview, UNSENT);
     }
   }
 
@@ -98,17 +139,21 @@ export class PlannedList {
     if (preview.id !== row.preview.id) {
       row.preview = preview;
       row.isReplaced = true;
+      row.isWaiting = this.hasPointer;
       row.changedAt = Date.now();
     }
+    row.isGone = false;
+    row.element.inert = false;
     const answers = this.answers.filter((one) => one.preview === preview.id);
     const work = calledBy({ ...preview, script: preview.name });
     row.name.textContent = plannedName(preview);
     row.status.textContent = `${work}, not started`;
     const isSettled = answers.some(({ verdict }) => verdict);
-    if (isSettled && row.verdicts.contains(document.activeElement)) {
+    const hasNoButtons = isSettled || row.isWaiting;
+    if (hasNoButtons && row.verdicts.contains(document.activeElement)) {
       row.leads.focus();
     }
-    row.verdicts.hidden = isSettled;
+    row.verdicts.hidden = hasNoButtons;
     const said = saidOf(answers) || (row.isReplaced ? REPLACED : "");
     // The same words again would be read out again.
     if (said !== row.said.textContent) row.said.textContent = said;
@@ -161,6 +206,8 @@ export class PlannedList {
       element,
       preview,
       isReplaced: false,
+      isWaiting: false,
+      isGone: false,
       changedAt: Date.now(),
       isSending: false,
       leads,
