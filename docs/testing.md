@@ -28,6 +28,8 @@ The test of what is planted in Botany Pots needs Advanced Peripherals too, and t
 
 The test of a lava tower needs XyCraft in the same way, whose four jars start with `xycraft`.
 
+The test of taking machines down needs Advanced Peripherals, XyCraft, and three more jars, whose names start with `Powah-`, `cloth-config-`, and `guideme-`.
+
 Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms/MinecraftEULA), by putting `eula=true` in `$server/eula.txt`.
 The tests run in a temporary copy and leave the install as it is.
 To keep it somewhere else, set `MINECRAFT_SERVER` to its folder.

@@ -68,6 +68,11 @@ has_pots = pytest.mark.skipif(
     reason=f"no Botany Pots or no Advanced Peripherals in {INSTALL}/mods",
 )
 
+has_machines = pytest.mark.skipif(
+    not all(any(INSTALL.glob(f"mods/{mod}*.jar")) for mod in ("AdvancedPeripherals", "Powah", "xycraft_machines")),
+    reason=f"no Advanced Peripherals, no Powah, or no XyCraft in {INSTALL}/mods",
+)
+
 
 async def install(
     control_server: ControlServer,
@@ -485,6 +490,48 @@ async def test_a_turtle_leaves_containers_and_computers_alone(control_server: Co
         refused = await control_server.turtles("send", 7, "dig")
         assert refused.text == f"no turtle digs {kept}, and there is one at 8 -60 7"
         assert minecraft.is_block(kept, 8, -60, 7)
+
+
+@has_machines
+async def test_a_turtle_takes_down_the_machines_a_person_names_unless_they_hold_lava(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    control_server.write_rules('never_dig = ["minecraft:dripstone_block"]')
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_storage(minecraft, 8, -60, 9)
+    minecraft.fill_turtle(8, -60, 8, slot4="advancedperipherals:block_reader 1")
+    lava = '{id:"minecraft:lava",amount:1000}'
+    extractor, magmator = "xycraft_machines:extractor", "powah:magmator_starter"
+    empty = {(5, -60, 4): extractor, (8, -60, 4): magmator, (11, -60, 4): "minecraft:dripstone_block"}
+    full = {(5, -60, 1): extractor, (11, -60, 1): magmator}
+    for place, block in (empty | full).items():
+        minecraft.run(f"setblock {written(place)} {block}")
+    minecraft.run(f'data merge block 5 -60 1 {{"neoforge:attachments":{{"{extractor}_data":{{fluid:{lava}}}}}}}')
+    minecraft.run(f"data merge block 11 -60 1 {{tank:{lava}}}")
+    minecraft.run("data merge block 8 -60 4 {energy_stored_main_energy:5000L,energy_stored_energy_buffer:5000L}")
+    assert "energy_stored_main_energy: 5000L" in minecraft.run("data get block 8 -60 4")
+    assert all("minecraft:lava" in minecraft.run(f"data get block {written(place)}") for place in full)
+
+    def named(blocks: dict[Place, str]) -> str:
+        return json.dumps([[*place, block] for place, block in blocks.items()])
+
+    refused = await control_server.turtles("take-down", 7, named(empty | full), "--wait")
+    assert f"{extractor} at 5 -60 1 still holds 1000 mB of minecraft:lava, which would be lost" in refused.text
+    assert re.search(f"{magmator} at 11 -60 1 still holds \\d+ mB of minecraft:lava, which would be lost", refused.text)
+    for place, block in (empty | full).items():
+        assert minecraft.is_block(block, *place)
+
+    taken_down = await control_server.turtles("take-down", 7, named(empty), "--wait")
+    assert taken_down.exit_code == 0, taken_down.text
+    for place in empty:
+        assert minecraft.is_block("minecraft:air", *place)
+    for place, block in full.items():
+        assert minecraft.is_block(block, *place)
+    chest_and_barrel = [minecraft.run(f"data get block {place} Items") for place in ("7 -60 9", "8 -61 9")]
+    assert [str(chest_and_barrel).count(f'id: "{item}"') for item in empty.values()] == [1, 1, 1], chest_and_barrel
+    assert "energy_stored_main_energy: 5000L" in str(chest_and_barrel)
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
 
 
 async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: ControlServer, minecraft: Minecraft):

@@ -160,6 +160,14 @@ class Turtle:
         block = self.map.at(place) or UNSEEN
         return not block.is_open and self._turtle.why_not_dig(block, place) is None
 
+    def check_dig(self) -> None:
+        """Raises what `dig` would raise by the dig rules, such as CannotDig, and digs nothing."""
+        self._command(fleet.CHECK_DIG, [], False)
+
+    def has_taken_down(self, place: Place) -> bool:
+        """Whether this job has dug the block that a person named there with `turtles take-down`."""
+        return self._turtle.permissions.has_used(self._turtle.state.id, place)
+
     def leaves_alone(self, place: Place) -> bool:
         """Whether no turtle touches anything at a place, since `leave_alone` in the config file covers it."""
         return self._turtle.leaves_alone(place)

@@ -204,6 +204,7 @@ It has six parts:
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
     A disk drive may be dug, since a turtle that set up another one takes its drive along.
     A turtle without a pickaxe also digs nothing that needs one, such as stone and ore, since it would break that and get nothing.
+    A person can name blocks to take down all the same, as the next section says.
   - One outside the chunks that `dig_in_chunks` in the config file names.
     A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.
@@ -241,6 +242,29 @@ It has six parts:
 
 The control server reads `never_dig`, `dig_in_chunks`, and `leave_alone` anew as soon as the config file changes.
 While that file is wrong, the rules from before hold, and every `turtles` command says what is wrong with it.
+
+## Blocks that a person names
+
+`turtles take-down` starts a job that may dig protected blocks, each named by its place and by the block that a person expects there.
+Only that command gives a job this permission, and no script and no goal can.
+
+- It covers one block of that name at that place, for one dig by the turtle of that job.
+- It lifts only `NEVER_DIG` and `never_dig`, and every other rule of the check still holds.
+- It covers no turtle, no computer, and no block that the pickaxe gets nothing from.
+- It is used up as the dig is sent, since the answer can get lost.
+  It also ends when a turtle sees another block at the place, and with the job.
+- It is stored with the job, so it survives a restart of the control server.
+
+Right before the dig, the control server has the turtle read with a Block Reader what the block holds, and refuses if any of that would be lost.
+The refusal names each item, fluid, and energy with its amount, or says that the turtle wears no reader.
+
+- `KEPT_IN_THE_ITEM` in `server/contents.py` lists what a block keeps in the item it drops, and anything else counts as lost.
+  Many more blocks of the pack keep what they hold, so add one there once you have checked it.
+- A Magmator keeps its energy, but not all of its lava.
+  Its item holds the lava of the tank, and the up to 100 mB that it is burning is gone, which no reader shows.
+  So one with lava in it stays.
+- An Extractor keeps nothing.
+- The reader misses what a mod saves in another place than the block, such as the fluid of a tank that is several blocks big.
 
 ## When a job fails
 

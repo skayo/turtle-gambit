@@ -37,6 +37,22 @@ Of these, the check stops only two: a dig that would let lava run out by the map
 
 For example, a turtle takes down a tower of lava like this: a job empties the lava into a bucket, a look shows air where the lava was and a full bucket in the turtle, and only then does the next job dig the trapdoors around it.
 
+## Taking down what no turtle digs
+
+Turtles leave machines, containers, and the blocks of `never_dig` alone.
+When a person asks for some of these to come down, name each by its place and the block that stands there:
+
+`uv run turtles take-down 7 '[[120,64,-40,"powah:magmator_starter"],[121,64,-40,"minecraft:dripstone_block"]]' --wait`
+
+- Name only blocks that a person asked for, and take the places from `turtles block X Y Z`, not from memory.
+- The turtle has to wear or carry a Block Reader, and to have an empty slot for each block.
+- It looks at every block first, and digs none if one is refused, such as a chest that is not empty.
+  The refusal says what each of them holds, or what else is wrong.
+- It brings the blocks home and into the storage there, and says what came home.
+- The permission is for one time, so name a block again if the job failed before it came down.
+
+"Blocks that a person names" in `docs/design.md` says what the permission covers.
+
 ## Looking things up
 
 The control server keeps a database, and these commands read it, so nobody has to search it by hand:

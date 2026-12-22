@@ -114,6 +114,19 @@ def _parser() -> argparse.ArgumentParser:
     instead.add_argument("--preview", action="store_true", help="only show on the page's map what the job would do")
     command.set_defaults(run=_run)
 
+    command = commands.add_parser(
+        "take-down",
+        help="have a turtle dig machines, containers, or other protected blocks that you name, and bring them home",
+        description="It digs each block once, if that block is at its place, holds nothing that would be lost, and keeps "
+        "no lava in. If one is refused, it digs none. The turtle needs a pickaxe and a Block Reader.",
+    )
+    command.add_argument("id", type=int, metavar="ID")
+    command.add_argument(
+        "blocks", type=_argument, metavar="BLOCKS", help="""such as '[[120,64,-40,"minecraft:chest"]]'"""
+    )
+    command.add_argument("--wait", action="store_true", help="wait as `turtles run --wait` does")
+    command.set_defaults(run=_take_down)
+
     command = commands.add_parser("cancel", help="end a turtle's job for good, and drop the jobs behind it")
     command.add_argument("id", type=int, metavar="ID")
     command.set_defaults(run=_cancel)
@@ -376,7 +389,14 @@ def _run(asked: argparse.Namespace) -> int:
         print(f"The same line without --preview starts it, and `turtles hide {asked.id}` takes it off the map.")
         print(f"`turtles answers {asked.id} --wait` waits until a person answers it on the page.")
         return 0
-    job = _request("POST", f"/turtles/{asked.id}/jobs", body)
+    return _tell_start_of(_request("POST", f"/turtles/{asked.id}/jobs", body), asked)
+
+
+def _take_down(asked: argparse.Namespace) -> int:
+    return _tell_start_of(_request("POST", f"/turtles/{asked.id}/take-down", {"blocks": asked.blocks}), asked)
+
+
+def _tell_start_of(job: dict[str, Any], asked: argparse.Namespace) -> int:
     print(_job(job))
     if not job["online"]:
         print(f"turtle {asked.id} is offline, and starts once it is back")

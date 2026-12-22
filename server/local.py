@@ -40,6 +40,10 @@ class JobRequest(Struct):
     options: dict[str, Any] = {}
 
 
+class TakeDownRequest(Struct):
+    blocks: list[tuple[int, int, int, str]]
+
+
 class GoalRequest(Struct):
     goal: str
     arguments: list[Any] = []
@@ -119,6 +123,13 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
         turtle, asked = named(request), msgspec.json.decode(await request.read(), type=JobRequest)
         job = await jobs.start(turtle, asked.script, asked.arguments, asked.options)
         previews.started(turtle.state.id, asked.script)
+        return _json(msgspec.structs.asdict(job) | {"online": turtle.online})
+
+    async def take_down(request: web.Request) -> web.Response:
+        """Nothing else starts a job that may dig protected blocks, so that no script and no goal can allow itself any."""
+        turtle, asked = named(request), msgspec.json.decode(await request.read(), type=TakeDownRequest)
+        job = await jobs.take_down(turtle, asked.blocks)
+        previews.started(turtle.state.id, job.script)
         return _json(msgspec.structs.asdict(job) | {"online": turtle.online})
 
     async def preview_job(request: web.Request) -> web.Response:
@@ -310,6 +321,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
             web.post(r"/turtles/{id:-?\d+}/jobs", start_job),
+            web.post(r"/turtles/{id:-?\d+}/take-down", take_down),
             web.post(r"/turtles/{id:-?\d+}/cancel", cancel),
             web.put(r"/turtles/{id:-?\d+}/preview", preview_job),
             web.delete(r"/turtles/{id:-?\d+}/preview", hide_job),

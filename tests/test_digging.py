@@ -277,14 +277,14 @@ TORCH = block("minecraft:torch", "minecraft:wall_post_override")
 
 
 # It works from two blocks above the lava, which a bucket does not reach, and goes on as if it had.
-TAKE_DOWN = """
+TAKES_LAVA_AWAY = """
 from contextlib import suppress
 
 from scripts.go_to import go_to
 from server.script import CannotPlace
 
 
-def take_down(turtle):
+def takes_lava_away(turtle):
     go_to(turtle, 0, 63, -2)
     go_to(turtle, 0, 64, -2)
     with suppress(CannotPlace):
@@ -307,8 +307,8 @@ async def test_no_turtle_digs_what_holds_lava_in_after_a_bucket_missed_it(
         return {"returned": [False, "Cannot place item here"]} if missed else turtle.obey(command)
 
     turtle.answers = misses
-    control_server.write_script("take_down", TAKE_DOWN)
-    taken_down = await control_server.turtles("run", 7, "take_down", "--wait")
+    control_server.write_script("takes_lava_away", TAKES_LAVA_AWAY)
+    taken_down = await control_server.turtles("run", 7, "takes_lava_away", "--wait")
     assert "no turtle digs at 0 62 -1, since minecraft:lava at 0 62 -2 would run out" in taken_down.text
     assert turtle.blocks == tower
 

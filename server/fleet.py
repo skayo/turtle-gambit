@@ -12,6 +12,7 @@ from aiohttp.web import WebSocketResponse
 
 from server.config import CurrentRules
 from server.connection import CommandFailed, Connection, ConnectionLost
+from server.contents import lost_with
 from server.feed import Feed
 from server.map import Map
 from server.messages import (
@@ -26,9 +27,11 @@ from server.messages import (
     Scan,
     Side,
     chunk_of,
+    failure_in,
     is_in,
     written,
 )
+from server.permissions import Permissions
 from server.store import LoggedCommand, State, Store
 from server.way import around, distance, fewest_moves, what_could_run_in
 
@@ -44,6 +47,8 @@ MOVES: dict[Move, tuple[Side, ...]] = {
     "turnRight": ("front",),
 }
 DIGS: dict[str, Side] = {"dig": "front", "digUp": "up", "digDown": "down"}
+# Only the control server knows this one. It fails as a dig ahead would by the dig rules, and digs nothing.
+CHECK_DIG = "checkDig"
 PLACINGS: dict[str, Side] = {"place": "front", "placeUp": "up", "placeDown": "down"}
 INSPECTIONS: dict[str, Side] = {"inspect": "front", "inspectUp": "up", "inspectDown": "down"}
 # What else a turtle does to whatever is beside it.
@@ -69,6 +74,13 @@ NEVER_DIG = {
     "#minecraft:incorrect_for_diamond_tool",  # a diamond pickaxe breaks these and gets nothing
     "minecraft:bedrock",  # nothing breaks it
 }
+# Of those, a person cannot let a turtle dig these either.
+NEVER_TAKE_DOWN = {
+    "#computercraft:turtle",
+    "#computercraft:computer",
+    "#minecraft:incorrect_for_diamond_tool",
+    "minecraft:bedrock",
+}
 # These may be dug although a tag above covers them, unless the config file names them.
 MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes its drive along
 
@@ -87,6 +99,9 @@ HARMLESS_BUCKETS = {
 # Lava stays behind these, unless they are one of the thin things below, which it washes away.
 HOLDS_LAVA = {"#minecraft:mineable/pickaxe", "#minecraft:trapdoors", "#c:glass_blocks"}
 WASHED_AWAY = {"#minecraft:rails", "#minecraft:buttons", "#minecraft:pressure_plates", "#minecraft:wall_post_override"}
+
+BLOCK_READER = "advancedperipherals:block_reader"
+"""What a turtle wears to read all that the game saves about the block ahead."""
 
 # What an automata core of Advanced Peripherals may do besides `digBlock` and `useOnBlock`, which the rules cover. None of
 # these change anything in the world, and any other method is refused, such as `placeBlock` or `warpToPoint`.
@@ -170,6 +185,7 @@ class Turtle:
         map: Map,
         feed: Feed,
         rules: CurrentRules,
+        permissions: Permissions,
         with_id: Callable[[int], Turtle | None],
     ):
         self.state = state
@@ -177,6 +193,7 @@ class Turtle:
         self._map = map
         self._feed = feed
         self._rules = rules
+        self.permissions = permissions
         self._with_id = with_id
         self._connection: Connection | None = None
         self._line = asyncio.Lock()
@@ -211,6 +228,11 @@ class Turtle:
             if (aimed_at := await self._check(action, arguments, limit)) is not None:
                 # Nothing else tells what a core did, and the rules for lava go by the map.
                 sides = (aimed_at,)
+            if action == CHECK_DIG:
+                return []
+            digs_at = aimed_at if "digBlock" in arguments else DIGS.get(action)
+            if digs_at is not None and self.state.position is not None:
+                self.permissions.use(self.state.id, self.state.position.beside(digs_at))
             return await self._send(action, arguments, limit, sides)
 
     async def set_position(self, position: Position) -> None:
@@ -287,6 +309,8 @@ class Turtle:
             await self._check_move(action)
         elif action in DIGS:
             await self._check_dig(DIGS[action], limit)
+        elif action == CHECK_DIG:
+            await self._check_dig("front", limit)
         elif action in TOUCHES:
             self._check_touch(TOUCHES[action])
             if action in PLACINGS:
@@ -341,10 +365,32 @@ class Turtle:
         place = None if self.state.position is None else self.state.position.beside(side)
         if block is None:
             raise NothingToDig(f"there is nothing to dig{_at(place)}")
-        if (reason := self.why_not_dig(block, place)) is not None:
+        reason = self.why_not_dig(block, place)
+        if reason is None and place is not None and self.permissions.covers(self.state.id, place, block):
+            # The permission ends if someone cancels the job while the turtle reads what the block holds.
+            reason = await self._why_not_empty(side, block, place, limit) or self.why_not_dig(block, place)
+        if reason is not None:
             raise CannotDig(reason)
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
+
+    async def _why_not_empty(self, side: Side, block: Block, place: Place, limit: float) -> str | None:
+        """What would be lost with a block that a person named, or why nobody can tell, or None if nothing would."""
+        worn = self.state.equipment
+        reader = "left" if worn.left == BLOCK_READER else "right" if worn.right == BLOCK_READER else None
+        unknown = f"nobody knows what {block.name}{_at(place)} still holds, since"
+        if reader is None:
+            return f"{unknown} turtle {self.state.id} wears no {BLOCK_READER}"
+        if side != "front":
+            return f"{unknown} a Block Reader reads only what is right ahead of the turtle"
+        result = await self._ask(Command(0, "callPeripheral", [reader, "getBlockData"]), limit)
+        failure = result.error or failure_in(result.returned or [])
+        if failure is not None:
+            return f"{unknown} the Block Reader failed: {failure}"
+        # The game saves nothing about most blocks but their state, and the reader then returns nil.
+        saved = result.returned[0] if result.returned else None
+        lost = lost_with(block, saved or {})
+        return f"{block.name}{_at(place)} still holds {', '.join(lost)}, which would be lost" if lost else None
 
     def _check_touch(self, side: Side) -> None:
         position = self.state.position
@@ -458,7 +504,8 @@ class Turtle:
     def why_not_dig(self, block: Block, place: Place | None) -> str | None:
         """What the dig rules have against digging such a block, or digging at a place, or None if they allow it."""
         rules = self._rules.now()
-        if block.is_listed(rules.never_dig) or (block.is_listed(NEVER_DIG) and block.name not in MAY_DIG):
+        is_protected = block.is_listed(rules.never_dig) or (block.is_listed(NEVER_DIG) and block.name not in MAY_DIG)
+        if is_protected and not self._may_take_down(block, place):
             return f"no turtle digs {block.name}, and there is one{_at(place)}"
         if "minecraft:mineable/pickaxe" in block.tags and not self.carries("pickaxe"):
             return f"turtle {self.state.id} has no pickaxe, and would break {block.name}{_at(place)} for nothing"
@@ -474,6 +521,12 @@ class Turtle:
         if (reason := self._what_would_run_out(place)) is not None:
             return f"no turtle digs{_at(place)}, since {reason}"
         return None
+
+    def _may_take_down(self, block: Block, place: Place | None) -> bool:
+        """Whether a person has named this block for the job that the turtle is on."""
+        if place is None or block.is_listed(NEVER_TAKE_DOWN):
+            return False
+        return self.permissions.covers(self.state.id, place, block)
 
     def _what_would_run_out(self, place: Place) -> str | None:
         """The lava that would run out if a block were gone, by the map, or None if none would."""
@@ -568,7 +621,7 @@ class Turtle:
             blocks[place] = self._left_by(block) if self._has_moved_on(block, place, sent) else block
         if any(self._map.is_open(place) and not block.is_open for place, block in blocks.items()):
             self._most_moves_home = None  # the way home may have led through there
-        self._map.see_all(blocks)
+        self._see(blocks)
 
     def _is_me(self, block: Block) -> bool:
         return block.is_turtle and block.state.get("id") == self.state.id
@@ -592,8 +645,12 @@ class Turtle:
         kinds = [Block(kind.name, kind.state, self._map.tags_of(kind.name) or {}) for kind in scan.kinds]
         # A turtle moves on, and a scan does not tell which one it is. Each of the fleet says by itself where it stands.
         kinds = [self._left_by(kind) if kind.is_turtle else kind for kind in kinds]
-        self._map.see_all(dict(msgspec.structs.replace(scan, kinds=kinds).blocks(center)))
+        self._see(dict(msgspec.structs.replace(scan, kinds=kinds).blocks(center)))
         self._most_moves_home = None  # something that the scan found may be in the way
+
+    def _see(self, blocks: dict[Place, Block]) -> None:
+        self._map.see_all(blocks)
+        self.permissions.see(blocks)
 
     def _left_by(self, block: Block | None) -> Block:
         """What is at a block's place once the block is dug, or once a turtle has gone through it."""
@@ -672,6 +729,7 @@ class Fleet:
         self.rules = rules
         self._store = store
         self._feed = feed
+        self._permissions = Permissions(store)
         self._turtles = {state.id: self._turtle(state) for state in store.states()}
 
     def __iter__(self) -> Iterator[Turtle]:
@@ -687,4 +745,4 @@ class Fleet:
         return self._turtles[id]
 
     def _turtle(self, state: State) -> Turtle:
-        return Turtle(state, self._store, self.map, self._feed, self.rules, self.get)
+        return Turtle(state, self._store, self.map, self._feed, self.rules, self._permissions, self.get)

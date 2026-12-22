@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     ended REAL,
     goal INTEGER,
     second_try_of INTEGER,
-    report TEXT
+    report TEXT,
+    may_take_down TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_by_turtle ON jobs (turtle, started);
 CREATE TABLE IF NOT EXISTS goals (
@@ -103,7 +104,7 @@ NEWER_COLUMNS = {
         "totals TEXT",
         "parked INTEGER NOT NULL DEFAULT 0",
     ],
-    "jobs": ["goal INTEGER", "second_try_of INTEGER", "report TEXT"],
+    "jobs": ["goal INTEGER", "second_try_of INTEGER", "report TEXT", "may_take_down TEXT"],
     "goals": ["chosen TEXT", "spare INTEGER NOT NULL DEFAULT 0"],
 }
 
@@ -159,6 +160,15 @@ One that can carry on waits for the turtle instead, and has a time when it start
 """
 
 
+class Named(Struct):
+    """A protected block that a person lets a job dig, for one time."""
+
+    place: Place
+    name: str
+    state: Literal["standing", "dug", "gone"] = "standing"
+    """The permission holds only while the block stands. It counts as dug once a turtle was told to dig it."""
+
+
 class Job(Struct):
     id: int
     turtle: int
@@ -175,6 +185,7 @@ class Job(Struct):
     """The job that failed before, when this one does the same again."""
     report: str | None = None
     """The text that its script returned, for whoever started it."""
+    may_take_down: list[Named] = []
 
     @property
     def gets_second_try(self) -> bool:
@@ -359,19 +370,27 @@ class Store:
             ]
 
     def add_job(
-        self, turtle: int, script: str, arguments: dict[str, Any], goal: int | None, second_try_of: int | None
+        self,
+        turtle: int,
+        script: str,
+        arguments: dict[str, Any],
+        goal: int | None,
+        second_try_of: int | None,
+        may_take_down: list[Named],
     ) -> Job:
         cursor = self._db.execute(
-            "INSERT INTO jobs (turtle, script, arguments, state, goal, second_try_of) VALUES (?, ?, ?, 'waiting', ?, ?)",
-            (turtle, script, _encode(arguments), goal, second_try_of),
+            "INSERT INTO jobs (turtle, script, arguments, state, goal, second_try_of, may_take_down) "
+            "VALUES (?, ?, ?, 'waiting', ?, ?, ?)",
+            (turtle, script, _encode(arguments), goal, second_try_of, _encode(may_take_down)),
         )
         assert cursor.lastrowid is not None
-        return Job(cursor.lastrowid, turtle, script, arguments, goal=goal, second_try_of=second_try_of)
+        id = cursor.lastrowid
+        return Job(id, turtle, script, arguments, goal=goal, second_try_of=second_try_of, may_take_down=may_take_down)
 
     def save_job(self, job: Job) -> None:
         self._db.execute(
-            "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ?, report = ? WHERE id = ?",
-            (job.state, job.problem, job.started, job.ended, job.report, job.id),
+            "UPDATE jobs SET state = ?, problem = ?, started = ?, ended = ?, report = ?, may_take_down = ? WHERE id = ?",
+            (job.state, job.problem, job.started, job.ended, job.report, _encode(job.may_take_down), job.id),
         )
         self._feed.turtle_changed(job.turtle)
         if job.ended is not None:
@@ -542,13 +561,20 @@ class Store:
 
     def _jobs(self, which: str, *values: float | str) -> Iterator[Job]:
         rows = self._db.execute(
-            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of, report "
-            f"FROM jobs {which}",
+            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of, report, "
+            f"may_take_down FROM jobs {which}",
             values,
         )
         return (
-            Job(id, turtle, script, msgspec.json.decode(arguments), *rest)
-            for id, turtle, script, arguments, *rest in rows
+            Job(
+                id,
+                turtle,
+                script,
+                msgspec.json.decode(arguments),
+                *rest,
+                may_take_down=_decode(may_take_down, list[Named]) or [],
+            )
+            for id, turtle, script, arguments, *rest, may_take_down in rows
         )
 
     def _goals(self, which: str, *values: float) -> list[Goal]:

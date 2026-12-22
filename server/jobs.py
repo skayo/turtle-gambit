@@ -25,7 +25,7 @@ from server.script import (
     where_it_broke,
 )
 from server.script import Turtle as ScriptTurtle
-from server.store import Choice, Job, JobState, Stock, Store
+from server.store import Choice, Job, JobState, Named, Stock, Store
 from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
@@ -63,6 +63,15 @@ class Jobs:
         script = await asyncio.to_thread(load, "scripts", name)
         return self.add(turtle, name, script, arguments_for(script, values, options))
 
+    async def take_down(self, turtle: Turtle, blocks: list[tuple[int, int, int, str]]) -> Job:
+        """Starts the script of that name, and lets its job dig these blocks although they are protected."""
+        named = {(x, y, z): name for x, y, z, name in blocks}
+        if not named or len(named) < len(blocks):
+            raise JobRefused("it takes at least one block, and each place only once")
+        script = await asyncio.to_thread(load, "scripts", "take_down")
+        permissions = [Named(place, name) for place, name in named.items()]
+        return self.add(turtle, "take_down", script, arguments_for(script, [blocks], {}), may_take_down=permissions)
+
     def add(
         self,
         turtle: Turtle,
@@ -71,9 +80,10 @@ class Jobs:
         arguments: dict[str, Any],
         goal: int | None = None,
         second_try_of: int | None = None,
+        may_take_down: list[Named] | None = None,
     ) -> Job:
         """Starts a script that is loaded, or puts it in line."""
-        job = self._store.add_job(turtle.state.id, name, arguments, goal, second_try_of)
+        job = self._store.add_job(turtle.state.id, name, arguments, goal, second_try_of, may_take_down or [])
         line = self._lines[turtle.state.id]
         line.append(self._run(job, script, turtle))
         _begin_first(line)
@@ -146,6 +156,8 @@ class Jobs:
         self._feed.previews_changed()
 
     def _run(self, job: Job, script: Script, turtle: Turtle) -> _Run:
+        if job.may_take_down:
+            turtle.permissions.add(job)
         return _Run(job, script, turtle, self._map, self._store, self._keep_preview, self._move_up)
 
     def _move_up(self, ended: Job) -> None:

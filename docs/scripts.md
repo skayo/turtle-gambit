@@ -175,6 +175,11 @@ In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down t
   It fails if no way led to where it has to scan.
 - The last four report what they had to leave there, such as a chest, or ore that no turtle digs.
 
+`turtle.check_dig()` fails as `turtle.dig()` would by the dig rules, and digs nothing, so a script can check several blocks before it digs the first one.
+
+`take_down` digs blocks that no turtle digs otherwise, and only `turtles take-down` starts it with the permission for that.
+Started in any other way, it digs none of them, as `docs/design.md` says.
+
 The goals `strip_mine`, `quarry`, and `mine_ore` do the same for a whole mine, at each of several heights, and several turtles can share them.
 
 ## Digging only the ores you name
