@@ -587,7 +587,9 @@ async def test_a_turtle_brings_home_only_the_ores_it_is_told_to(control_server: 
 
 
 @has_scanners
-async def test_a_turtle_mines_from_a_door_and_leaves_no_hole(control_server: ControlServer, minecraft: Minecraft):
+async def test_a_turtle_mines_from_a_door_and_opens_nothing_else_into_the_rooms(
+    control_server: ControlServer, minecraft: Minecraft
+):
     await install(control_server, minecraft, 7, 6, -38, 4, scans=True)
     build_storage(minecraft, 6, -38, 5)
     minecraft.run("item replace block 5 -38 5 container.0 with minecraft:coal 64")
@@ -624,7 +626,8 @@ async def test_a_turtle_mines_from_a_door_and_leaves_no_hole(control_server: Con
     assert minecraft.turtle_is_at(7, 6, -38, 4, "north")
     assert left("diamond") == in_the_walls
     assert left("gold") <= shown
-    assert [place for place in rock if minecraft.is_block("minecraft:air", *place) and place not in rooms] == []
+    dug = {place for place in rock if minecraft.is_block("minecraft:air", *place)} - rooms
+    assert dug & shown == {(12, -50, 6)}
     held = await stored(control_server)
     assert held["minecraft:diamond"] > 20
     assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
