@@ -11,6 +11,7 @@ What one goal or one command does, such as sending a turtle home, needs no loop,
 
 1. **Look for a loop that runs already**, in the ledger and among the other sessions.
    If there is one, hand it your tasks, since the fleet has one orchestrator and one ledger.
+   If you lead a project of your own, take turtles for it as "When several leads share the fleet" says.
 2. **Write the plan**, or add your tasks to the one there is.
 3. **Start the loop** with this line, which a person can type too, and with the place of the plan at its end:
 
@@ -26,7 +27,7 @@ What one goal or one command does, such as sending a turtle home, needs no loop,
 - **The ledger** is `~/.turtle-gambit/ledger.md`, and says who holds what right now.
   The orchestrator alone writes it, and reads it at the start of every round, since the conversation may have been cut short in between.
   It has three parts:
-  - **Tasks under way**, one line each: the task, its turtles, its place, its goals and jobs by number, the materials set aside for it, and its done check.
+  - **Tasks under way**, one line each: the task, who leads it, its turtles and until when it has them, its place, its goals and jobs by number, the materials set aside for it, and its done check.
   - **For a person**, a short numbered list of what no turtle can do, each with its place and what waits on it.
   - **The last round**: when it ran, and what it changed.
 
@@ -40,7 +41,8 @@ That holds after the subagent has ended, while a goal still runs.
    If you showed previews and no command of yours waits for the answers, print those that came in since with `uv run turtles answers 7 8 quarry`, which names the turtles and goals of your own previews.
    Without names, it also takes the answers that another agent waits for.
    If none follows the requests, `uv run turtles requests` prints what a person asked for on the page since.
-   You are done when you can say for every turtle whether it works, is idle, is stopped, needs help, or is offline, and which task holds it.
+   You are done when you can say for every turtle whether it works, is idle, is stopped, needs help, or is offline, which task holds it, and why each one that has been idle for ten minutes has no work.
+   Write that reason into the ledger, such as a step that waits on a person.
    If the control server isn't running, starting it is a person's step: write that down, and go to "When the loop ends".
 2. **Settle what is finished.**
    Run the done check of each task whose subagent has reported or whose goal is done, and judge by its output, since a report can be wrong.
@@ -54,7 +56,7 @@ That holds after the subagent has ended, while a goal still runs.
 4. **Hand out the next tasks.**
    Take them in the plan's order, as long as there are idle turtles, and pass over each one that still needs something.
    Write the task's line into the ledger first, and then start its subagent with a brief as below.
-   You are done when every idle turtle has a task, or no task left can start.
+   You are done when every idle turtle has a task, or when no task left can start and no spare goal has a job for it.
 5. **Write down the round** in the ledger, and tell the person only what they have to do, what failed, and which part of the plan got done.
 6. **Set the next round.**
    A subagent that ends starts one by itself, and so does a command that waits for an answer.
@@ -134,11 +136,29 @@ A person can select a block on the page's map and write what they want there.
 
 ### When the loop ends
 
-End the loop, and don't set another round, when no goal, job, or subagent is running and every task left waits on a person.
+End the loop, and don't set another round, when only spare goals and their jobs are running, or nothing is, and every task left waits on a person.
 Tell them the list in one message.
 A loop that only waits would spend tokens on nothing.
 If one of those tasks waits for an answer on the page, leave the command that waits for it running, since its end starts the loop again.
 Leave the one that follows the requests running too, since a request starts the loop again as well.
+
+## When several leads share the fleet
+
+A lead is an agent that runs one project, such as a mine, a garden, or a building, and needs turtles for it.
+One of the leads is the orchestrator, and keeps the ledger for all of them.
+Together they see to it that every turtle has work.
+
+- **Set a goal for any turtle**, without `--turtles`, unless the work needs certain ones.
+  Whichever turtle is idle then takes the next job.
+  That can be one between two jobs of another task, so queue all the jobs of a turtle at once, since it isn't idle while a job waits for it.
+  The exception is a step that nobody can undo, behind which no job waits, as `docs/jobs.md` says.
+- **Fill the gaps with spare goals.**
+  A goal set with `--spare` gives a turtle a job only when no other goal has one for it, which suits work that hardly ever runs out, such as mining.
+- **Take a free turtle by telling the orchestrator** which one, for what, where, and until when.
+  A turtle is free when it is idle or on a spare goal's job, and no task in the ledger holds it.
+  Your first job for it waits until the spare one ends.
+- **Ask for any other turtle** from the lead whose project it works for.
+  That lead lets it go when its job ends, or offers another way: a later time, another turtle, one more turtle built, or another lead to ask.
 
 ## The brief
 
@@ -162,7 +182,8 @@ Give a turtle a brief of its own when it does something the others don't.
 ## The subagent's rules
 
 - **Command only your turtles.**
-  Put `--turtles 7 8` on every goal, and a turtle's number after every `stop` and `resume`, since either one without a number means the whole fleet.
+  Put `--turtles 7 8` on every goal, unless your brief says that any turtle may take its jobs.
+  Put a turtle's number after every `stop` and `resume`, since either one without a number means the whole fleet.
 - **Set goals and run scripts, and send single commands only to look at something.**
   If a step is missing, write only that step, as `docs/jobs.md` says.
   Put it in `~/.turtle-gambit/scripts/`, where the control server finds it at once, and name it in your report, so that the orchestrator can propose it for this repo.

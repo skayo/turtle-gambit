@@ -53,6 +53,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The fleet may grow to 24 turtles, three times the 8 that it had on 2026-12-21.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.
+- A goal can be spare, so that work that hardly ever runs out fills gaps instead of going first once it is the oldest.
 - A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until someone resumes it, while one that lost its connection carries on by itself.
 - Every failed job stays on record, even when its second try works.
 - For now the GUI only watches, stops, and resumes turtles, and passes a person's answers on to an agent, so that the command line tool is the one way to command them.
