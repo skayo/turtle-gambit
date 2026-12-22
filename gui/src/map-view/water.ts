@@ -1,7 +1,7 @@
 import { Color, type Vector3 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
-import { plus, SEA_LEVEL, UP } from "../world.ts";
+import { type Position, plus, SEA_LEVEL, UP } from "../world.ts";
 
 /** How high water stands in its block where there's none above it. */
 export const SURFACE = 8 / 9;
@@ -21,6 +21,22 @@ type Liquids = Pick<BlockShapes, "liquidIn">;
 
 export function isWater(sight: Sight, shapes: Liquids): boolean {
   return sight ? shapes.liquidIn(sight)?.name === "minecraft:water" : false;
+}
+
+/**
+ * Whether water is part of the sea, and not a cave's. Turtles may have seen the
+ * floor of the sea and not all the water over it, so what's unseen counts as water.
+ */
+export function isInSea(
+  { x, y, z }: Position,
+  seen: Pick<SeenWorld, "blockAt">,
+  shapes: Liquids,
+): boolean {
+  for (let height = y; height < SEA_LEVEL; height++) {
+    const sight = seen.blockAt({ x, y: height, z });
+    if (sight !== undefined && !isWater(sight, shapes)) return false;
+  }
+  return y < SEA_LEVEL;
 }
 
 /** Whether an eye is under the surface of water that a turtle has seen. */

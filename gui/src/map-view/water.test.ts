@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { Vector3 } from "three";
 import { BlockShapes } from "../block-shapes.ts";
 import { NO_PACK } from "../pack-index.ts";
-import { SeenWorld } from "../seen-world.ts";
-import { isUnderWater } from "./water.ts";
+import { SeenWorld, type Sight } from "../seen-world.ts";
+import { SEA_LEVEL } from "../world.ts";
+import { isInSea, isUnderWater } from "./water.ts";
 
 const still = { still: 0, flowing: 0, isTinted: true };
 const shapes = new BlockShapes({
@@ -34,4 +35,20 @@ test("an eye among kelp is under water, and one in lava or in the unseen isn't",
   assert.equal(isUnderAt(0, "slab"), false);
   assert.equal(isUnderAt(0, "minecraft:lava"), false);
   assert.equal(isUnderAt(-1), false);
+});
+
+test("water is the sea's unless a turtle has seen something else over it", () => {
+  const deep = { x: 4, y: SEA_LEVEL - 10, z: 7 };
+  const water = { name: "minecraft:water", state: {} };
+  const isSeaUnder = (over: Sight, height = SEA_LEVEL - 5) => {
+    const seen = new SeenWorld();
+    seen.see(deep, water);
+    if (over !== undefined) seen.see({ ...deep, y: height }, over);
+    return isInSea(deep, seen, shapes);
+  };
+  assert.equal(isSeaUnder(undefined), true);
+  assert.equal(isSeaUnder(water), true);
+  assert.equal(isSeaUnder({ name: "minecraft:stone", state: {} }), false);
+  assert.equal(isSeaUnder(null), false); // the air of a cave
+  assert.equal(isSeaUnder(null, SEA_LEVEL), true);
 });

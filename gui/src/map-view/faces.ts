@@ -18,7 +18,7 @@ import {
 } from "../shape.ts";
 import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
 import { MOST_LIGHT } from "./light-kinds.ts";
-import { type LightAround, waterIn } from "./seen-light.ts";
+import type { LightAround } from "./seen-light.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 import {
   atCorners,
@@ -105,16 +105,22 @@ export class FaceBuilder {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly shapes: BlockShapes;
   private readonly light: LightAround | undefined;
+  private readonly isInSea: (water: Position) => boolean;
 
-  /** Without any light to go by, every face is in full daylight. */
+  /**
+   * Without any light to go by, every face is in full daylight. `isInSea` tells
+   * the sea's water from a cave's.
+   */
   constructor(
     seen: Pick<SeenWorld, "blockAt">,
     shapes: BlockShapes,
     light?: LightAround,
+    isInSea: (water: Position) => boolean = () => false,
   ) {
     this.seen = seen;
     this.shapes = shapes;
     this.light = light;
+    this.isInSea = isInSea;
   }
 
   /** The faces that show of the block in a cell. */
@@ -196,8 +202,10 @@ export class FaceBuilder {
       const kind = quad.tile[3] === CLEAR ? "clear" : "solid";
       const triangles = this.add(faces, quad, cell, origin);
       faces.triangles[kind].push(...triangles);
-      const isInSea = WALLS_IN_WATER.has(quad) && this.isInSea(cell, quad);
-      if (isInSea) faces.triangles.seaEnd.push(...triangles.toReversed());
+      if (!WALLS_IN_WATER.has(quad)) continue;
+      const water = plus(cell, sideOf(quad.direction));
+      if (!this.isInSea(water)) continue;
+      faces.triangles.seaEnd.push(...triangles.toReversed());
     }
     return faces;
   }
@@ -252,13 +260,6 @@ export class FaceBuilder {
     const above = this.seen.blockAt(plus(cell, UP));
     const isAtSurface = above !== undefined && !isWater(above, this.shapes);
     return isAtSurface ? UNSEEN_TO_SURFACE : UNSEEN_IN_WATER;
-  }
-
-  /** Whether a wall in water stands in the sea, and not in a cave's. */
-  private isInSea(cell: Position, { direction }: Quad): boolean {
-    if (!this.light) return false;
-    const water = plus(cell, sideOf(direction));
-    return water.y + waterIn(this.light.packedIn(water)) === SEA_LEVEL - 1;
   }
 
   /** Adds one face and returns its two triangles. */

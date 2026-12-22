@@ -23,7 +23,7 @@ import { type Light, SeenLight } from "./seen-light.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 import { GLOWS } from "./soft-glow.ts";
 import { SUN_AT, THROWS_SHADOW } from "./sun-shadows.ts";
-import { SEA_SURFACE, UNDER_WATER } from "./water.ts";
+import { isInSea, SEA_SURFACE, UNDER_WATER } from "./water.ts";
 
 // A face's light depends on the place in front of it, and on what's over that.
 const AROUND = 2;
@@ -410,7 +410,9 @@ export class BlockFaces {
   private builderAt(origin: Position): FaceBuilder {
     const light = this.light?.around(origin);
     const sights = light ?? new SightsAround(this.seen, origin);
-    return new FaceBuilder(sights, this.shapes, light);
+    return new FaceBuilder(sights, this.shapes, light, (water) =>
+      isInSea(water, this.seen, this.shapes),
+    );
   }
 
   private firstAlong(
