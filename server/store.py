@@ -1,8 +1,9 @@
 import math
 import sqlite3
 import time
-from collections.abc import Collection, Iterator
-from contextlib import closing
+from collections.abc import Collection, Generator, Iterator
+from contextlib import closing, contextmanager
+from copy import copy
 from itertools import chain
 from pathlib import Path
 from typing import Any, Literal
@@ -341,6 +342,14 @@ class Store:
 
     def log_failure(self, id: int, reason: str) -> None:
         self._end_command(id, "failure", reason)
+
+    @contextmanager
+    def for_a_thread(self) -> Generator[Store]:
+        """The same store with a connection of its own, for a thread that reads so much that nobody should wait for it."""
+        with closing(sqlite3.connect(self._path)) as db:
+            its_own = copy(self)
+            its_own._db = db
+            yield its_own
 
     def command(self, id: int) -> LoggedCommand:
         [command] = self._commands("WHERE id = ?", id)

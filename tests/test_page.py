@@ -4,12 +4,13 @@ import json
 import sqlite3
 import time
 from collections import Counter
+from itertools import pairwise
 from typing import Any
 
 import aiohttp
 import pytest
 
-from tests.conftest import ControlServer, FakeTurtle, News
+from tests.conftest import Command, ControlServer, FakeTurtle, News
 from tests.test_storage import Network
 
 STONE = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
@@ -249,3 +250,58 @@ async def test_turtles_from_an_earlier_version_are_still_known(control_server: C
         assert known["position"] == {"x": 1, "y": 2, "z": 3, "facing": "west"}
         assert known["slots"] == []
         assert known["totals"] == {"moves": 0, "dug": 0, "placed": 0}
+
+
+BUSY = """
+def busy(turtle):
+    while True:
+        sum(range(1000))
+"""
+CLIMB = """
+def climb(turtle):
+    while True:
+        turtle.up()
+        turtle.down()
+"""
+
+
+async def test_a_page_that_opens_holds_up_no_turtle(control_server: ControlServer, turtle: FakeTurtle):
+    many = 5000
+    await turtle.leave()
+    await control_server.stop()
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
+        db.execute("BEGIN")
+        for id in range(100, 110):
+            db.execute("INSERT INTO turtles (id, stopped) VALUES (?, 0)", (id,))
+            rows = [(id, "up", "[]", number, '{"id": 1, "fuel": 9, "returned": [true]}') for number in range(many)]
+            db.executemany(
+                "INSERT INTO commands (turtle, action, arguments, sent, result) VALUES (?, ?, ?, ?, ?)", rows
+            )
+        db.execute("INSERT INTO commands (turtle, action, arguments, sent) VALUES (100, 'down', '[]', 1)")
+        db.execute("COMMIT")
+    await control_server.start()
+    control_server.write_script("busy", BUSY)
+    control_server.write_script("climb", CLIMB)
+    other = FakeTurtle(control_server, 8)
+    for id, one in ((7, turtle), (8, other)):
+        await one.connect()
+        await control_server.wait_for(f"turtle {id}, online")
+        await control_server.turtles("position", id, id, 64, 0, "north")
+    came: list[float] = []
+
+    def obey(command: Command) -> dict[str, Any] | None:
+        came.append(time.monotonic())
+        return turtle.obey(command)
+
+    turtle.answers = obey
+    await control_server.turtles("run", 8, "busy")
+    await control_server.turtles("run", 7, "climb")
+    async with control_server.open_page() as page:
+        told_of = {known["id"]: known["commands"] for known in page.everything["turtles"]}
+    await control_server.turtles("cancel", 8)
+    await control_server.turtles("cancel", 7)
+    await other.leave()
+    # The one that never ended is left out, and the oldest comes first.
+    assert [command["sent"] for command in told_of[100]] == list(range(1, many))
+    assert [command["sent"] for command in told_of[109]] == list(range(many))
+    assert max(after - before for before, after in pairwise(came)) < 1

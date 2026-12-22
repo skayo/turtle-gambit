@@ -57,13 +57,15 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     def told(turtle: Turtle, commands: list[LoggedCommand]) -> dict[str, Any]:
         return jobs.described(turtle) | {"commands": commands}
 
-    def last_ended(turtle: Turtle) -> list[LoggedCommand]:
-        last = reversed(turtle.last_commands(COMMANDS_AT_FIRST))
-        return [command for command in last if command.result or command.failure]
-
-    def last_day() -> dict[str, Any]:
+    def last_ended(turtles: list[int]) -> tuple[dict[int, list[LoggedCommand]], dict[str, Any]]:
+        """The commands of each turtle, and the jobs and goals of the last day. These are tens of thousands of rows."""
         since = time.time() - NEWS_GOES_BACK
-        return ended(store.jobs(Choice(states=["done", "failed"], since=since)), store.goals_ended_since(since))
+        with store.for_a_thread() as its_own:
+            commands = {turtle: its_own.last_commands(turtle, COMMANDS_AT_FIRST)[::-1] for turtle in turtles}
+            some_jobs = its_own.jobs(Choice(states=["done", "failed"], since=since))
+            goals = its_own.goals_ended_since(since)
+        over = {id: [one for one in its_commands if one.result or one.failure] for id, its_commands in commands.items()}
+        return over, ended(some_jobs, goals)
 
     def ended(some_jobs: Iterable[Job], goals: Iterable[Goal]) -> dict[str, Any]:
         return {
@@ -114,7 +116,8 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
         # The page is gone once sending fails.
         with contextlib.suppress(ConnectionResetError):
             blocks = await asyncio.to_thread(fleet.map.everything)
-            await send([told(turtle, last_ended(turtle)) for turtle in fleet], blocks, last_day())
+            commands, last_day = await asyncio.to_thread(last_ended, [turtle.state.id for turtle in fleet])
+            await send([told(turtle, commands.get(turtle.state.id, [])) for turtle in fleet], blocks, last_day)
 
             while news := await follower.read():
                 turtles = [
