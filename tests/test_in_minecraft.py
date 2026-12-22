@@ -492,6 +492,35 @@ async def test_a_turtle_leaves_containers_and_computers_alone(control_server: Co
         assert minecraft.is_block(kept, 8, -60, 7)
 
 
+@has_scanners
+async def test_a_turtle_takes_down_the_empty_containers_a_person_names(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    build_storage(minecraft, 8, -60, 9)
+    minecraft.fill_turtle(8, -60, 8, slot4="advancedperipherals:block_reader 1")
+    empty = {(5, -60, 4): "minecraft:barrel", (8, -60, 4): "minecraft:chest", (11, -60, 4): "minecraft:hopper"}
+    beside, full = (4, -60, 4), (12, -60, 4)
+    for place, block in (empty | {beside: "minecraft:barrel", full: "minecraft:barrel"}).items():
+        minecraft.run(f"setblock {written(place)} {block}")
+    minecraft.run(f"item replace block {written(full)} container.3 with minecraft:coal 5")
+    # Mods add data of their own to a block. The Block Reader returns the same table for each list that is empty.
+    minecraft.run("data merge block 5 -60 4 {NeoForgeData:{one:[],another:[]}}")
+
+    def named(blocks: dict[Place, str]) -> str:
+        return json.dumps([[*place, block] for place, block in blocks.items()])
+
+    refused = await control_server.turtles("take-down", 7, named(empty | {full: "minecraft:barrel"}), "--wait")
+    assert f"minecraft:barrel at {written(full)} still holds 5 minecraft:coal, which would be lost" in refused.text
+    assert all(minecraft.is_block(block, *place) for place, block in empty.items())
+
+    taken_down = await control_server.turtles("take-down", 7, named(empty), "--wait")
+    assert taken_down.exit_code == 0, taken_down.text
+    assert all(minecraft.is_block("minecraft:air", *place) for place in empty)
+    assert minecraft.is_block("minecraft:barrel", *beside)
+    assert minecraft.is_block("minecraft:barrel", *full)
+
+
 @has_machines
 async def test_a_turtle_takes_down_the_machines_a_person_names_unless_they_hold_lava(
     control_server: ControlServer, minecraft: Minecraft

@@ -349,10 +349,12 @@ recall()
 local LARGEST_MESSAGE = 131072 -- bytes
 
 local function message_with(result)
-  local text = textutils.serialiseJSON(result)
-  if #text <= LARGEST_MESSAGE then return text end
+  -- A mod can return the same table in several places, such as for each list that is empty.
+  local encoded, text = pcall(textutils.serialiseJSON, result, { allow_repetitions = true })
+  if encoded and #text <= LARGEST_MESSAGE then return text end
   result.returned, result.seen, result.scan = nil, nil, nil
-  result.error = ("The answer is %d bytes long, and a message holds %d"):format(#text, LARGEST_MESSAGE)
+  result.error = encoded and ("The answer is %d bytes long, and a message holds %d"):format(#text, LARGEST_MESSAGE)
+    or "The answer cannot be sent: " .. text
   return textutils.serialiseJSON(result)
 end
 
