@@ -198,6 +198,8 @@ It has six parts:
   - A core reaches 4.5 blocks, through open space and past a block with a gap, such as an open trapdoor.
     So the control server first has it tell what it points at, and refuses all but the block right ahead of the turtle, above it, or below it.
   - No core clicks a trapdoor, a door, or a fence gate if digging it would let lava run out.
+    On a private Minecraft server on 2026-12-21, lava stayed behind each of them while it was open.
+    The rule refuses the click anyway, since nobody has tried those of other mods, and lava that ran out can't be taken back.
   - Any other method that changes something in the world is refused by its name, such as `placeBlock` or `warpToPoint`.
     `CORE_MAY` in `server/fleet.py` lists the methods that a core may use besides.
   - Afterwards the turtle always looks at that block, so the map shows what the core did.
