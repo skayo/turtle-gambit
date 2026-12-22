@@ -5,7 +5,7 @@ from server.messages import Equipment
 from server.script import ScriptFailed, Turtle
 
 TOOLS = ("_pickaxe", "_axe", "_shovel", "_hoe", "_sword")
-UPGRADES = (*TOOLS, ":crafting_table", ":geo_scanner", ":block_reader")
+UPGRADES = (*TOOLS, ":crafting_table", ":geo_scanner", ":block_reader", ":player_detector", "_automata_core")
 
 
 def put_on(turtle: Turtle, item: str) -> None:
