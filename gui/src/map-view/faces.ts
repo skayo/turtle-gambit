@@ -7,6 +7,7 @@ import {
   DIRECTIONS,
   type Direction,
   opposite,
+  type Point,
   plainBox,
   type Quad,
   quadsOf,
@@ -27,6 +28,7 @@ import {
   overSide,
   smoothLight,
 } from "./smooth-light.ts";
+import { isWater, SURFACE, UNSEEN_WATER } from "./water.ts";
 
 /** The kinds of face, in the order they're drawn. */
 export const KINDS = ["solid", "clear"] as const;
@@ -65,6 +67,15 @@ const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
   ...quad,
   color: [0.19, 0.21, 0.25] as const,
 }));
+const UNSEEN_IN_WATER = UNSEEN.map((quad) => ({
+  ...quad,
+  color: UNSEEN_WATER,
+}));
+const UNSEEN_TO_SURFACE = UNSEEN_IN_WATER.map((quad) => {
+  if (quad.direction === "up") return quad; // the floor under it
+  const upTo = ([x, y, z]: Point): Point => [x, Math.min(y, SURFACE), z];
+  return { ...quad, corners: quad.corners.map(upTo) };
+});
 
 /** A face that shows, and the cell that it's a face of. */
 export type Shown = readonly [Quad, Position];
@@ -206,13 +217,22 @@ export class FaceBuilder {
   unseenWallsOf(cell: Position): Shown[] {
     const block = this.seen.blockAt(cell);
     if (block === undefined || this.isOutdoors(cell)) return [];
+    const walls = this.wallsIn(cell);
     return DIRECTIONS.flatMap((side): Shown[] => {
       const next = plus(cell, sideOf(side));
       if (this.seen.blockAt(next) !== undefined) return [];
       if (block && this.shapes.at(block, cell).closes(side)) return [];
-      const wall = UNSEEN[DIRECTIONS.indexOf(opposite(side))];
+      const wall = walls[DIRECTIONS.indexOf(opposite(side))];
       return wall ? [[wall, next]] : [];
     });
+  }
+
+  /** The walls around a cell, which are blue in water and end at its surface. */
+  private wallsIn(cell: Position): readonly Quad[] {
+    if (!isWater(this.seen.blockAt(cell), this.shapes)) return UNSEEN;
+    const above = this.seen.blockAt(plus(cell, UP));
+    const isAtSurface = above !== undefined && !isWater(above, this.shapes);
+    return isAtSurface ? UNSEEN_TO_SURFACE : UNSEEN_IN_WATER;
   }
 
   /** Adds one face and returns its two triangles. */
@@ -265,8 +285,10 @@ export class FaceBuilder {
     if (this.isEven(quad, cell)) return corners.map(() => shade);
 
     const front = isFlush(quad) ? plus(cell, sideOf(direction)) : cell;
-    const isShownUnseen = this.seen.blockAt(front) === undefined;
-    const isOutdoors = isShownUnseen || this.isOutdoors(front);
+    const inFront = this.seen.blockAt(front);
+    // Past water that a turtle has seen there's more of it, and no rock.
+    const isInOpen = inFront === undefined || isWater(inFront, this.shapes);
+    const isOutdoors = isInOpen || this.isOutdoors(front);
     const axes = axesOf(direction);
     const isSolid = (a: number, b: number) =>
       this.isSolid(beside(front, axes, a, b), isOutdoors);

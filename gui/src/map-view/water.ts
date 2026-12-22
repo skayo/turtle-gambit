@@ -1,0 +1,54 @@
+import { Color, type Vector3 } from "three";
+import type { BlockShapes } from "../block-shapes.ts";
+import type { SeenWorld, Sight } from "../seen-world.ts";
+import { plus, UP } from "../world.ts";
+
+/** How high water stands in its block where there's none above it. */
+export const SURFACE = 8 / 9;
+
+/** What shows in the sea where it goes on past what anybody has seen. */
+export const UNSEEN_WATER = [0.05, 0.14, 0.34] as const;
+
+/**
+ * The game's fog under water in an ocean, once the eyes are used to it, but less
+ * purely blue, so that kelp and stone keep their colors longer.
+ */
+export const WATER_FOG = new Color(0.07, 0.15, 0.55);
+
+type Liquids = Pick<BlockShapes, "liquidIn">;
+
+export function isWater(sight: Sight, shapes: Liquids): boolean {
+  return sight ? shapes.liquidIn(sight)?.name === "minecraft:water" : false;
+}
+
+/** Whether an eye is under the surface of water that a turtle has seen. */
+export function isUnderWater(
+  { x, y, z }: Vector3,
+  seen: Pick<SeenWorld, "blockAt">,
+  shapes: Liquids,
+): boolean {
+  const cell = { x: Math.round(x), y: Math.round(y), z: Math.round(z) };
+  if (!isWater(seen.blockAt(cell), shapes)) return false;
+  const isDeeper = isWater(seen.blockAt(plus(cell, UP)), shapes);
+  return isDeeper || y - cell.y + 0.5 < SURFACE;
+}
+
+/**
+ * GLSL for a color under so many blocks of water, which takes the red out of
+ * daylight first and adds a blue of its own. By a lamp there's less of both.
+ * `waterOver` reads the light of a corner, so that pixels have less to do.
+ */
+export const UNDER_WATER = /* glsl */ `
+  const vec3 DEEP_WATER = vec3(0.04, 0.12, 0.3);
+  const vec3 LOST_A_BLOCK = vec3(0.07, 0.03, 0.018);
+  const float BLUE_A_BLOCK = 0.05;
+
+  vec4 waterOver(vec3 light) {
+    float dim = light.z * (1.0 - light.x);
+    return vec4(exp(-dim * LOST_A_BLOCK), 1.0 - exp(-dim * BLUE_A_BLOCK));
+  }
+
+  vec3 underWater(vec3 color, vec4 water) {
+    return color * water.rgb + DEEP_WATER * water.a;
+  }
+`;

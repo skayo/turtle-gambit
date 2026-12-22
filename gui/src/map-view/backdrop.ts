@@ -15,12 +15,14 @@ import { Clouds } from "./clouds.ts";
 import { HAZE, HAZE_OVER } from "./haze.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 import { SUN, sunUniforms } from "./sun.ts";
+import { WATER_FOG } from "./water.ts";
 
 const SKY = plain("#78a7ff");
 const FOG = plain("#c0d8ff");
 const DEEP_FOG = FOG.clone().multiplyScalar(0.2);
 const VOID = DEEP_FOG.clone().multiplyScalar(0.8);
 const FAR_SEA = plain("#3f74d4");
+const UNSEEN_SEA = new Color(0.12, 0.24, 0.45);
 const TWILIGHT = 16;
 
 // The game hangs the sky 16 blocks over the camera and the void 4 blocks under
@@ -52,9 +54,10 @@ const fragmentShader = /* glsl */ `
       // As far as the sea would be, if it went on past what anybody has seen.
       float toSea = max(cameraPosition.y - SEA, 0.0) / max(-up, 0.001);
       float haze = hazeOver(toward * toSea);
-      plain = mix(plain, farSea, pow(haze, 0.27));
+      plain = mix(plain, farSea, pow(haze, 0.4));
       fog = max(fog, haze);
     }
+    if (isInWater) fog = up > 0.0 ? hazeOver(toward * away) : 1.0;
     vec3 shown = mix(plain, hazeColor, fog);
 
     // So dark a gradient shows as bands unless its pixels are roughened a little.
@@ -90,7 +93,7 @@ export class Backdrop {
       ...HAZE,
       ...sunUniforms(sky),
       above: { value: new Color() },
-      below: { value: VOID },
+      below: { value: new Color() },
       farSea: { value: FAR_SEA },
       day: { value: 0 },
     };
@@ -115,15 +118,18 @@ export class Backdrop {
   }
 
   /** Shows it to an eye at a moment, with nothing between that and the map. */
-  surround(eye: Vector3, now: number, map: Box3): void {
+  surround(eye: Vector3, now: number, map: Box3, isInWater: boolean): void {
     this.sphere.position.copy(eye);
     const light = MathUtils.smoothstep(eye.y, SEA_LEVEL - TWILIGHT, SEA_LEVEL);
-    const { above, hazeColor, haziness, day } = this.uniforms;
+    const { above, below, hazeColor, haziness, day } = this.uniforms;
+    this.uniforms.isInWater.value = isInWater;
     above.value.lerpColors(DEEP_FOG, SKY, light);
-    hazeColor.value.lerpColors(DEEP_FOG, FOG, light);
+    below.value.lerpColors(VOID, UNSEEN_SEA, light);
+    if (isInWater) hazeColor.value.copy(WATER_FOG);
+    else hazeColor.value.lerpColors(DEEP_FOG, FOG, light);
     haziness.value = light;
     day.value = light;
-    this.clouds?.surround(eye, now, light, map);
+    this.clouds?.surround(eye, now, isInWater ? 0 : light, map);
   }
 }
 

@@ -273,6 +273,49 @@ test("a pool shows its surface and what's under it, and no sides", () => {
   assert.equal(count(facesIn(seen, DOWN).solid), 1);
 });
 
+/** The height and the color at the corners of the walls around some water. */
+function wallsOf(cells: Place[]) {
+  const { unseen, position, color } = facesIn(worldOf(cells), HERE);
+  const corners = [...new Set(unseen)];
+  return {
+    heights: new Set(corners.map((i) => position[i * 3 + 1])),
+    isBlue: corners.every(
+      (i) => (color[i * 3 + 2] ?? 0) > 4 * (color[i * 3] ?? 0),
+    ),
+  };
+}
+
+test("where the sea goes on unseen it's blue, from its floor up to its surface", () => {
+  const surface = -0.5 + 8 / 9;
+  const atSurface = wallsOf([
+    [HERE, WATER],
+    [UP, null],
+  ]);
+  assert.deepEqual(atSurface, {
+    heights: new Set([-0.5, surface]),
+    isBlue: true,
+  });
+  const deeper = wallsOf([
+    [HERE, WATER],
+    [UP, WATER],
+  ]);
+  assert.deepEqual(deeper, { heights: new Set([-0.5, 0.5]), isBlue: true });
+  assert.equal(wallsOf([[HERE, null]]).isBlue, false);
+});
+
+test("water isn't darker beside where no turtle has looked, but is beside rock", () => {
+  const colorsWith = (beside: Place[]) => {
+    const seen = worldOf([[HERE, WATER], [UP, null], ...beside]);
+    const { color, position, clear } = facesIn(seen, HERE);
+    const top = [...new Set(clear)].filter(
+      (i) => (position[i * 3 + 1] ?? 0) > 0,
+    );
+    return new Set(top.map((i) => color[i * 3 + 2]));
+  };
+  assert.equal(colorsWith([]).size, 1);
+  assert.equal(colorsWith([[{ x: 1, y: 0, z: 0 }, STONE]]).size, 2);
+});
+
 test("water leans toward open space, and not toward where no turtle looked", () => {
   const isLevel = (beside: Sight) => {
     const cells: Place[] = [

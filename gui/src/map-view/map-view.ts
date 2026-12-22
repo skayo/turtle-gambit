@@ -18,6 +18,7 @@ import { SheetPictures } from "./sheet-picture.ts";
 import { type ShownTurtle, ShownTurtles } from "./shown-turtles.ts";
 import { ShownWork } from "./shown-work.ts";
 import { type Box, type Size, Viewpoint } from "./viewpoint.ts";
+import { isUnderWater } from "./water.ts";
 
 const DRAG_PX = 4;
 const HINT_MS = 3000;
@@ -420,7 +421,9 @@ export class MapView {
     }
     turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
     const shownAt = isMotionReduced() ? 0 : now;
-    this.backdrop.surround(camera.position, shownAt, view.reach);
+    const { shapes } = this.textures;
+    const isInWater = isUnderWater(camera.position, this.seen, shapes);
+    this.backdrop.surround(camera.position, shownAt, view.reach, isInWater);
     this.faces.refresh(camera.position);
     turtles.takeLight((place) => this.faces.lightAt(place));
     this.work.refresh();

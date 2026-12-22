@@ -52,21 +52,25 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The plant is always fully grown, and the block's name says which seed it is from.
   Sophisticated Storage's chests and barrels are always spruce on the map, since a turtle can't see which wood they are made of.
   A block shows only its sides that face open space, so the rock around a tunnel never hides what is inside.
-  Where no turtle has looked, a tunnel has a solid dark wall.
+  Where no turtle has looked, a tunnel has a solid dark wall, and the sea a deep blue one that ends at its surface.
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
-  Under the horizon the background is dark at any height, so that no daylight shows through rock that no turtle has seen.
+  Under the horizon the background never shows the sky, so that no daylight shines through rock that no turtle has seen.
+  It is dark underground, and from above sea level nearly the blue of the known sea, whose edge can still be made out.
   Blocks are lit by the game's own rules: a lamp's light loses a level with each block, and daylight falls straight down and then spreads the same way.
   Water, leaves, slabs, and stairs stop as much of it as in the game, and each corner of a block takes the average of the places around it.
   A turtle can't measure light, so all of it is worked out from the blocks on the map, and a place outdoors that no turtle has looked at counts as open sky.
   Two things differ from the game: a place without light is only a little darker, so that every ore in a tunnel still shows, and lamps also light what is around them by day, in a warm color.
   How much light a block gives comes from the game's code, and for a block of a mod from its state, or from its name if that says it is a lantern or a torch.
-  Far away over the sea it turns blue and then into haze, so that the sea doesn't end at a hard edge where nobody has looked further.
+  Far away over the sea it turns lighter and then into haze, so that the sea doesn't end at a hard edge where nobody has looked further.
   The haze lies low, so it hides hardly anything that is seen from above, and there is none underground.
   Above sea level it is always the same afternoon, with the game's own sun and clouds.
   The sun stands in the west southwest, where the game never has it, so that the usual view from the southeast sees one side of a block lit and another in the shade.
   The clouds have the game's height, size, and shades, and fade out wherever they would stand between the eye and the map.
   They drift only while the map draws for another reason, and go on from where they were after a pause.
+  What lies under water turns bluer and dimmer with each block of water above it, except by a lamp, so that the depth of the sea shows from above.
+  In the game only daylight fades with depth, which shows much less.
+  Under water there is the game's fog, whose end is 96 blocks away, in a blue that is less pure than the game's so that kelp and stone keep their colors.
   A turtle behind blocks shows faintly through them.
   If it can't be seen at all otherwise, it also has a white line around it, like a player who glows in the game.
   Its name says how high it is, such as `y 32`, since a mine's levels look alike.

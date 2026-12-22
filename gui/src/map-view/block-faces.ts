@@ -12,6 +12,7 @@ import { cellsAlong, distanceAlong } from "./ray.ts";
 import { originOf, type Pass, SECTION, Sections } from "./sections.ts";
 import { type Light, SeenLight } from "./seen-light.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
+import { UNDER_WATER } from "./water.ts";
 
 // A face's light depends on the place in front of it, and on what's over that.
 const AROUND = 2;
@@ -26,15 +27,18 @@ export const vertexShader = /* glsl */ `
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
+  varying vec4 vWater;
   // Read inside the face, or the edge of a chest shows what's beside its piece.
   centroid varying vec2 vAt;
 
   ${HAZE_OVER}
+  ${UNDER_WATER}
 
   void main() {
     vTile = tile;
     vColor = color;
     vLight = light;
+    vWater = waterOver(light);
     vHaze = hazeOver((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -46,16 +50,18 @@ const solidShader = /* glsl */ `
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
+  varying vec4 vWater;
   centroid varying vec2 vAt;
   uniform vec3 hazeColor;
 
   ${PICTURE}
   ${LIT}
+  ${UNDER_WATER}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    vec3 near = lit(shown.rgb * vColor, vLight);
+    vec3 near = underWater(lit(shown.rgb * vColor, vLight), vWater);
     gl_FragColor = vec4(mix(near, hazeColor, vHaze), 1.0);
   }
 `;
@@ -65,15 +71,17 @@ const clearShader = /* glsl */ `
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
+  varying vec4 vWater;
   centroid varying vec2 vAt;
   uniform vec3 hazeColor;
 
   ${PICTURE}
   ${LIT}
+  ${UNDER_WATER}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
-    vec3 near = lit(shown.rgb * vColor, vLight);
+    vec3 near = underWater(lit(shown.rgb * vColor, vLight), vWater);
     gl_FragColor = vec4(mix(near, hazeColor, vHaze), shown.a);
   }
 `;
