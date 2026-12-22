@@ -47,9 +47,10 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - Resuming a stopped turtle carries on with its job, so that stopping one to look at it loses no work, and `turtles cancel` ends a job for good.
 - A new job is built from parts that other jobs already use, so that only its new step has to be written.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
+- An agent that a person started to run the fleet in a loop may resume a turtle whose job failed once it has fixed the cause, so that the turtle doesn't wait for a person, but never one that a person stopped.
 - The top layer of work is called a goal, since the name "order" was unclear.
 - A goal names the jobs that are left each time a turtle is idle, instead of listing all of them once for the control server to tick off, so that it can react to what changes, such as low fuel.
-- A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until a person resumes it, while one that lost its connection carries on by itself.
+- A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until someone resumes it, while one that lost its connection carries on by itself.
 - Every failed job stays on record, even when its second try works.
 - For now the GUI only watches, stops, and resumes turtles, so that the command line tool is the one way to command them.
 - One button in the GUI both stops and resumes a turtle, so that a stop is undone with a second click in the same place.
