@@ -519,11 +519,11 @@ export class LightAround {
     );
   }
 
-  /** Whether the block in a place gives light. */
-  glowsAt({ x, y, z }: Position): boolean {
+  /** How much light the block in a place gives, from 0 to 15. */
+  glowAt({ x, y, z }: Position): number {
     const kinds = this.sectionWith(x, y, z)?.kinds;
     const kind = kinds?.[placeOf({ x, y, z })] ?? 0;
-    return (this.kinds.gives[kind] ?? 0) > 0;
+    return this.kinds.gives[kind] ?? 0;
   }
 
   /** What would come into a place from around it. */

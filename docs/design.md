@@ -43,7 +43,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
   It can't tell the GUI from another program on that computer, so an answer, a request, or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
-  It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
+  It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode with a shader pack.
   Pipes and cables reach toward others of their kind.
   Those of Refined Storage, Applied Energistics 2, and Integrated Dynamics also reach toward their own mod's machines, and XNet's toward whatever their state names.
   None other reaches toward a machine or a chest, since a turtle can't see what a pipe has joined there.
@@ -59,17 +59,22 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
   Under the horizon the background never shows the sky, so that no daylight shines through rock that no turtle has seen.
-  It is dark underground, and from above sea level nearly the blue of the known sea, whose edge can still be made out.
+  It is dark underground, and from above sea level the sea goes on to the horizon as its known part looks, so that only from high up its edge can still be made out.
   Blocks are lit by the game's own rules: a lamp's light loses a level with each block, and daylight falls straight down and then spreads the same way.
   Water, leaves, slabs, and stairs stop as much of it as in the game, and each corner of a block takes the average of the places around it.
   A turtle can't measure light, so all of it is worked out from the blocks on the map, and a place outdoors that no turtle has looked at counts as open sky.
-  Two things differ from the game: a place without light is only a little darker, so that every ore in a tunnel still shows, and lamps light what is around them in a warm color.
+  Two things differ from the game in a mine: a place without light is only a little darker, so that every ore in a tunnel still shows, and lamps light what is around them in a warm color.
   How much light a block gives comes from the game's code, and for a block of a mod from its state, or from its name if that says it is a lantern or a torch.
   A few blocks of mods that say it in neither are listed by hand.
   Far away over the sea it turns lighter and then into haze, so that the sea doesn't end at a hard edge where nobody has looked further.
   The haze lies low, so it hides hardly anything that is seen from above, and there is none underground.
   Above sea level it is always the same afternoon, with the game's own sun and clouds.
   The sun stands in the west southwest, where the game never has it, so that the usual view from the southeast sees one side of a block lit and another in the shade.
+  Everything outdoors throws a shadow in it except turtles, since every move of one would draw all shadows again.
+  From above, the sea mirrors the sky and what stands over it, and its waves gather light on the sea floor.
+  Whatever gives light has a soft glow around it.
+  A dry place more than 4 blocks under sea level has neither sun nor shade, so that daylight in a shaft never makes a mine darker.
+  Shadows are drawn again only after a change outdoors or once the view has moved far, and waves move on only while the map draws for another reason.
   The clouds have the game's height, size, and shades, and fade out wherever they would stand between the eye and the map.
   They drift only while the map draws for another reason, and go on from where they were after a pause.
   Seen from above, what lies under water turns bluer and dimmer with each block of water over it, except by a lamp, so that the depth of the sea shows.

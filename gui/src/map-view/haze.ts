@@ -25,7 +25,7 @@ export const HAZE_OVER = /* glsl */ `
   const float HAZE_DISTANCE = 260.0;
 
   float hazeOver(vec3 fromEye) {
-    if (isInWater) return smoothstep(-8.0, 96.0, length(fromEye));
+    if (isInWater) return smoothstep(0.0, 96.0, length(fromEye));
     float eye = cameraPosition.y - SEA;
     float end = eye + fromEye.y;
     float low = max(min(eye, end), 0.0);

@@ -14,26 +14,24 @@ const NO_TILE = [0, 0, 0, 0];
 
 export function sunUniforms(sky: PackIndex["sky"]) {
   return {
-    towardSun: { value: TOWARD_SUN },
     sunTile: { value: sky ? tileAsVec4(sky.sun) : NO_TILE },
   };
 }
 
 /**
- * GLSL for what the sun adds to the sky in some direction. It needs PICTURE and
- * the uniforms from `sunUniforms`.
+ * GLSL for what the sun adds to the sky in some direction. It needs PICTURE,
+ * SUN_AT, and the uniforms from `sunUniforms`.
  */
 export const SUN = /* glsl */ `
-  uniform vec3 towardSun;
   uniform vec4 sunTile;
 
   // Half as wide as the game's picture of it, seen from one block away.
   const float SUN_REACH = 0.3;
 
   vec3 sunIn(vec3 toward) {
-    vec3 right = normalize(cross(towardSun, vec3(0.0, 1.0, 0.0)));
-    vec3 up = cross(right, towardSun);
-    float ahead = max(dot(toward, towardSun), 0.001);
+    vec3 right = normalize(cross(TOWARD_SUN, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, TOWARD_SUN);
+    float ahead = max(dot(toward, TOWARD_SUN), 0.001);
     vec2 off = vec2(dot(toward, right), -dot(toward, up)) / ahead / SUN_REACH;
     vec3 shown = picture(sunTile, off * 0.5 + 0.5).rgb;
     bool isSun = sunTile.z > 0.0 && max(abs(off.x), abs(off.y)) < 1.0;

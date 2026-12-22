@@ -62,7 +62,9 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - The map stays up to date through a spare turtle's scans, since a large placed scanner could freeze the game.
 - One button in the GUI both stops and resumes a turtle, so that a stop is undone with a second click in the same place.
 - The GUI follows the control server through a WebSocket, so that the stop button works however many tabs are open, since a browser allows one address six requests at a time and an event stream would hold one for each tab.
-- The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.
+- The map draws blocks with the game's own textures, so that a player knows each one at a glance.
+- It looks like Minecraft's spectator mode with a shader pack, with shadows, a sea that mirrors, and a glow around lamps, since that looks better than the game alone and still draws fast.
+- No look may make an ore or a turtle harder to find, so a mine gets neither sun nor shade, and a place without light is hardly darker than one with it.
 - Ore in a tunnel's ceiling shows only from below, as it does in spectator mode.
 - The dark walls where no turtle has looked are solid, so that a tunnel looks like one from inside, as rock does in spectator mode.
 - A turtle's height stands beside its name on the map, so that one look tells which of a mine's levels it is on.

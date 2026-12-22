@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Mesh, Vector3 } from "three";
+import { Frustum, type Mesh, PerspectiveCamera, Vector3 } from "three";
 import { BlockShapes } from "../block-shapes.ts";
 import { NO_PACK, type PackIndex } from "../pack-index.ts";
 import { SeenWorld } from "../seen-world.ts";
 import { CLEAR, plainBox, WHOLE_BLOCK } from "../shape.ts";
-import type { Position } from "../world.ts";
+import { type Position, plus, SIDES } from "../world.ts";
 import { asSeen, BlockFaces } from "./block-faces.ts";
 import { FaceBuilder } from "./faces.ts";
 import { SheetPictures } from "./sheet-picture.ts";
+import { SunShadows } from "./sun-shadows.ts";
 
 const PACK: PackIndex = {
   ...NO_PACK,
@@ -29,7 +30,7 @@ const TUNNEL: Position = { x: 900, y: -53, z: 40 };
 function emptyMap(): { seen: SeenWorld; faces: BlockFaces } {
   const seen = new SeenWorld();
   const shapes = new BlockShapes(PACK);
-  const passes = [asSeen(new SheetPictures([], []))];
+  const passes = [asSeen(new SheetPictures([], []), new SunShadows().uniforms)];
   return { seen, faces: new BlockFaces(seen, shapes, passes) };
 }
 
@@ -62,6 +63,57 @@ test("a mesh holds the faces of its own blocks, also beside other meshes", () =>
     const { array } = geometry.getAttribute("color");
     assert.deepEqual(array, new Float32Array(color));
   }
+});
+
+test("only what gives light glows, by how much it gives, and nothing white", () => {
+  const glowOf = (name: string) => {
+    const { seen, faces } = emptyMap();
+    seen.see(TUNNEL, { name, state: {} });
+    faces.changed(TUNNEL);
+    for (const side of SIDES) {
+      seen.see(plus(TUNNEL, side), null);
+      faces.changed(plus(TUNNEL, side));
+    }
+    faces.refresh();
+    const meshes = faces.object.children as Mesh[];
+    return Math.max(
+      ...meshes.flatMap(({ geometry }) => [
+        ...geometry.getAttribute("glow").array,
+      ]),
+    );
+  };
+  assert.deepEqual(glowOf("minecraft:lantern"), 1);
+  assert.deepEqual(glowOf("minecraft:magma_block"), Math.fround(0.2));
+  assert.deepEqual(glowOf("minecraft:white_wool"), 0);
+  assert.deepEqual(glowOf("minecraft:quartz_block"), 0);
+});
+
+test("a glow is drawn only with something in view that gives light", () => {
+  const { seen, faces } = emptyMap();
+  const see = (cell: Position, sight: typeof STONE | null) => {
+    seen.see(cell, sight);
+    faces.changed(cell);
+    faces.refresh();
+  };
+  const camera = new PerspectiveCamera(70, 1, 0.1, 1000);
+  camera.position.set(900, -53, 60);
+  const isAny = () => {
+    faces.object.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    const { projectionMatrix, matrixWorldInverse } = camera;
+    const toView = projectionMatrix.clone().multiply(matrixWorldInverse);
+    return faces.hasGlowIn(new Frustum().setFromProjectionMatrix(toView));
+  };
+  for (const side of SIDES) see(plus(TUNNEL, side), null);
+  see(TUNNEL, STONE);
+  assert.equal(isAny(), false);
+  see(TUNNEL, LANTERN);
+  assert.equal(isAny(), true);
+  camera.rotation.y = Math.PI;
+  assert.equal(isAny(), false);
+  camera.rotation.y = 0;
+  see(TUNNEL, null);
+  assert.equal(isAny(), false);
 });
 
 test("a lamp lights the meshes around it as if it had always been there", () => {

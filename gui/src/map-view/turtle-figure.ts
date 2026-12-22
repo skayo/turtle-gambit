@@ -18,6 +18,7 @@ import type { Facing, Position } from "../world.ts";
 import { ORDER } from "./draw-order.ts";
 import { MOST_LIGHT } from "./light-kinds.ts";
 import { LIGHTING, LIT } from "./lighting.ts";
+import { MIRRORED } from "./mirror.ts";
 import { progressOf } from "./motion.ts";
 import type { Light } from "./seen-light.ts";
 import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
@@ -139,6 +140,7 @@ export class TurtleFigure {
       defines: IN_SIGHT,
       ...MARKS_IN_SIGHT,
     });
+    inSight.layers.enable(MIRRORED);
     const hidden = layerOf({ ...picture, defines: HIDDEN, ...MARKS_HIDDEN });
     this.line = layerOf({
       uniforms: { size },

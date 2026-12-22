@@ -9,14 +9,18 @@ import { NOT_PLACED, NOT_SEEN } from "../words.ts";
 import type { Preview, WorkLeft } from "../work-left.ts";
 import { keyOf, type Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
-import { asSeen, BlockFaces } from "./block-faces.ts";
+import { asGlow, asSeen, asShadow, BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
 import { ChunkBorders, chunkOf } from "./chunk-borders.ts";
 import { FlightKeys } from "./flight-keys.ts";
+import { Mirror } from "./mirror.ts";
 import { isMotionReduced } from "./motion.ts";
+import { Ripples } from "./ripples.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 import { type ShownTurtle, ShownTurtles } from "./shown-turtles.ts";
 import { ShownWork } from "./shown-work.ts";
+import { SoftGlow } from "./soft-glow.ts";
+import { SunShadows } from "./sun-shadows.ts";
 import { type Box, type Size, Viewpoint } from "./viewpoint.ts";
 import { isUnderWater } from "./water.ts";
 
@@ -52,6 +56,10 @@ export class MapView {
   private readonly backdrop: Backdrop;
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
+  private readonly shadows = new SunShadows();
+  private readonly mirror = new Mirror();
+  private readonly ripples = new Ripples();
+  private readonly glow = new SoftGlow();
   private readonly work: ShownWork;
   private readonly outline = new BlockOutline(POINTED_AT);
   private readonly selectedOutline = new BlockOutline(SELECTED);
@@ -95,9 +103,19 @@ export class MapView {
     this.seen = seen;
     this.textures = textures;
     this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
-    this.backdrop = new Backdrop(textures.sky, this.pictures);
+    const { pictures } = this;
+    const outdoors = {
+      ...this.shadows.uniforms,
+      ...this.mirror.uniforms,
+      ...this.ripples.uniforms,
+    };
+    this.backdrop = new Backdrop(textures.sky, pictures, outdoors);
     const blocks = { blockAt: (position: Position) => this.blockAt(position) };
-    const passes = [asSeen(this.pictures)];
+    const passes = [
+      asSeen(pictures, outdoors),
+      asShadow(pictures),
+      asGlow(pictures),
+    ];
     this.faces = new BlockFaces(blocks, textures.shapes, passes);
     this.work = new ShownWork(textures.shapes, this.pictures);
     this.turtles = new ShownTurtles(textures, this.pictures, onOpen, () =>
@@ -107,6 +125,7 @@ export class MapView {
     this.scene.add(
       this.backdrop.object,
       this.faces.object,
+      this.glow.object,
       this.work.object,
       this.outline.object,
       this.selectedOutline.object,
@@ -447,6 +466,9 @@ export class MapView {
     this.borders.around(view.middle);
     this.nameWhatIsPointedAt();
     this.pictures.showAt(shownAt);
+    this.drawShadows();
+    this.drawGlow();
+    this.drawWater(shownAt);
     this.renderer.render(this.scene, camera);
     const { inView } = view;
     const isTurtleMoving = moving.some(
@@ -454,6 +476,29 @@ export class MapView {
     );
     if (isTurtleMoving || isViewMoving) this.requestFrame();
     else this.keepPicturesMoving(inView, now);
+  }
+
+  private drawShadows(): void {
+    const { renderer, faces, view } = this;
+    this.shadows.refresh(
+      renderer,
+      faces.object,
+      view.camera.position,
+      view.middle,
+      faces.changesOutdoors,
+    );
+  }
+
+  private drawGlow(): void {
+    const { renderer, faces } = this;
+    const { camera, inView } = this.view;
+    const isAny = faces.hasGlowIn(inView);
+    this.glow.refresh(renderer, faces.object, camera, isAny);
+  }
+
+  private drawWater(now: number): void {
+    this.ripples.moveTo(now);
+    this.mirror.refresh(this.renderer, this.scene, this.view.camera);
   }
 
   /** Draws again once a picture in view changes, and never if none does. */

@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import { type BlockShapes, isFlush, type Shape } from "../block-shapes.ts";
 import { liquidFaces } from "../liquids.ts";
 import { joinedUp } from "../seamless.ts";
@@ -16,6 +17,7 @@ import {
   WHOLE_BLOCK,
 } from "../shape.ts";
 import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
+import { MOST_LIGHT } from "./light-kinds.ts";
 import type { LightAround } from "./seen-light.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 import {
@@ -46,6 +48,10 @@ export type Faces = {
    * how many blocks of water stand over the place in front.
    */
   light: number[];
+  /** Which way it faces, or 0, 0, 0 if it's as bright from any side. */
+  facing: number[];
+  /** How much light its block gives, from 0 to 1. */
+  glow: number[];
   /** The corners of every triangle. */
   triangles: Record<Kind, number[]>;
   /** The animations among the pictures. */
@@ -62,6 +68,7 @@ export const SHADE: Record<Direction, number> = {
   west: 0.6,
 };
 const LIGHT_PAST_A_BLOCK = 0.2;
+const NO_WAY: Point = [0, 0, 0];
 
 const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
   ...quad,
@@ -172,6 +179,8 @@ export class FaceBuilder {
       tile: [],
       color: [],
       light: this.lightOf(shown),
+      facing: [],
+      glow: [],
       triangles: { solid: [], clear: [] },
       moving: new Set(),
     };
@@ -186,7 +195,7 @@ export class FaceBuilder {
   lightOf(shown: readonly Shown[]): number[] {
     const list: number[] = [];
     for (const [quad, cell] of shown) {
-      const glows = this.light?.glowsAt(cell);
+      const glows = this.glowAt(cell) > 0;
       for (const [lamps, sky, water] of this.lightOn(quad, cell)) {
         list.push(glows ? 1 : lamps, sky, water);
       }
@@ -245,6 +254,8 @@ export class FaceBuilder {
     const [, , , , moving] = quad.tile;
     if (moving !== undefined) faces.moving.add(moving);
     const shades = this.shadesOn(quad, cell);
+    const facing = quad.isEvenlyLit ? NO_WAY : wayOf(quad);
+    const glow = this.glowAt(cell) / MOST_LIGHT;
     quad.corners.forEach(([x, y, z], i) => {
       const shade = shades[i] ?? 1;
       faces.position.push(
@@ -255,6 +266,8 @@ export class FaceBuilder {
       faces.uv.push(...(quad.uv[i] ?? []));
       faces.tile.push(...tileAsVec4(quad.tile));
       faces.color.push(...quad.color.map((channel) => channel * shade));
+      faces.facing.push(...facing);
+      faces.glow.push(glow);
     });
 
     // Cut along the brighter diagonal, so a dark corner shades evenly.
@@ -272,7 +285,11 @@ export class FaceBuilder {
 
   /** Whether no corner of a face is darker, as on what gives light itself. */
   private isEven(quad: Quad, cell: Position): boolean {
-    return Boolean(quad.staysBright || this.light?.glowsAt(cell));
+    return Boolean(quad.staysBright) || this.glowAt(cell) > 0;
+  }
+
+  private glowAt(cell: Position): number {
+    return this.light?.glowAt(cell) ?? 0;
   }
 
   // The game's soft corners: that of a cell is as bright as the average of the
@@ -318,4 +335,12 @@ export class FaceBuilder {
     const isOpen = !this.isSolid(cell, false);
     return cell.y >= SEA_LEVEL && isOpen && !this.isSolid(plus(cell, UP), true);
   }
+}
+
+/** Which way a face faces, straight out of it. */
+function wayOf({ corners }: Quad): Point {
+  const [a, b, c, d] = corners.map((corner) => new Vector3(...corner));
+  if (!a || !b || !c || !d) return NO_WAY;
+  const { x, y, z } = c.sub(a).cross(d.sub(b)).normalize();
+  return [x, y, z];
 }

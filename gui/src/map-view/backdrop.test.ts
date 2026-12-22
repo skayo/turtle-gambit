@@ -11,7 +11,7 @@ const SKY = { sun: [0, 0, 2, 0], clouds: ["# ", "  "] } as const;
 const MAP = new Box3(new Vector3(0, 0, 0), new Vector3(1, 1, 1));
 
 function surrounded(y: number, sky?: typeof SKY, isInWater = false): Backdrop {
-  const backdrop = new Backdrop(sky, new SheetPictures([], []));
+  const backdrop = new Backdrop(sky, new SheetPictures([], []), {});
   backdrop.surround(new Vector3(0, y, 0), 0, MAP, isInWater);
   return backdrop;
 }

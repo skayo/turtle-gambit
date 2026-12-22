@@ -7,6 +7,8 @@ export const ORDER = {
   cloudsAbove: -1,
   /** Water and glass. */
   clearBlocks: 0,
+  /** Around lamps, over every block but nothing that people put on the map. */
+  glow: 1,
   toDig: 1,
   /** How near each planned block is, so that none shows through another. */
   nearestPlanned: 2,

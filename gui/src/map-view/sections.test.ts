@@ -11,6 +11,8 @@ const NO_FACES: Faces = {
   tile: [],
   color: [],
   light: [],
+  facing: [],
+  glow: [],
   triangles: { solid: [], clear: [] },
   moving: new Set(),
 };
@@ -171,4 +173,66 @@ test("nearer sections are drawn later in their pass, and never in the next", () 
     drawnFrom(9).map(([, x]) => x),
     [32, 16, 0, 32, 16, 0],
   );
+});
+
+const IN_SKY = [0, 1, 0];
+
+/** Sections with a pass for shadows, each lit as this says by its origin. */
+function sectionsLit(lightAt: Record<string, number[]>) {
+  const facesIn = (origin: Position) => {
+    return { ...NO_FACES, light: lightAt[keyOf(origin)] ?? [1, 0, 0] };
+  };
+  const look = { materials: [new ShaderMaterial()], order: 0 };
+  const sections = new Sections(
+    facesIn,
+    [look, { ...look, layers: [1], isOnlyOutdoors: true }],
+    (origin) => facesIn(origin).light,
+  );
+  const throwing = () =>
+    sections.object.children
+      .filter((mesh) => mesh.visible && mesh.layers.isEnabled(1))
+      .map(({ position: { x, y, z } }) => keyOf({ x, y, z }))
+      .toSorted();
+  return { sections, throwing };
+}
+
+test("nothing in a mine throws a shadow, also where daylight falls into it", () => {
+  const { sections, throwing } = sectionsLit({
+    "0,64,0": IN_SKY,
+    "0,48,0": IN_SKY,
+    "0,32,0": IN_SKY, // in a shaft
+    "16,32,0": [0, 0.4, 9], // on the sea floor
+    "16,-16,0": [0, 0, 3], // in a cave with water in it
+  });
+  sections.cover({ low: at(0, -16, 0), high: at(31, 79, 15) });
+  sections.refresh();
+  assert.deepEqual(throwing(), ["0,48,0", "0,64,0", "16,32,0"]);
+});
+
+test("only a change outdoors is one for the shadows", () => {
+  const lightAt: Record<string, number[]> = { "16,64,0": IN_SKY };
+  const { sections, throwing } = sectionsLit(lightAt);
+  const refresh = () => {
+    const before = sections.changesOutdoors;
+    sections.refresh();
+    return sections.changesOutdoors - before;
+  };
+  const cave = at(5, 70);
+  sections.cover({ low: at(0, 64), high: at(31, 64) });
+  assert.equal(refresh(), 1);
+  sections.changed(cave);
+  assert.equal(refresh(), 0);
+  sections.lightChanged({ low: cave, high: cave });
+  assert.equal(refresh(), 0);
+  sections.changed(at(24, 70));
+  assert.equal(refresh(), 1);
+
+  lightAt["0,64,0"] = IN_SKY; // something opened the cave
+  sections.lightChanged({ low: cave, high: cave });
+  assert.equal(refresh(), 1);
+  assert.deepEqual(throwing(), ["0,64,0", "16,64,0"]);
+  delete lightAt["0,64,0"];
+  sections.changed(cave);
+  assert.equal(refresh(), 1);
+  assert.deepEqual(throwing(), ["16,64,0"]);
 });

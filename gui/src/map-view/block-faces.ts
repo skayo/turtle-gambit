@@ -1,4 +1,11 @@
-import { type Frustum, type Group, ShaderMaterial, type Vector3 } from "three";
+import {
+  DoubleSide,
+  type Frustum,
+  type Group,
+  type IUniform,
+  ShaderMaterial,
+  type Vector3,
+} from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
 import { CLEAR, type Quad } from "../shape.ts";
@@ -7,11 +14,15 @@ import { ORDER } from "./draw-order.ts";
 import { FaceBuilder, type Shown } from "./faces.ts";
 import { HAZE, HAZE_OVER } from "./haze.ts";
 import { placeOf } from "./light-sections.ts";
-import { LIGHTING, LIT } from "./lighting.ts";
+import { LIGHTING, LIT, SUNLIT } from "./lighting.ts";
+import { MIRRORED, MIRRORING } from "./mirror.ts";
 import { cellsAlong, distanceAlong } from "./ray.ts";
+import { RIPPLES } from "./ripples.ts";
 import { originOf, type Pass, SECTION, Sections } from "./sections.ts";
 import { type Light, SeenLight } from "./seen-light.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
+import { GLOWS } from "./soft-glow.ts";
+import { SUN_AT, THROWS_SHADOW } from "./sun-shadows.ts";
 import { UNDER_WATER } from "./water.ts";
 
 // A face's light depends on the place in front of it, and on what's over that.
@@ -23,12 +34,14 @@ export const vertexShader = /* glsl */ `
   attribute vec4 tile;
   attribute vec3 color;
   attribute vec3 light;
+  attribute vec3 facing;
   flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
   varying vec4 vWater;
   varying vec3 vPlace;
+  flat varying vec3 vFacing;
   // Read inside the face, or the edge of a chest shows what's beside its piece.
   centroid varying vec2 vAt;
 
@@ -39,54 +52,124 @@ export const vertexShader = /* glsl */ `
     vTile = tile;
     vColor = color;
     vLight = light;
-    vWater = waterOver(light, isInWater);
     vPlace = (modelMatrix * vec4(position, 1.0)).xyz;
+    vWater = waterOver(light, isInWater ? 0.0 : cameraPosition.y - vPlace.y);
+    vFacing = facing;
     vHaze = hazeOver(vPlace - cameraPosition);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const solidShader = /* glsl */ `
+const shaderStart = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec3 vLight;
   varying float vHaze;
   varying vec4 vWater;
   varying vec3 vPlace;
+  flat varying vec3 vFacing;
   centroid varying vec2 vAt;
   uniform vec3 hazeColor;
 
   ${PICTURE}
   ${LIT}
+  ${SUN_AT}
+  ${RIPPLES}
+  ${SUNLIT}
   ${UNDER_WATER}
+
+  vec3 shownIn(vec3 color) {
+    vec3 inLight = sunlit(color, vLight, vPlace, vFacing);
+    return mix(underWater(inLight, vWater), hazeColor, vHaze);
+  }
+`;
+
+const solidShader = /* glsl */ `
+  ${shaderStart}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    vec3 near = underWater(lit(shown.rgb * vColor, vLight, vPlace.y), vWater);
-    gl_FragColor = vec4(mix(near, hazeColor, vHaze), 1.0);
+    gl_FragColor = vec4(shownIn(shown.rgb * vColor), 1.0);
   }
 `;
 
 const clearShader = /* glsl */ `
-  flat varying vec4 vTile;
-  varying vec3 vColor;
-  varying vec3 vLight;
-  varying float vHaze;
-  varying vec4 vWater;
-  varying vec3 vPlace;
-  centroid varying vec2 vAt;
-  uniform vec3 hazeColor;
+  ${shaderStart}
 
-  ${PICTURE}
-  ${LIT}
-  ${UNDER_WATER}
+  ${MIRRORING}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
-    vec3 near = underWater(lit(shown.rgb * vColor, vLight, vPlace.y), vWater);
-    gl_FragColor = vec4(mix(near, hazeColor, vHaze), shown.a);
+    if (isSea(vPlace, vFacing)) {
+      vec4 water = mirroring(shown.a, vLight, vPlace);
+      gl_FragColor = vec4(mix(water.rgb, hazeColor, vHaze), water.a);
+      return;
+    }
+    gl_FragColor = vec4(shownIn(shown.rgb * vColor), shown.a);
+  }
+`;
+
+const shadowVertexShader = /* glsl */ `
+  attribute vec4 tile;
+  flat varying vec4 vTile;
+  varying vec2 vAt;
+
+  void main() {
+    vTile = tile;
+    vAt = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const shadowShader = /* glsl */ `
+  flat varying vec4 vTile;
+  varying vec2 vAt;
+
+  ${PICTURE}
+
+  void main() {
+    if (picture(vTile, vAt).a < 0.5) discard;
+    gl_FragColor = vec4(1.0);
+  }
+`;
+
+const glowVertexShader = /* glsl */ `
+  attribute vec4 tile;
+  attribute float glow;
+  flat varying vec4 vTile;
+  flat varying float vGlow;
+  varying float vHaze;
+  varying vec2 vAt;
+
+  ${HAZE_OVER}
+
+  void main() {
+    vTile = tile;
+    vGlow = glow;
+    vAt = uv;
+    vHaze = hazeOver((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const glowShader = /* glsl */ `
+  flat varying vec4 vTile;
+  flat varying float vGlow;
+  varying float vHaze;
+  varying vec2 vAt;
+
+  ${PICTURE}
+
+  void main() {
+    vec4 shown = picture(vTile, vAt);
+    if (shown.a < 0.5) discard;
+    // A lantern's flame glows, and not the iron around it. A flame that's nearly
+    // white would make a glow without a color.
+    float bright = max(shown.r, max(shown.g, shown.b));
+    vec3 color = shown.rgb * shown.rgb * bright;
+    gl_FragColor = vec4(color * vGlow * (1.0 - vHaze), 1.0);
   }
 `;
 
@@ -115,10 +198,16 @@ class SightsAround {
   }
 }
 
-/** How the blocks look that turtles have seen. */
-export function asSeen({ uniforms }: SheetPictures): Pass {
+/**
+ * How the blocks look that turtles have seen. `outdoors` holds the uniforms of
+ * SunShadows, Mirror, and Ripples.
+ */
+export function asSeen(
+  { uniforms }: SheetPictures,
+  outdoors: Record<string, IUniform>,
+): Pass {
   const picture = {
-    uniforms: { ...uniforms, ...LIGHTING, ...HAZE },
+    uniforms: { ...uniforms, ...LIGHTING, ...HAZE, ...outdoors },
     vertexShader,
   };
   const solid = new ShaderMaterial({ ...picture, fragmentShader: solidShader });
@@ -128,7 +217,41 @@ export function asSeen({ uniforms }: SheetPictures): Pass {
     transparent: true,
     depthWrite: false,
   });
-  return { materials: [solid, clear], order: ORDER.clearBlocks, isLit: true };
+  return {
+    materials: [solid, clear],
+    order: ORDER.clearBlocks,
+    isLit: true,
+    layers: [0, MIRRORED],
+  };
+}
+
+/** What throws a shadow in the sun, for a camera on that layer. */
+export function asShadow({ uniforms }: SheetPictures): Pass {
+  const thrown = new ShaderMaterial({
+    uniforms,
+    vertexShader: shadowVertexShader,
+    fragmentShader: shadowShader,
+    side: DoubleSide, // a wall may show only its side away from the sun
+    colorWrite: false,
+  });
+  const none = new ShaderMaterial({ visible: false });
+  return {
+    materials: [thrown, none],
+    order: 0,
+    layers: [THROWS_SHADOW],
+    isOnlyOutdoors: true,
+  };
+}
+
+/** Only what gives light, with all else black, for a camera on that layer. */
+export function asGlow({ uniforms }: SheetPictures): Pass {
+  const glowing = new ShaderMaterial({
+    uniforms: { ...uniforms, ...HAZE },
+    vertexShader: glowVertexShader,
+    fragmentShader: glowShader,
+  });
+  const none = new ShaderMaterial({ visible: false });
+  return { materials: [glowing, none], order: 0, layers: [GLOWS] };
 }
 
 /** The blocks on the map as spectator mode draws them. */
@@ -172,6 +295,11 @@ export class BlockFaces {
     return this.sections.object;
   }
 
+  /** How often something has changed so far that may throw a shadow in the sun. */
+  get changesOutdoors(): number {
+    return this.sections.changesOutdoors;
+  }
+
   changed(position: Position): void {
     const section = keyOf(originOf(position));
     const cells = this.cells.get(section) ?? new Map<number, Position>();
@@ -195,6 +323,11 @@ export class BlockFaces {
       this.sections.lightChanged(region);
     }
     this.sections.refresh(eye);
+  }
+
+  /** Whether any block in view may give light. */
+  hasGlowIn(view: Frustum): boolean {
+    return this.sections.hasGlowIn(view);
   }
 
   /** The animations on the blocks in view, which must be drawn already. */

@@ -1,10 +1,12 @@
 import { Color, type Vector3 } from "three";
 import type { BlockShapes } from "../block-shapes.ts";
 import type { SeenWorld, Sight } from "../seen-world.ts";
-import { plus, UP } from "../world.ts";
+import { plus, SEA_LEVEL, UP } from "../world.ts";
 
 /** How high water stands in its block where there's none above it. */
 export const SURFACE = 8 / 9;
+/** The same for the sea, as a height on the map. */
+export const SEA_SURFACE = SEA_LEVEL - 1.5 + SURFACE;
 
 /** What shows in the sea where it goes on past what anybody has seen. */
 export const UNSEEN_WATER = [0.05, 0.14, 0.34] as const;
@@ -37,9 +39,9 @@ export function isUnderWater(
  * GLSL for a color under so many blocks of water, which takes the red out of
  * daylight first and adds a blue of its own. By a lamp there's less of both, and
  * it comes to an end, so that rock and ore on a deep floor can still be told apart.
- * An eye under water has only the fog between itself and what it sees, as in the
- * game.
- * `waterOver` reads the light of a corner, so that pixels have less to do.
+ * `waterOver` reads the light of a corner, so that pixels have less to do. Of the
+ * water over that, the eye only looks through what's below itself, and through
+ * none if it's in the water too, where there's fog instead, as in the game.
  */
 export const UNDER_WATER = /* glsl */ `
   const vec3 DEEP_WATER = vec3(0.04, 0.12, 0.3);
@@ -47,9 +49,9 @@ export const UNDER_WATER = /* glsl */ `
   const float BLUE_A_BLOCK = 0.05;
   const float MOST_BLOCKS = 5.0;
 
-  vec4 waterOver(vec3 light, bool isInWater) {
-    if (isInWater) return vec4(1.0, 1.0, 1.0, 0.0);
-    float deep = MOST_BLOCKS * (1.0 - exp(-light.z / MOST_BLOCKS));
+  vec4 waterOver(vec3 light, float eyeOver) {
+    float between = clamp(eyeOver, 0.0, light.z);
+    float deep = MOST_BLOCKS * (1.0 - exp(-between / MOST_BLOCKS));
     float dim = deep * (1.0 - light.x);
     return vec4(exp(-dim * LOST_A_BLOCK), 1.0 - exp(-dim * BLUE_A_BLOCK));
   }

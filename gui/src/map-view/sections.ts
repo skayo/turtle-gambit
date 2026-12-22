@@ -12,6 +12,7 @@ import type { Region } from "../region.ts";
 import { keyOf, type Position, plus } from "../world.ts";
 import { ClearFaces } from "./clear-faces.ts";
 import { type Faces, KINDS } from "./faces.ts";
+import { isOutdoors } from "./lighting.ts";
 
 export const SECTION = 16;
 const MIDDLE = new Vector3(SECTION / 2, SECTION / 2, SECTION / 2);
@@ -23,6 +24,10 @@ export type Pass = {
   readonly order: number;
   /** Whether it shows how bright each place is. */
   readonly isLit?: true;
+  /** Which cameras see it, if it's not only the view's own. */
+  readonly layers?: readonly number[];
+  /** Whether it leaves out the sections where nothing is outdoors. */
+  readonly isOnlyOutdoors?: true;
 };
 
 type Section = {
@@ -30,6 +35,8 @@ type Section = {
   readonly meshes: readonly Mesh<BufferGeometry, ShaderMaterial[]>[];
   moving: ReadonlySet<number>;
   clear: ClearFaces | undefined;
+  isOutdoors: boolean;
+  hasGlow: boolean;
 };
 
 /**
@@ -47,6 +54,7 @@ export class Sections {
   private readonly outdated = new Set<Section>();
   /** Those whose light changed. */
   private readonly relit = new Set<Section>();
+  private outdoorChanges = 0;
 
   /**
    * A section's faces are measured from its origin, the lowest corner. `lightIn`
@@ -60,6 +68,11 @@ export class Sections {
     this.facesIn = facesIn;
     this.lightIn = lightIn;
     this.passes = passes;
+  }
+
+  /** How often a section has changed so far with something outdoors in it. */
+  get changesOutdoors(): number {
+    return this.outdoorChanges;
   }
 
   /** Has every section drawn from now on that a region reaches into. */
@@ -96,13 +109,17 @@ export class Sections {
         mesh.geometry = geometry;
       }
       section.moving = faces.moving;
+      section.hasGlow = faces.glow.some((glow) => glow > 0);
       section.clear = new ClearFaces(faces);
+      this.noteDaylight(section, faces.light);
     }
     for (const section of this.relit) {
       const light = section.meshes[0]?.geometry.getAttribute("light");
       if (this.outdated.has(section) || !light) continue;
-      (light.array as Float32Array).set(this.lightIn(section.origin));
+      const levels = this.lightIn(section.origin);
+      (light.array as Float32Array).set(levels);
       light.needsUpdate = true;
+      this.noteDaylight(section, levels);
     }
     this.outdated.clear();
     this.relit.clear();
@@ -119,6 +136,14 @@ export class Sections {
       for (const animation of section.moving) moving.add(animation);
     }
     return moving;
+  }
+
+  /** Whether anything in view may give light. */
+  hasGlowIn(view: Frustum): boolean {
+    return [...this.sections.values()].some(
+      ({ hasGlow, meshes: [mesh] }) =>
+        hasGlow && mesh !== undefined && view.intersectsObject(mesh),
+    );
   }
 
   /** Gives back what the meshes take up, once they're off the map. */
@@ -138,6 +163,20 @@ export class Sections {
           const section = this.sections.get(keyOf({ x, y, z }));
           if (section) yield section;
         }
+  }
+
+  /** Takes the new `light` of a section, whose faces may have changed as well. */
+  private noteDaylight(section: Section, light: readonly number[]): void {
+    const wasOutdoors = section.isOutdoors;
+    const top = section.origin.y + SECTION;
+    section.isOutdoors = light.some(
+      (sky, i) => i % 3 === 1 && isOutdoors(sky, light[i + 1] ?? 0, top),
+    );
+    if (wasOutdoors || section.isOutdoors) this.outdoorChanges++;
+    section.meshes.forEach((mesh, pass) => {
+      const { isOnlyOutdoors } = this.passes[pass] ?? {};
+      mesh.visible = section.isOutdoors || !isOnlyOutdoors;
+    });
   }
 
   private sort({ origin, meshes, clear }: Section, eye: Vector3): void {
@@ -162,15 +201,24 @@ export class Sections {
     const key = keyOf(origin);
     if (this.sections.has(key)) return;
     const geometry = new BufferGeometry();
-    const meshes = this.passes.map(({ materials, order }) => {
+    const meshes = this.passes.map(({ materials, order, layers = [0] }) => {
       const mesh = new Mesh(geometry, materials);
       mesh.position.set(origin.x, origin.y, origin.z);
       mesh.renderOrder = order;
+      mesh.layers.disableAll();
+      for (const layer of layers) mesh.layers.enable(layer);
       return mesh;
     });
     this.object.add(...meshes);
     const moving = new Set<number>();
-    const section = { origin, meshes, moving, clear: undefined };
+    const section = {
+      origin,
+      meshes,
+      moving,
+      clear: undefined,
+      isOutdoors: false,
+      hasGlow: false,
+    };
     this.sections.set(key, section);
     this.outdated.add(section);
   }
@@ -189,6 +237,8 @@ function geometryOf(faces: Faces) {
   geometry.setAttribute("tile", new Float32BufferAttribute(tile, 4));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
   geometry.setAttribute("light", new Float32BufferAttribute(light, 3));
+  geometry.setAttribute("facing", new Float32BufferAttribute(faces.facing, 3));
+  geometry.setAttribute("glow", new Float32BufferAttribute(faces.glow, 1));
   geometry.setIndex(KINDS.flatMap((kind) => triangles[kind]));
   let start = 0;
   KINDS.forEach((kind, material) => {

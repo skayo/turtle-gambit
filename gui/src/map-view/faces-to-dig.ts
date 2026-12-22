@@ -39,6 +39,8 @@ export function facesToDig(
     tile: [],
     color: [],
     light: [], // it's a sign, and as bright anywhere
+    facing: [],
+    glow: [],
     triangles: { solid: [], clear: [] },
     moving: new Set(),
   };

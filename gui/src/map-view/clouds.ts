@@ -16,6 +16,7 @@ import {
   WHOLE_BLOCK,
 } from "../shape.ts";
 import { ORDER } from "./draw-order.ts";
+import { MIRRORED } from "./mirror.ts";
 
 const PIECE = { across: 12, tall: 4 };
 const LOWEST = 191.83; // a block's middle is at a whole number
@@ -175,6 +176,7 @@ export class Clouds {
     });
     for (const material of [nearest, shown]) {
       const mesh = new Mesh(geometry, material);
+      mesh.layers.enable(MIRRORED);
       mesh.frustumCulled = false; // its shader puts it around the eye
       this.object.add(mesh);
     }
