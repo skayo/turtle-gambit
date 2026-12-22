@@ -122,6 +122,10 @@ class Block(Struct, frozen=True):
         return "minecraft:logs" in self.tags
 
     @property
+    def is_botany_pot(self) -> bool:
+        return self.name.startswith("botanypots:") and self.name.endswith("_pot")
+
+    @property
     def is_ore(self) -> bool:
         return any(tag == "c:ores" or tag.startswith("c:ores/") for tag in self.tags)
 

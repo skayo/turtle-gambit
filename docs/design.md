@@ -141,6 +141,8 @@ Each job's script has a thread of its own, so one that never returns holds up no
 - **State**: each turtle's position, facing, home, fuel, inventory, what it carries on its sides, what it has done in total, and its jobs.
 - **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
   Where a turtle is, it holds what stays there once the turtle has moved on, which is water in the sea and open air elsewhere.
+  What is in a Botany Pot stays in the pot's state when a later look or scan shows only the pot, until another block is there.
+  A pot without `soil` and `seed` in its state is one that no turtle has looked into, and `null` there means that it has none.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
 - **The answers**: what a person said on the page about each job or goal that was only shown, and whether an agent has read it.

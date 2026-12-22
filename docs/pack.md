@@ -14,6 +14,7 @@ A turtle equips each of these like any other upgrade, and its program reaches it
 | Facing | A vanilla compass | `compass` | `getFacing()` returns `north`, `south`, `east`, or `west`. |
 | Position | Player Detector | `player_detector` | `getPlayer(name)` returns a player's coordinates and that player's offset from the turtle. Once the turtle's facing is known, these give the turtle's own coordinates. A real player must be online in the same dimension. |
 | Ore scanning | Geo Scanner | `geo_scanner` | `scanBlocks(radius)` returns every block that is not air in a cube around the turtle. It is free up to radius 8, costs 330 fuel at radius 9 and 5,274 at radius 16, and has a 2 second cooldown. `chunkAnalyze()` counts the ores in the turtle's chunk for free. |
+| What a block holds | Block Reader: 4 iron ingots, 2 blocks of redstone, 1 observer, 1 full wired modem, 1 Peripheral Casing | `block_reader` | `getBlockData()` returns all that the game saves about the block ahead of the turtle, such as the items in it, and takes a tick. It reads no block above or below. |
 | Travel | End Automata Core | `end_automata` | `savePoint(name)` stores where the turtle stands. `warpToPoint(name)` moves it back there from any distance in the same dimension, for fuel equal to the square root of the distance. |
 | Fuel from energy | Weak Automata Core | `weak_automata` | `chargeTurtle()` turns the energy in a held item into fuel, at 575 FE per point of fuel. |
 

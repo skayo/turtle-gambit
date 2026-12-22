@@ -193,6 +193,9 @@ A turtle on the private Minecraft server showed the rest on 2026-12-13.
   To take a chosen item out, a turtle puts a plain chest on another side, calls `pushItems` with that side as the target, and sucks the item out of the plain chest.
 - A furnace takes fuel from a turtle at its side and what to smelt from one above it, and gives the result to one below it.
 - A block that a turtle has just placed is a peripheral from the next tick on.
+- A Botany Pot is a peripheral only to a turtle below it, and shows that one its harvest, not its soil or its seed.
+  A turtle that wears a Block Reader reads them, and how far the plant is, with `getBlockData()`, but only from the pot right ahead of it.
+  This was tried on the private Minecraft server on 2026-12-21, with Botany Pots 21.1.44 and Advanced Peripherals 0.8.2a.
 - A turtle beside a wired modem reaches every container on the modem's network, and moves any count between a slot there and a slot of its own.
   The turtle's name for this is what `getNameLocal()` on the modem returns.
   A furnace on the network has its input in slot 1, its fuel in slot 2, and its output in slot 3.

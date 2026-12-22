@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from itertools import product
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -60,6 +61,11 @@ has_scanners = pytest.mark.skipif(
 
 has_extractors = pytest.mark.skipif(
     not any(INSTALL.glob("mods/xycraft_machines*.jar")), reason=f"no XyCraft in {INSTALL}/mods"
+)
+
+has_pots = pytest.mark.skipif(
+    not any(INSTALL.glob("mods/botanypots-*.jar")) or not any(INSTALL.glob("mods/AdvancedPeripherals*.jar")),
+    reason=f"no Botany Pots or no Advanced Peripherals in {INSTALL}/mods",
 )
 
 
@@ -292,6 +298,58 @@ async def test_a_turtle_with_nothing_else_to_do_keeps_the_map_up_to_date(
     assert log.execute("SELECT count(*) FROM jobs WHERE goal = 2 AND state = 'done'").fetchone() == (5,)
     await goal_says(control_server, "spare goal 1, .* 6 jobs done, waiting for the map to get old again", seconds=60)
     assert minecraft.turtle_is_at(7, 24, -60, 24, "north")
+
+
+@has_pots
+async def test_the_map_knows_what_is_planted_in_each_pot(control_server: ControlServer, minecraft: Minecraft):
+    def plant(x: int, y: int, z: int, *items: str) -> None:
+        slots = ",".join(f'{{Slot:{slot}b,id:"{item}",count:1}}' for slot, item in enumerate(items))
+        minecraft.run(f"data merge block {x} {y} {z} {{Items:[{slots}]}}")
+
+    async def pot(*place: int) -> dict[str, Any]:
+        name, state = (await control_server.turtles("block", *place)).text.split(maxsplit=1)
+        assert name == "botanypots:stone_bricks_hopper_botany_pot"
+        return {key: value for key, value in json.loads(state).items() if key in ("soil", "seed", "grown")}
+
+    planted, only_soil, empty, walled_in = pots = [(8, -60, 4), (9, -60, 4), (12, -60, 8), (4, -60, 4)]
+    for place in pots:
+        minecraft.run(f"setblock {written(place)} botanypots:stone_bricks_hopper_botany_pot")
+    for x, z in ((3, 4), (5, 4), (4, 3), (4, 5)):
+        minecraft.run(f"setblock {x} -60 {z} minecraft:stone")
+    plant(*planted, "minecraft:dirt", "minecraft:wheat_seeds")
+    plant(*only_soil, "minecraft:dirt")
+    await install(control_server, minecraft, 7, 8, -60, 8, scans=True)
+    minecraft.fill_turtle(8, -60, 8, slot4="advancedperipherals:block_reader 1")
+
+    await control_server.turtles("send", 7, "scan")
+    assert [await pot(*place) for place in pots] == [{}] * 4
+    looked = await control_server.turtles("run", 7, "look_into_pots", json.dumps(pots), "--wait")
+    assert looked.text.endswith("looked into 3 of 4 pots, no way leads beside 4 -60 4")
+    assert minecraft.turtle_is_at(7, 8, -60, 8, "north")
+
+    async def pots_are(seed: str) -> bool:
+        first = await pot(*planted)
+        assert 0 < first.pop("grown") < 1
+        assert first == {"soil": "minecraft:dirt", "seed": seed}
+        assert await pot(*only_soil) == {"soil": "minecraft:dirt", "seed": None, "grown": 0}
+        assert await pot(*empty) == {"soil": None, "seed": None, "grown": 0}
+        return await pot(*walled_in) == {}
+
+    assert await pots_are("minecraft:wheat_seeds")
+    # The scan also shows that the turtle wears its scanner again.
+    plant(*planted, "minecraft:dirt", "minecraft:carrot")
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+    assert await pots_are("minecraft:wheat_seeds")
+    # A round that was cut off leaves the reader on, and the scanner in a slot.
+    await run(control_server, "put_on", "advancedperipherals:block_reader")
+    await run(control_server, "look_into_pots", json.dumps(pots))
+    assert await pots_are("minecraft:carrot")
+
+    minecraft.run(f"setblock {written(planted)} minecraft:stone")
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+    minecraft.run(f"setblock {written(planted)} botanypots:stone_bricks_hopper_botany_pot")
+    await control_server.turtles("send", 7, "scan")
+    assert await pot(*planted) == {}
 
 
 async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(

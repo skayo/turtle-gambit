@@ -24,6 +24,8 @@ curl -o $server/mods/cc-tweaked.jar https://maven.squiddev.cc/cc/tweaked/cc-twea
 The tests of a turtle that scans also need Advanced Peripherals, and are skipped without it.
 Copy its jar, `AdvancedPeripherals-1.21.1-0.8.2a.jar`, from an install of the pack to `$server/mods/`.
 
+The test of what is planted in Botany Pots needs Advanced Peripherals too, and three more jars from there, whose names start with `botanypots-`, `bookshelf-`, and `prickle-`.
+
 The test of a lava tower needs XyCraft in the same way, whose four jars start with `xycraft`.
 
 Minecraft's server starts only for someone who accepts its [EULA](https://aka.ms/MinecraftEULA), by putting `eula=true` in `$server/eula.txt`.

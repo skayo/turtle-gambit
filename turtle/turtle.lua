@@ -121,6 +121,37 @@ local function turn(name, quarters)
   end
 end
 
+local EQUIPPED = { left = turtle.getEquippedLeft, right = turtle.getEquippedRight }
+
+-- The side where the turtle wears an upgrade of Advanced Peripherals. Asking what it wears takes a tick, and is needed
+-- since a block of the same type beside the turtle would work from its own place.
+local function side_wearing(type)
+  for side, equipped in pairs(EQUIPPED) do
+    if peripheral.hasType(side, type) then
+      local worn = equipped()
+      if worn and worn.name == "advancedperipherals:" .. type then return side end
+    end
+  end
+end
+
+local POT = "^botanypots:[%w_]+_pot$"
+local SOIL_SLOT, SEED_SLOT = 0, 1
+local FULLY_GROWN = 15 -- what a comparator beside the pot would give
+
+-- A pot shows a turtle no more than its harvest, and only from below. A Block Reader sees all of it, but only ahead.
+local function look_into_pot(state)
+  local reader = side_wearing("block_reader")
+  local pot = reader and peripheral.call(reader, "getBlockData")
+  if not pot or pot.id ~= "botanypots:botany_pot" then return end
+
+  state.soil, state.seed = textutils.json_null, textutils.json_null
+  for _, item in ipairs(pot.Items) do
+    if item.Slot == SOIL_SLOT then state.soil = item.id end
+    if item.Slot == SEED_SLOT then state.seed = item.id end
+  end
+  state.grown = pot.comparator_level / FULLY_GROWN
+end
+
 local INSPECT = { front = "inspect", up = "inspectUp", down = "inspectDown" }
 local PERIPHERAL_SIDE = { front = "front", up = "top", down = "bottom" }
 
@@ -133,6 +164,7 @@ local function inspect(side)
     block.tags["turtle-gambit:peripheral"] = true
     if peripheral.hasType(name, "turtle") then block.state.id = peripheral.call(name, "getID") end
   end
+  if found and side == "front" and block.name:find(POT) then look_into_pot(block.state) end
   return found, block
 end
 
@@ -141,7 +173,6 @@ local function equipment()
   return { left = left and left.name, right = right and right.name, advanced = term.isColor() }
 end
 
-local SCANNER = "advancedperipherals:geo_scanner"
 local SCAN_RADIUS = 8 -- a wider scan costs fuel
 
 local scan -- what the command under way has scanned
@@ -187,9 +218,7 @@ local function tags_by_name(blocks)
 end
 
 local function scan_around()
-  -- A scanner that stands beside the turtle as a block would measure from its own place.
-  local worn = equipment()
-  local side = worn.left == SCANNER and "left" or worn.right == SCANNER and "right"
+  local side = side_wearing("geo_scanner")
   if not side then return false, "No Geo Scanner to scan with" end
 
   while true do

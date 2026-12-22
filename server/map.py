@@ -1,7 +1,7 @@
 import sqlite3
 import threading
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from contextlib import closing
 from math import prod
 from pathlib import Path
@@ -50,6 +50,9 @@ class Found(Struct, frozen=True):
     nearest: list[tuple[Place, Block]]
 
 
+# What the state of a Botany Pot has only after a turtle with a Block Reader looked into it.
+IN_A_POT = ("soil", "seed", "grown")
+
 # In seconds, for another write to end. On a busy computer, the 5 that SQLite waits by itself can be too few.
 LONGEST_WAIT = 30.0
 
@@ -69,6 +72,7 @@ class Map:
         self._tags: dict[str, dict[str, bool]] = {
             name: msgspec.json.decode(tags) for name, tags in self._db.execute("SELECT name, tags FROM blocks")
         }
+        self._looked_into: dict[Place, float] = {}
 
     def at(self, place: Place, since: float = 0) -> Block | None:
         """The block there, which is AIR for open space, or None where no turtle has looked since then."""
@@ -186,6 +190,10 @@ class Map:
             ).fetchone()
         return None if row is None else Position(*row)
 
+    def last_look_into(self, pots: Iterable[Place]) -> float:
+        """When a turtle last looked into any of these pots, or 0 if none has since the control server started."""
+        return max((self._looked_into.get(pot, 0.0) for pot in pots), default=0.0)
+
     def tags_of(self, name: str) -> dict[str, bool] | None:
         """The tags of every block with this name, or None if no turtle has met one."""
         return self._tags.get(name)
@@ -202,6 +210,10 @@ class Map:
     def see_all(self, blocks: Mapping[Place, Block]) -> None:
         """Takes in many places at once, which is a lot faster than one after the other."""
         now = time.time()
+        blocks = {
+            place: self._with_what_was_in_it(place, block, now) if block.is_botany_pot else block
+            for place, block in blocks.items()
+        }
         rows = [(*place, block.name, _encode(block.state), now) for place, block in blocks.items()]
         with self._lock:
             for block in blocks.values():
@@ -251,6 +263,17 @@ class Map:
             [Kind(name, count, (x1, y1, z1), (x2, y2, z2)) for name, count, x1, y1, z1, x2, y2, z2 in kinds],
             [((x, y, z), Block(name, msgspec.json.decode(state))) for x, y, z, name, state in nearest],
         )
+
+    def _with_what_was_in_it(self, place: Place, pot: Block, now: float) -> Block:
+        """The pot with what the map knows to be in it, unless whoever saw it looked inside."""
+        if "soil" in pot.state:
+            self._looked_into[place] = now
+            return pot
+        before = self.at(place)
+        if before is None or before.name != pot.name:
+            return pot
+        known = {key: before.state[key] for key in IN_A_POT if key in before.state}
+        return msgspec.structs.replace(pot, state=pot.state | known)
 
     def _learn_tags(self, name: str, tags: dict[str, bool]) -> None:
         known = self._tags.get(name)

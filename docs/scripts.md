@@ -343,6 +343,20 @@ The goal `watch` keeps the map up to date where people and machines change thing
 
 `put_on(turtle, "advancedperipherals:geo_scanner")` puts a scanner on that the turtle carries, or any other upgrade, and keeps its tool on.
 A swap takes one tick, so a turtle can carry several upgrades and change them as it works.
+`with wearing(turtle, "advancedperipherals:block_reader"):` does the same only for a while, and then puts on again what the turtle took off for it.
+
+## Looking into Botany Pots
+
+`look_into_pots(turtle, pots)` goes beside each Botany Pot of a list and puts on the map which soil and seed it holds, which the GUI then shows.
+It takes a Block Reader, which the turtle wears or carries.
+The turtle comes home, refuels there if it is low, and reports which pots it could not reach or read.
+
+The goal `look_into_pots` has a turtle do that again and again, 30 minutes after each round, until it is dropped.
+`turtles goal look_into_pots "[[120,64,-40],[121,64,-40]]" minutes=60 --spare` sets it for two pots, whenever a turtle has nothing else to do.
+
+- The reader sees only what is right ahead, so a pot needs an open place at one of its four sides.
+- Any turtle that wears a reader also reads each pot that comes right ahead of it in other work, when it looks around.
+- Have the turtle wear the reader if it does other jobs too, since most of them put all that a turtle carries into the storage.
 
 ## Showing the work before it is done
 

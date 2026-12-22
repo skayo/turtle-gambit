@@ -60,6 +60,7 @@ A turtle only ever answers.
 - `look` names the sides to look at once the action is done: `front`, `up`, and `down`.
   `seen` holds the block on each of them as `turtle.inspect()` returns it, or `null` for air.
   A block that is a peripheral also gets the tag `turtle-gambit:peripheral`, and a turtle its `id`, in `state`.
+  In `state`, a Botany Pot right ahead of a turtle that wears a Block Reader also gets its `soil` and its `seed`, each the ID of an item or `null` for none, and `grown`, from 0 to 1.
 - `scan` holds what a scan found, packed so that thousands of blocks fit in one message.
   `kinds` lists each kind of block once, without its tags.
   `runs` says how many of which kind follow each other, as in `[[3, 12], [0, 5]]` for 12 blocks of the third kind and then 5 of air: along x, then z, then y, from the corner where all three are lowest.
