@@ -6,6 +6,7 @@ import { SeenWorld, type Sight } from "../seen-world.ts";
 import { CLEAR, OPAQUE, plainBox, WHOLE_BLOCK } from "../shape.ts";
 import { DOWN, type Position, plus, SEA_LEVEL, SIDES, UP } from "../world.ts";
 import { FaceBuilder } from "./faces.ts";
+import { SeenLight } from "./seen-light.ts";
 
 const HERE: Position = { x: 0, y: 0, z: 0 };
 const block = (name: string) => ({ name, state: {} });
@@ -309,6 +310,33 @@ test("where the sea goes on unseen it's blue, from its floor up to its surface",
   ]);
   assert.deepEqual(deeper, { heights: new Set([-0.5, 0.5]), isBlue: true });
   assert.equal(wallsOf([[HERE, null]]).isBlue, false);
+});
+
+test("the open sea hides what a turtle has seen of it from the side", () => {
+  const endsOf = (top: number, over: Sight) => {
+    const water = [0, 1, 2].map((deep) => ({ x: 0, y: top - deep, z: 0 }));
+    const seen = worldOf(water.map((cell) => [cell, WATER]));
+    seen.see({ x: 0, y: top + 1, z: 0 }, over ?? null);
+    const shapes = new BlockShapes(PACK);
+    const light = new SeenLight(seen, shapes);
+    for (const cell of water) light.changed(cell);
+    light.settle();
+    return water.map((cell) => {
+      const builder = new FaceBuilder(seen, shapes, light.around(cell));
+      const { triangles, position } = builder.facesOf([cell], cell);
+      const { seaEnd } = triangles;
+      for (let i = 0; i < seaEnd.length; i += 6) {
+        const { x, y, z } = facingOf(seaEnd.slice(i, i + 6), position);
+        const first = (seaEnd[i] ?? 0) * 3;
+        const [a = 0, b = 0, c = 0] = position.slice(first, first + 3);
+        assert.ok(a * x + b * y + c * z > 0, "it faces out of the water");
+      }
+      return count(seaEnd);
+    });
+  };
+  const surface = SEA_LEVEL - 1;
+  assert.deepEqual(endsOf(surface, null), [4, 4, 5]); // the lowest from below too
+  assert.deepEqual(endsOf(surface - 20, STONE), [0, 0, 0]);
 });
 
 test("water isn't darker beside where no turtle has looked, but is beside rock", () => {

@@ -9,7 +9,13 @@ import { NOT_PLACED, NOT_SEEN } from "../words.ts";
 import type { Preview, WorkLeft } from "../work-left.ts";
 import { keyOf, type Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
-import { asGlow, asSeen, asShadow, BlockFaces } from "./block-faces.ts";
+import {
+  asGlow,
+  asSeaEnd,
+  asSeen,
+  asShadow,
+  BlockFaces,
+} from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
 import { ChunkBorders, chunkOf } from "./chunk-borders.ts";
 import { FlightKeys } from "./flight-keys.ts";
@@ -120,6 +126,7 @@ export class MapView {
     const blocks = { blockAt: (position: Position) => this.blockAt(position) };
     const passes = [
       asSeen(pictures, outdoors),
+      asSeaEnd(),
       asShadow(pictures),
       asGlow(pictures),
     ];

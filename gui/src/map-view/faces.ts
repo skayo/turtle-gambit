@@ -18,7 +18,7 @@ import {
 } from "../shape.ts";
 import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
 import { MOST_LIGHT } from "./light-kinds.ts";
-import type { LightAround } from "./seen-light.ts";
+import { type LightAround, waterIn } from "./seen-light.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
 import {
   atCorners,
@@ -32,8 +32,11 @@ import {
 } from "./smooth-light.ts";
 import { isWater, SURFACE, UNSEEN_WATER } from "./water.ts";
 
-/** The kinds of face, in the order they're drawn. */
-export const KINDS = ["solid", "clear"] as const;
+/**
+ * The kinds of face, in the order of a pass's materials. A `seaEnd` faces out of
+ * the sea where nobody has seen it go on.
+ */
+export const KINDS = ["solid", "clear", "seaEnd"] as const;
 type Kind = (typeof KINDS)[number];
 
 /** What a mesh of faces needs, with four entries in a row for each face. */
@@ -83,6 +86,11 @@ const UNSEEN_TO_SURFACE = UNSEEN_IN_WATER.map((quad) => {
   const upTo = ([x, y, z]: Point): Point => [x, Math.min(y, SURFACE), z];
   return { ...quad, corners: quad.corners.map(upTo) };
 });
+
+const WALLS_IN_WATER = new Set<Quad>([
+  ...UNSEEN_IN_WATER,
+  ...UNSEEN_TO_SURFACE,
+]);
 
 /** A face that shows, and the cell that it's a face of. */
 export type Shown = readonly [Quad, Position];
@@ -181,12 +189,15 @@ export class FaceBuilder {
       light: this.lightOf(shown),
       facing: [],
       glow: [],
-      triangles: { solid: [], clear: [] },
+      triangles: { solid: [], clear: [], seaEnd: [] },
       moving: new Set(),
     };
     for (const [quad, cell] of shown) {
       const kind = quad.tile[3] === CLEAR ? "clear" : "solid";
-      faces.triangles[kind].push(...this.add(faces, quad, cell, origin));
+      const triangles = this.add(faces, quad, cell, origin);
+      faces.triangles[kind].push(...triangles);
+      const isInSea = WALLS_IN_WATER.has(quad) && this.isInSea(cell, quad);
+      if (isInSea) faces.triangles.seaEnd.push(...triangles.toReversed());
     }
     return faces;
   }
@@ -241,6 +252,13 @@ export class FaceBuilder {
     const above = this.seen.blockAt(plus(cell, UP));
     const isAtSurface = above !== undefined && !isWater(above, this.shapes);
     return isAtSurface ? UNSEEN_TO_SURFACE : UNSEEN_IN_WATER;
+  }
+
+  /** Whether a wall in water stands in the sea, and not in a cave's. */
+  private isInSea(cell: Position, { direction }: Quad): boolean {
+    if (!this.light) return false;
+    const water = plus(cell, sideOf(direction));
+    return water.y + waterIn(this.light.packedIn(water)) === SEA_LEVEL - 1;
   }
 
   /** Adds one face and returns its two triangles. */

@@ -9,7 +9,10 @@ function panesAt(...places: number[]): ClearFaces {
   const clear = places.flatMap((_, pane) =>
     [0, 1, 2, 0, 2, 3].map((corner) => pane * 4 + corner),
   );
-  return new ClearFaces({ position, triangles: { solid: [], clear } });
+  return new ClearFaces({
+    position,
+    triangles: { solid: [], clear, seaEnd: [] },
+  });
 }
 
 /** Which pane each pair of triangles belongs to, in the order they're drawn. */

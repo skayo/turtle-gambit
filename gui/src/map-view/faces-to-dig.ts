@@ -41,7 +41,7 @@ export function facesToDig(
     light: [], // it's a sign, and as bright anywhere
     facing: [],
     glow: [],
-    triangles: { solid: [], clear: [] },
+    triangles: { solid: [], clear: [], seaEnd: [] },
     moving: new Set(),
   };
   for (const place of placesIn(around(origin, 0))) {

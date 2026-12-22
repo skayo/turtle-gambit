@@ -1,8 +1,10 @@
 /**
- * What the map draws after every solid block, from first to last. Whatever is
+ * What the map draws from first to last, with every solid block at 0. Whatever is
  * see through shows only what was drawn before it.
  */
 export const ORDER = {
+  /** Before the blocks that it hides. */
+  seaEnd: -2,
   /** Clouds over the eye, which show through water and glass. */
   cloudsAbove: -1,
   /** Water and glass. */

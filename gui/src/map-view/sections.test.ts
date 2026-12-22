@@ -13,7 +13,7 @@ const NO_FACES: Faces = {
   light: [],
   facing: [],
   glow: [],
-  triangles: { solid: [], clear: [] },
+  triangles: { solid: [], clear: [], seaEnd: [] },
   moving: new Set(),
 };
 
@@ -150,6 +150,7 @@ test("what's see through is put in order behind the solid faces, for an eye", ()
     triangles: {
       solid: triangles(0),
       clear: [...triangles(1), ...triangles(2)],
+      seaEnd: triangles(0),
     },
   };
   const sections = new Sections(
@@ -164,12 +165,12 @@ test("what's see through is put in order behind the solid faces, for an eye", ()
       .map((corner) => corner / 4);
 
   sections.refresh();
-  assert.deepEqual(drawn(), [0, 1, 2]);
+  assert.deepEqual(drawn(), [0, 1, 2, 0]);
   // The section starts at x 16, so its faces are at 17, 18, and 25.
   sections.refresh(new Vector3(0, 0, 0));
-  assert.deepEqual(drawn(), [0, 2, 1]);
+  assert.deepEqual(drawn(), [0, 2, 1, 0]);
   sections.refresh(new Vector3(40, 0, 0));
-  assert.deepEqual(drawn(), [0, 1, 2]);
+  assert.deepEqual(drawn(), [0, 1, 2, 0]);
 });
 
 test("nearer sections are drawn later in their pass, and never in the next", () => {

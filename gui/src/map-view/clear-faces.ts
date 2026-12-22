@@ -13,11 +13,14 @@ const SHARE_TO_MOVE = 0.05;
  * before it, so as in the game they're sorted by how far away they are.
  */
 export class ClearFaces {
+  /** Where they start in the mesh's index, after the solid ones. */
+  readonly start: number;
   private readonly triangles: readonly number[];
   private readonly middles: readonly Vector3[];
   private sortedFor: Vector3 | undefined;
 
   constructor({ position, triangles }: Pick<Faces, "position" | "triangles">) {
+    this.start = triangles.solid.length;
     this.triangles = triangles.clear;
     const count = triangles.clear.length / CORNERS;
     this.middles = Array.from({ length: count }, (_, face) => {

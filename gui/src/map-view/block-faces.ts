@@ -23,7 +23,7 @@ import { type Light, SeenLight } from "./seen-light.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 import { GLOWS } from "./soft-glow.ts";
 import { SUN_AT, THROWS_SHADOW } from "./sun-shadows.ts";
-import { UNDER_WATER } from "./water.ts";
+import { SEA_SURFACE, UNDER_WATER } from "./water.ts";
 
 // A face's light depends on the place in front of it, and on what's over that.
 const AROUND = 2;
@@ -118,6 +118,16 @@ const clearShader = /* glsl */ `
       return;
     }
     gl_FragColor = vec4(shownIn(shown.rgb * vColor), shown.a * (1.0 - vSunk));
+  }
+`;
+
+const seaEndVertexShader = /* glsl */ `
+  uniform bool isInWater;
+
+  void main() {
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    bool isOverSea = cameraPosition.y > ${SEA_SURFACE.toFixed(4)} && !isInWater;
+    if (!isOverSea) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // out of the picture
   }
 `;
 
@@ -250,6 +260,29 @@ export function asShadow({ uniforms }: SheetPictures): Pass {
     order: 0,
     layers: [THROWS_SHADOW],
     isOnlyOutdoors: true,
+  };
+}
+
+/**
+ * Where the sea ends that turtles have seen, for an eye over it. It draws nothing
+ * and only hides what's behind it, so that the open sea shows there, and not the
+ * sea floor from the side.
+ */
+export function asSeaEnd(): Pass {
+  const none = new ShaderMaterial({ visible: false });
+  const hiding = new ShaderMaterial({
+    uniforms: HAZE,
+    vertexShader: seaEndVertexShader,
+    colorWrite: false,
+    // The water right under the surface has a side of its own in the same place.
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
+  });
+  return {
+    materials: [none, none, hiding],
+    order: ORDER.seaEnd,
+    isOnlySeaEnd: true,
   };
 }
 

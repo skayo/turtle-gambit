@@ -30,6 +30,8 @@ export type Pass = {
   readonly layers?: readonly number[];
   /** Whether it leaves out the sections where nothing is outdoors. */
   readonly isOnlyOutdoors?: true;
+  /** Whether it leaves out the sections where the sea doesn't end. */
+  readonly isOnlySeaEnd?: true;
 };
 
 type Section = {
@@ -39,6 +41,7 @@ type Section = {
   clear: ClearFaces | undefined;
   isOutdoors: boolean;
   hasGlow: boolean;
+  hasSeaEnd: boolean;
 };
 
 /**
@@ -120,6 +123,7 @@ export class Sections {
       }
       section.moving = faces.moving;
       section.hasGlow = faces.glow.some((glow) => glow > 0);
+      section.hasSeaEnd = faces.triangles.seaEnd.length > 0;
       section.clear = new ClearFaces(faces);
       this.noteDaylight(section, faces.light);
       this.relit.delete(section);
@@ -195,8 +199,10 @@ export class Sections {
     );
     if (wasOutdoors || section.isOutdoors) this.outdoorChanges++;
     section.meshes.forEach((mesh, pass) => {
-      const { isOnlyOutdoors } = this.passes[pass] ?? {};
-      mesh.visible = section.isOutdoors || !isOnlyOutdoors;
+      const { isOnlyOutdoors, isOnlySeaEnd } = this.passes[pass] ?? {};
+      mesh.visible =
+        (section.isOutdoors || !isOnlyOutdoors) &&
+        (section.hasSeaEnd || !isOnlySeaEnd);
     });
   }
 
@@ -212,9 +218,8 @@ export class Sections {
 
     const triangles = clear?.sortedFrom(inSection);
     const index = meshes[0]?.geometry.index;
-    if (!triangles || !index) return;
-    // They come after the solid ones, in the geometry that all passes share.
-    index.array.set(triangles, index.count - triangles.length);
+    if (!clear || !triangles || !index) return;
+    index.array.set(triangles, clear.start); // in the geometry all passes share
     index.needsUpdate = true;
   }
 
@@ -239,6 +244,7 @@ export class Sections {
       clear: undefined,
       isOutdoors: false,
       hasGlow: false,
+      hasSeaEnd: false,
     };
     this.sections.set(key, section);
     this.outdated.add(section);
