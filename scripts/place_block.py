@@ -91,9 +91,10 @@ def _ways(turtle: Turtle, place: Place, block: Block, digs: Digs | None, prop: P
     ways &= set(ways_to_place(place, block, lambda beside: beside == prop or is_open(beside) is not True))
     here = turtle.position
 
-    def effort(way: Way) -> tuple[bool, int, bool, str]:
+    def effort(way: Way) -> tuple[bool, bool, int, bool, str]:
         # From below comes last, since under a floor the turtle is in the sea or on its way around the whole build.
-        return way.action == "placeUp", distance(way.stand, here.place), way.facing != here.facing, way.facing
+        is_from_below, is_too_far = way.action == "placeUp", not turtle.is_in_reach(way.stand)
+        return is_too_far, is_from_below, distance(way.stand, here.place), way.facing != here.facing, way.facing
 
     for way in sorted(ways, key=effort):
         if leads_home(turtle, way.stand, without=place, digs=digs):
@@ -145,7 +146,7 @@ def _stand(turtle: Turtle, way: Way, digs: Digs | None) -> None:
     goal = Position(*way.stand, way.facing)
 
     def may_enter(place: Place) -> bool:
-        return turtle.may_enter(place) and turtle.map.is_open(place) is not False
+        return turtle.may_enter(place) and turtle.map.is_open(place) is not False and turtle.is_in_reach(place)
 
     steps = find_way_to_face(turtle.position, goal, may_enter)
     with turtle.not_looking(), suppress(Blocked):

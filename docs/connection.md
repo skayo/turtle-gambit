@@ -84,6 +84,7 @@ A turtle that looks around answers only after the animation and the looking, so 
   The answer to its last command can be lost with the old connection, and what that did to a block is not on the map then.
 - **An idle turtle** is sent a `status` every 30 seconds.
   The answer proves that its program is running, which an answered ping does not, and the traffic keeps Cloudflare from dropping the socket.
+  A turtle that wears a Player Detector is also asked where the player is, if `stay_near` in the config file names one.
 - **A turtle that hears nothing for 90 seconds** hangs up and connects again.
   After a failed try it waits 1 second, then 2, then 4, and so on up to 60.
 - **Every turtle has its own line of commands**, so a turtle that goes quiet holds up no other.

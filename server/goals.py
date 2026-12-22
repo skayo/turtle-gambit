@@ -229,9 +229,10 @@ class Goals:
         return None, bool(named)
 
     def _taken(self, turtle: Turtle) -> list[NextJob]:
-        """The jobs that some turtle is on, and those that failed on another one that tries again or waits for a person.
+        """The jobs that some turtle is on, those that failed on another one that tries again or waits for a person, and
+        those that are too far from the player.
 
-        Without the latter, a job that cannot be done would park one turtle after another.
+        Without the failed ones, a job that cannot be done would park one turtle after another.
         """
         failed = [
             job
@@ -241,7 +242,7 @@ class Goals:
             and (job := self._left_off(goal, other))
             and (other.state.parked or job.gets_second_try)
         ]
-        return [next_job_of(job) for job in self._jobs.unfinished() + failed]
+        return [next_job_of(job) for job in self._jobs.unfinished() + failed + self._jobs.out_of_reach()]
 
     def _left_off(self, goal: Goal, turtle: Turtle) -> Job | None:
         """The last job that the goal gave the turtle, if it ended before it was done."""

@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from itertools import batched
-from math import hypot
+from math import floor, hypot
 from typing import Any, Literal, TypeIs
 
 import msgspec
@@ -101,6 +101,10 @@ WASHED_AWAY = {"#minecraft:rails", "#minecraft:buttons", "#minecraft:pressure_pl
 
 BLOCK_READER = "advancedperipherals:block_reader"
 """What a turtle wears to read all that the game saves about the block ahead."""
+PLAYER_DETECTOR = "advancedperipherals:player_detector"
+"""What a turtle wears to tell where a player is."""
+# In blocks, and more than any world is wide, so that only a player in another dimension is out of this range.
+ANY_DISTANCE = 100_000_000
 
 # What an automata core of Advanced Peripherals may do besides `digBlock` and `useOnBlock`, which the rules cover. None of
 # these change anything in the world, and any other method is refused, such as `placeBlock` or `warpToPoint`.
@@ -154,6 +158,14 @@ class TooLittleFuel(CommandFailed):
 
 class LeftAlone(CommandFailed):
     """The command was never sent, because it would touch a place that the config file says to leave alone."""
+
+
+class OutOfReach(CommandFailed):
+    """The command was never sent, because it would touch a place that is too far from the player for now."""
+
+    def __init__(self, place: Place):
+        super().__init__(f"{written(place)} is in a chunk that may not run right now")
+        self.place = place
 
 
 class CannotDig(CommandFailed):
@@ -314,6 +326,7 @@ class Turtle:
             self._check_touch(TOUCHES[action])
             if action in PLACINGS:
                 await self._check_pour(PLACINGS[action], limit)
+                self._check_reach(PLACINGS[action])
         elif action == "callPeripheral":
             aimed_at = await self._check_call(arguments, limit)
         # Someone can stop the turtle while the map is searched or the turtle looks.
@@ -335,6 +348,14 @@ class Turtle:
         if not self.may_enter(place):
             raise LeftAlone(why_left_alone(place))
         await self._check_fuel("move", position.place, place, home.place, fuel - 1)
+        if not self.is_in_reach(place):
+            raise OutOfReach(place)
+
+    def _check_reach(self, side: Side) -> None:
+        """Comes after every other check, since a job waits for this one, and what else is wrong would stay so."""
+        position = self.state.position
+        if position is not None and not self.is_in_reach(position.beside(side)):
+            raise OutOfReach(position.beside(side))
 
     async def _check_fuel(self, action: str, here: Place, place: Place, home: Place, fuel_left: int) -> None:
         """Refuses what would leave the turtle at a place with too little fuel to get home."""
@@ -372,11 +393,11 @@ class Turtle:
             raise CannotDig(reason)
         if None not in self.state.slots:
             raise InventoryFull(f"turtle {self.state.id} has no empty slot left for what it would dig")
+        self._check_reach(side)
 
     async def _why_not_empty(self, side: Side, block: Block, place: Place, limit: float) -> str | None:
         """What would be lost with a block that a person named, or why nobody can tell, or None if nothing would."""
-        worn = self.state.equipment
-        reader = "left" if worn.left == BLOCK_READER else "right" if worn.right == BLOCK_READER else None
+        reader = self._side_wearing(BLOCK_READER)
         unknown = f"nobody knows what {block.name}{_at(place)} still holds, since"
         if reader is None:
             return f"{unknown} turtle {self.state.id} wears no {BLOCK_READER}"
@@ -390,6 +411,10 @@ class Turtle:
         saved = result.returned[0] if result.returned else None
         lost = lost_with(block, saved or {})
         return f"{block.name}{_at(place)} still holds {', '.join(lost)}, which would be lost" if lost else None
+
+    def _side_wearing(self, item: str) -> Literal["left", "right"] | None:
+        worn = self.state.equipment
+        return "left" if worn.left == item else "right" if worn.right == item else None
 
     def _check_touch(self, side: Side) -> None:
         position = self.state.position
@@ -434,6 +459,7 @@ class Turtle:
             self._check_touch(side)
             await self._check_pour(side, limit)
             self._check_click(side, position.beside(side))
+            self._check_reach(side)
         # Without any fuel, the core refuses by itself and says why.
         if fuel > 0:
             await self._check_fuel(
@@ -497,8 +523,18 @@ class Turtle:
 
     def may_enter(self, place: Place) -> bool:
         """Whether the turtle leaves no such place alone by going there, or stands in one already and has to get out."""
+        if not self._rules.leaves_alone(place):
+            return True
         here = self.state.position
-        return not self.leaves_alone(place) or (here is not None and self.leaves_alone(here.place))
+        return here is not None and self._rules.leaves_alone(here.place)
+
+    def is_in_reach(self, place: Place) -> bool:
+        """Whether the place is close enough to the player for the turtle to go there now, or on its way back there.
+
+        This changes as the player moves, so whatever tells what is left to do goes without it.
+        """
+        here = self.state.position
+        return here is None or self._rules.is_in_reach(place, here.place)
 
     def why_not_dig(self, block: Block, place: Place | None) -> str | None:
         """What the dig rules have against digging such a block, or digging at a place, or None if they allow it."""
@@ -667,6 +703,7 @@ class Turtle:
             if self.state.home is None:
                 with contextlib.suppress(CommandFailed):
                     await self._take_in()
+            await self._look_for_player()
             await asyncio.sleep(STATUS_INTERVAL)
 
     async def _look_around(self) -> None:
@@ -677,6 +714,32 @@ class Turtle:
         async with self._line:
             with contextlib.suppress(CommandFailed):
                 await self._ask(Command(0, "status", [], ("front", "up", "down")), STATUS_LIMIT)
+
+    async def _look_for_player(self) -> None:
+        """Asks a turtle that wears a Player Detector where the player is.
+
+        Like a status, this is not in the log, since the page shows all of that.
+        """
+        near, side = self._rules.now().stay_near, self._side_wearing(PLAYER_DETECTOR)
+        if near is None or side is None:
+            return
+
+        async def told(method: str, *arguments: Any) -> list[Any]:
+            result = await self._ask(Command(0, "callPeripheral", [side, method, *arguments]), STATUS_LIMIT)
+            return result.returned or []
+
+        async with self._line:
+            with contextlib.suppress(CommandFailed):
+                found = await told("getPlayer", near.player)
+                # The place doesn't say which dimension it is in, and this is true only in the turtle's own.
+                is_here = await told("isPlayerInRange", ANY_DISTANCE, near.player)
+                match found, is_here:
+                    case [{"x": int() | float() as x, "z": int() | float() as z}], [True]:
+                        self._rules.player_is_in(chunk_of((floor(x), 0, floor(z))))
+                    case [{}], [False]:
+                        self._rules.player_is_in(None)
+                    case _:
+                        pass
 
     async def _take_in(self) -> None:
         """Gets a new turtle ready for its first job, once the turtle that put it down has seen it there."""

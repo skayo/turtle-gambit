@@ -35,7 +35,10 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
    `dig_in_chunks = [[[0, 0], [2, 2]]]` keeps every dig inside a rectangle of chunks, named by its northwest and southeast corners, and takes more than one.
    `leave_alone = [[[10, 63, -4], [12, 66, -2]]]` keeps turtles out of a box, named by two opposite corners, such as one where a player stands.
    No turtle digs, places, or takes anything in there.
-   A change to these three takes no restart, and `uv run turtles base` shows which chunks and boxes hold.
+   `stay_near = { player = "NAME", chunks = 6 }` keeps turtles within that many chunks of a player, since a turtle stands still in a chunk that doesn't run.
+   It takes a turtle that wears a Player Detector.
+   Set it to one less than how far chunks run around a player on your server, which "Chunk loading" in [`docs/pack.md`](docs/pack.md) says how to measure.
+   A change to these four takes no restart, and `uv run turtles base` shows which chunks and boxes hold, and whether the control server knows where the player is.
 2. Start the control server with `uv run control-server`.
 3. Print the line for a turtle with `uv run turtles install`, and type or paste it into the turtle at its normal `>` prompt, not inside `lua`.
 4. Tell the turtle where it is with `uv run turtles position ID X Y Z FACING`.

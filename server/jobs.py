@@ -4,15 +4,16 @@ import logging
 import threading
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from typing import Any
 
 import msgspec
 
 from server.connection import CommandFailed, ConnectionLost
 from server.feed import Feed
-from server.fleet import Fleet, Turtle, TurtleStopped
+from server.fleet import Fleet, OutOfReach, Turtle, TurtleStopped
 from server.map import Map
+from server.messages import Place
 from server.script import (
     JobRefused,
     Preview,
@@ -30,8 +31,18 @@ from server.threads import Interrupted, interrupt
 
 log = logging.getLogger(__name__)
 
-BETWEEN_LOOKS = 1.0  # seconds
+# Both in seconds.
+BETWEEN_LOOKS = 1.0
+LONGEST_WAIT = 600.0  # for the player to come closer
 CUT_OFF = "the control server stopped while this job was running"
+
+
+class GaveUp(BaseException):
+    """Ends a script that has waited too long for the player. An `except Exception` there does not catch it."""
+
+    def __init__(self, reason: str, place: Place):
+        super().__init__(reason)
+        self.place = place
 
 
 class Jobs:
@@ -45,6 +56,8 @@ class Jobs:
         """Each turtle's jobs, where the first one is running or waits for its turtle to come back."""
         self._previews: dict[int, tuple[int, Preview]] = {}
         """The ID of the last job on each turtle whose script told what it is going to do, and what that is."""
+        self._given_up: list[tuple[Job, Turtle, Place]] = []
+        """The jobs that gave up waiting for the player, each with its turtle and the place that was too far away."""
 
     def take_up_unfinished(self, fleet: Fleet) -> None:
         """Puts the jobs from before the control server stopped back in line. One that cannot carry on ends here."""
@@ -126,6 +139,11 @@ class Jobs:
         """The jobs of every turtle that are running or waiting in line."""
         return [run.job for line in self._lines.values() for run in line]
 
+    def out_of_reach(self) -> list[Job]:
+        """The jobs that gave up waiting for the player, and would have to wait again if they started now."""
+        self._given_up = [(job, turtle, at) for job, turtle, at in self._given_up if not turtle.is_in_reach(at)]
+        return [job for job, _, _ in self._given_up]
+
     def described(self, turtle: Turtle) -> dict[str, Any]:
         """All that is known about a turtle, for the programs outside the control server."""
         return msgspec.structs.asdict(turtle.state) | {
@@ -162,9 +180,12 @@ class Jobs:
 
     def _move_up(self, ended: Job) -> None:
         line = self._lines[ended.turtle]
-        line.popleft()
+        run = line.popleft()
+        if run.out_of_reach is not None:
+            self._given_up.append((ended, run.turtle, run.out_of_reach))
         # A job behind one that a person started was counting on it, and one behind a goal's job was not.
-        if ended.state != "done" and (ended.goal is None or ended.state == "cancelled"):
+        is_cancelled = ended.state == "cancelled" and run.out_of_reach is None
+        if ended.state != "done" and (ended.goal is None or is_cancelled):
             for waiting in line:
                 waiting.drop()
             line.clear()
@@ -186,6 +207,9 @@ class _Run:
     ):
         self.job = job
         self.turtle = turtle
+        self.out_of_reach: Place | None = None
+        """The place that was too far from the player for so long that the job gave up."""
+        self._longest_wait = LONGEST_WAIT
         self._script = script
         self._map = map
         self._store = store
@@ -228,7 +252,7 @@ class _Run:
         self.job.state, self.job.problem, self.job.report, self.job.ended = state, problem, report, time.time()
         self._store.save_job(self.job)
         gets_second_try = self.job.gets_second_try and self._store.is_active(self.job.goal)
-        if state in ("failed", "cancelled") and not gets_second_try:
+        if state in ("failed", "cancelled") and not gets_second_try and self.out_of_reach is None:
             self.turtle.park()
         self._when_ended(self.job)
 
@@ -239,12 +263,19 @@ class _Run:
             # The last command of a cancelled job still runs to its end, and can move the turtle.
             asyncio.run_coroutine_threadsafe(self.turtle.until_free(), self._loop).result()
             self._preview()
-            turtle = ScriptTurtle(self.turtle, self._map, self._command, self._keep_stock)
-            report = self._script(turtle, **self.job.arguments)
+            turtle = ScriptTurtle(self.turtle, self._map, self._command, self._keep_stock, self._wait_to_reach)
+            try:
+                report = self._script(turtle, **self.job.arguments)
+            except GaveUp:
+                self._go_home(turtle)
+                raise
         except Interrupted:
             return
+        except GaveUp as reason:
+            self.out_of_reach = reason.place
+            outcome: tuple[JobState, str | None] = "cancelled", str(reason)
         except ConnectionLost as loss:
-            outcome: tuple[JobState, str | None] = "cut off", str(loss)
+            outcome = "cut off", str(loss)
         except (CommandFailed, ScriptFailed) as failure:
             outcome = "failed", str(failure)
         except BaseException as bug:
@@ -255,6 +286,15 @@ class _Run:
         # A script that others call can return something else to them.
         told = report if isinstance(report, str) else None
         self._loop.call_soon_threadsafe(self._end, *outcome, told)
+
+    def _go_home(self, turtle: ScriptTurtle) -> None:
+        """Runs in the script's thread once the script gave up. Nothing in here waits for the player again."""
+        try:
+            load("scripts", "go_home")(turtle)
+        except (CommandFailed, ScriptFailed, GaveUp) as reason:
+            log.info("turtle %d stays where it is: %s", self.job.turtle, reason)
+        except Exception:
+            log.exception("turtle %d ran into a bug on its way home", self.job.turtle)
 
     def _preview(self) -> None:
         """Runs before the script takes a step, since what it does can depend on where the turtle stands."""
@@ -274,23 +314,58 @@ class _Run:
 
     def _command(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         """Runs in the script's thread, and returns what the turtle's function returned."""
+        return self._until_done(self._send(action, arguments, look))
+
+    def _wait_to_reach(self, place: Place) -> None:
+        """Runs in the script's thread."""
+        self._until_done(self._until_in_reach(place))
+
+    def _until_done[T](self, work: Coroutine[Any, Any, T]) -> T:
+        """Runs in the script's thread, and has the event loop do the work."""
         try:
-            return asyncio.run_coroutine_threadsafe(self._send(action, arguments, look), self._loop).result()
+            return asyncio.run_coroutine_threadsafe(work, self._loop).result()
         except concurrent.futures.CancelledError:
             raise Interrupted from None
+        except OutOfReach as refusal:
+            raise GaveUp(str(refusal), refusal.place) from None
 
     async def _send(self, action: str, arguments: list[Any], look: bool) -> list[Any]:
         while True:
             # An interruption cuts this pause short. A command under way still runs to its end, since giving up on one
             # hangs up on the turtle.
-            self._pause = asyncio.ensure_future(self.turtle.until_resumed())
-            await self._pause
-            if self.job.state != "running":
-                raise asyncio.CancelledError
+            await self._pause_for(self.turtle.until_resumed())
             try:
                 return await self.turtle.command(action, arguments, look=look)
             except TurtleStopped:
                 continue
+            except OutOfReach as refusal:
+                await self._until_in_reach(refusal.place)
+
+    async def _until_in_reach(self, place: Place) -> None:
+        """Waits for the player to come closer to a place, and raises OutOfReach after too long."""
+        waited = 0.0
+        while not self.turtle.is_in_reach(place):
+            if waited >= self._longest_wait:
+                # Whatever the script still does on its way out, and the way home, must not wait once more.
+                self._longest_wait = 0
+                self._note(None)
+                raise OutOfReach(place)
+            self._note(f"waits, since {OutOfReach(place)}")
+            await self._pause_for(asyncio.sleep(BETWEEN_LOOKS))
+            waited += 0 if self.turtle.state.stopped else BETWEEN_LOOKS
+        self._note(None)
+
+    def _note(self, problem: str | None) -> None:
+        """Says what a job that goes on waits for."""
+        if self.job.problem != problem:
+            self.job.problem = problem
+            self._store.save_job(self.job)
+
+    async def _pause_for(self, wait: Coroutine[Any, Any, None]) -> None:
+        self._pause = asyncio.ensure_future(wait)
+        await self._pause
+        if self.job.state != "running":
+            raise asyncio.CancelledError
 
 
 def _begin_first(line: deque[_Run]) -> None:

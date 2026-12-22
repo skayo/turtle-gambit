@@ -74,9 +74,11 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   A person can still run jobs on it.
   The job stays with that turtle until then, so that a job nobody can do does not park one turtle after another.
   `turtles goals` lists the failures of each goal that is under way, even when the second try worked, and `turtles jobs --failed` those of all.
-- **A job that is cancelled** parks its turtle right away.
+- **A job that a person cancels** parks its turtle right away.
 - **A job that is cut off**, because its turtle lost its connection or the control server stopped, parks nothing.
   As soon as the turtle is back, it goes on with that job, unless another turtle took it over.
+- **A job that waited 10 minutes for the player** to come closer ends as cancelled and parks nothing.
+  No turtle gets it again until the player is close enough, as `docs/design.md` says.
 - **A bug in the goal** shows in `turtles goals`.
   The control server keeps trying, so the goal carries on once its file is fixed.
 

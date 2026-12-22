@@ -203,7 +203,7 @@ A turtle with a Geo Scanner can also put everything up to 8 blocks away on the m
 
 The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
-It has six parts:
+It has seven parts:
 
 - **The places to leave alone** are boxes that `leave_alone` in the config file names, such as one where a player stands.
   No turtle goes into one, and none digs, places, drops, or takes anything there.
@@ -241,6 +241,18 @@ It has six parts:
   - Any other method that changes something in the world is refused by its name, such as `placeBlock` or `warpToPoint`.
     `CORE_MAY` in `server/fleet.py` lists the methods that a core may use besides.
   - Afterwards the turtle always looks at that block, so the map shows what the core did.
+- **The rule to stay near a player** keeps turtles in chunks that run, if `stay_near` in the config file names a player and a number of chunks.
+  Chunks run in a square around a player, and a turtle in any other chunk stands still until a player comes by.
+  - A turtle within that many chunks of the player goes into no chunk that is farther away, and digs and places nothing there.
+    One that is farther out may go wherever it is no farther than now, so that it gets home after the player has moved.
+  - The number is one less than how far chunks run, so that a player who moves one chunk leaves no turtle standing still.
+  - The control server asks a turtle that wears a Player Detector for the player's place with every status, which is every 30 seconds.
+    Any turtle can wear it, and it goes on with its work.
+  - The rule is off while nobody knows the place: from 5 minutes after the last answer that had it, such as when the player logs out or the turtle goes offline, and at once when the player is in another dimension.
+    The other rules then hold alone.
+  - `go_to` finds its way within reach, and a job that can go on only out of reach waits, as "When a job has to wait for the player" says.
+  - The place is only kept in memory, and neither it nor the name goes into the log, to the page, or to the command line tool.
+    The page also leaves out every logged call to a peripheral that names a player or tells where one is.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
   If the map knows no such way, the rule counts the straight distance.
@@ -249,7 +261,7 @@ It has six parts:
   A job waits in the meantime, and carries on when the turtle is resumed.
   `turtles cancel` ends the job for good instead.
 
-The control server reads `never_dig`, `dig_in_chunks`, and `leave_alone` anew as soon as the config file changes.
+The control server reads `never_dig`, `dig_in_chunks`, `leave_alone`, and `stay_near` anew as soon as the config file changes.
 While that file is wrong, the rules from before hold, and every `turtles` command says what is wrong with it.
 
 ## Blocks that a person names
@@ -290,6 +302,21 @@ So does a job that a person started, with the same number and the jobs behind it
 When a job that a person started ends early, the jobs waiting behind it are cancelled, since they were counting on it.
 Those behind a goal's job wait for the turtle instead, unless someone cancels that job.
 The control server never starts an agent.
+
+## When a job has to wait for the player
+
+A job whose next step is too far from the player waits where it is, and `turtles list` says so.
+It goes on as soon as the player is close enough.
+That holds for a move, a dig, and a placing, and for `go_to` when the map knows a way but only one that leads out of reach.
+If the map knows no way at all, `go_to` fails at once.
+
+After 10 minutes, the job ends as cancelled, with the reason.
+Nothing is wrong with the turtle then, so it isn't parked: it goes home if it can, and takes the next job.
+A goal gives that job to no turtle until the player is close enough for it, and gives its other jobs meanwhile.
+The jobs behind one that a person started are cancelled with it.
+
+What is left to do doesn't depend on where the player is.
+So `turtle.has_to_dig` and the way home that the fuel rule counts leave this rule out, or a goal would be done while its far part still stands.
 
 ## Position
 

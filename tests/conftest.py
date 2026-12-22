@@ -84,6 +84,7 @@ class ControlServer:
         self.page = f"http://127.0.0.1:{self._page_port}"
         self._environment = os.environ | {"TURTLE_GAMBIT_HOME": str(home)}
         self._log = home / "control-server.log"
+        self.program: list[str | Path] = [PROGRAMS / "control-server"]
         self.home = home
         (home / "scripts").mkdir()
         (home / "goals").mkdir()
@@ -92,7 +93,7 @@ class ControlServer:
     async def start(self) -> None:
         with self._log.open("ab") as log:
             self._process = await asyncio.create_subprocess_exec(
-                PROGRAMS / "control-server", env=self._environment, stdout=log, stderr=log
+                *self.program, env=self._environment, stdout=log, stderr=log
             )
         while (await self.turtles("list")).exit_code != 0:
             assert self._process.returncode is None, self._log.read_text()

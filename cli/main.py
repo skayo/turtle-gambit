@@ -368,6 +368,9 @@ def _base(asked: argparse.Namespace) -> int:
         print(f"turtles dig only in the chunks {', '.join(map(_from_to, base['dig_in_chunks']))}")
     for box in base["leave_alone"]:
         print(f"no turtle touches anything from {_from_to(box)}")
+    if base["stay_near"] is not None:
+        unless = "" if base["knows_player"] else ", but nobody knows where that is right now, so they go anywhere"
+        print(f"turtles stay within {base['stay_near']} chunks of the player{unless}")
     return 0
 
 
@@ -724,7 +727,9 @@ def _described(turtle: dict[str, Any]) -> str:
         parts.append(f"fuel {turtle['fuel']}")
     job = turtle["job"]
     if job and job["state"] == "running":
-        parts.append(f"{'paused in' if turtle['stopped'] else 'running'} {_call(job['script'], job['arguments'])}")
+        waits = f", which {job['problem']}" if job["problem"] else ""
+        does = "paused in" if turtle["stopped"] else "running"
+        parts.append(f"{does} {_call(job['script'], job['arguments'])}{waits}")
     elif job and job["state"] == "waiting":
         parts.append(f"carries on with {_call(job['script'], job['arguments'])} once it is back")
     elif job:

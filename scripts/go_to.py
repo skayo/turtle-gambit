@@ -1,13 +1,13 @@
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import nullcontext, suppress
-from functools import partial
+from functools import cache, partial
 
 from scripts.dig_step import INSPECT, Digs, dig_step
 from server import base
 from server.base import Stop
 from server.fleet import CannotDig, LeftAlone, TooLittleFuel, why_left_alone
-from server.messages import Place, written
+from server.messages import Chunk, Place, Position, chunk_of, written
 from server.script import Blocked, NoWay, PlaceTaken, Turtle, carries_on
 from server.way import Goal, IsOpen, Step, distance, find_way, find_way_on_least_fuel
 
@@ -73,11 +73,15 @@ def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
         return seen_open
 
     def may_be_open(place: Place) -> bool | None:
-        return is_open(place, blocks_since=started)
+        seen_open = is_open(place, blocks_since=started)
+        return seen_open if turtle.is_in_reach(place) else False
 
     def find() -> list[Step] | None:
+        if y is None:
+            # Any height would do, so a search would go through all the open space in reach before it gives up.
+            turtle.wait_to_reach((x, turtle.position.y, z))
         # With no other way left, the turtle goes to see whether the blocks on the map are still there.
-        return find_way(turtle.position, goal, is_open) or find_way(turtle.position, goal, may_be_open)
+        return _find_in_reach(turtle, goal, is_open) or find_way(turtle.position, goal, may_be_open)
 
     take = Turtle.move if digs is None else partial(dig_step, digs=digs)
     first_way = find() or []
@@ -95,7 +99,7 @@ def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
         else:
             # Only a way that the map knows will do now. The fuel rule always lets a turtle go home on the one that takes
             # the least fuel, since that is the way the rule counts.
-            way = find_way_on_least_fuel(turtle.position, goal, is_open)
+            way = _find_in_reach(turtle, goal, is_open, find_way_on_least_fuel)
             if way is None:
                 raise too_little_fuel or NoWay(f"gave up on finding a way to {_named(goal)}")
         try:
@@ -104,6 +108,48 @@ def _travel(turtle: Turtle, goal: Goal, digs: Digs | None) -> None:
             if too_little_fuel is not None:
                 raise
             too_little_fuel = refusal
+
+
+def _find_in_reach(
+    turtle: Turtle,
+    goal: Goal,
+    is_open: IsOpen,
+    find: Callable[[Position, Goal, IsOpen], list[Step] | None] = find_way,
+) -> list[Step] | None:
+    """Finds a way that stays close enough to the player. If the map knows only one that doesn't, it waits until it does.
+
+    With no way at all, it returns None at once.
+    """
+    x, _, z = goal
+    while True:
+        way = find(turtle.position, goal, is_open)
+        beyond = [place for place in _places_on(turtle.position, way or []) if not turtle.is_in_reach(place)]
+        if not beyond:
+            return way
+        # A search within reach for a goal that isn't would go through all the open space there before it gives up.
+        if turtle.is_in_reach((x, turtle.position.y, z)):
+            way = find(turtle.position, goal, _in_reach(turtle, is_open))
+            if way is not None:
+                return way
+        turtle.wait_to_reach(beyond[0])
+
+
+def _in_reach(turtle: Turtle, is_open: IsOpen) -> IsOpen:
+    """The same for one search, but closed wherever the turtle may not go now."""
+
+    @cache
+    def is_near(chunk: Chunk) -> bool:
+        # What holds for one place holds for its whole chunk, and a search asks about thousands in each.
+        x, z = chunk
+        return turtle.is_in_reach((16 * x, 0, 16 * z))
+
+    return lambda place: is_open(place) if is_near(chunk_of(place)) else False
+
+
+def _places_on(start: Position, way: list[Step]) -> Iterator[Place]:
+    for step in way:
+        start = start.after(step)
+        yield start.place
 
 
 def _follow(

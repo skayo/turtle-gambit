@@ -43,6 +43,8 @@ Each is one command, and returns once the turtle is done.
 - **What the turtle holds**, in `turtle.slots`, is from its last command, which can be 30 seconds old when a job starts.
   So a script that goes by that right away gives a command first, such as `turtle.inspect()`, since a person may just have filled the turtle.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
+- **While a place is too far from the player**, a move, a dig, or a placing there waits, and so does `go_to` if no other way leads to its goal.
+  After 10 minutes that ends the job, as `docs/design.md` says, and the script can't catch it, but its `finally` blocks still run.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
 
 ## Reporting what is there
@@ -72,6 +74,7 @@ If the map knows only a long way, they first look for a shorter one through plac
 With `digs`, both `go_to` and `go_beside` dig only the blocks that a script picks, as `fell_tree` does with leaves.
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 All of them go around the places that `leave_alone` in the config file names, and a script that finds its own way asks `turtle.may_enter(place)`.
+`turtle.is_in_reach(place)` tells whether the player is close enough for it right now, so that a script can take a near place first.
 
 ## Refueling
 

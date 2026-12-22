@@ -158,6 +158,7 @@ type JobState = Literal["waiting", "running", "done", "failed", "cut off", "canc
 """A job is cut off when its turtle loses its connection or the control server stops, with nothing wrong in the game.
 
 One that can carry on waits for the turtle instead, and has a time when it started, unlike one that waits in line.
+A job is cancelled by a person, or because it waited too long for the player, and only the first parks its turtle.
 """
 
 
@@ -177,7 +178,7 @@ class Job(Struct):
     arguments: dict[str, Any]
     state: JobState = "waiting"
     problem: str | None = None
-    """Why the job failed, was cut off, or waits to carry on."""
+    """Why the job failed, was cut off, gave up waiting for the player, or waits right now."""
     started: float | None = None
     ended: float | None = None
     goal: int | None = None

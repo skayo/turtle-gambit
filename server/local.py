@@ -290,6 +290,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
                 "file": str(base.path()),
                 "dig_in_chunks": rules.dig_in_chunks,
                 "leave_alone": rules.leave_alone,
+                "stay_near": rules.stay_near and rules.stay_near.chunks,
+                "knows_player": fleet.rules.knows_player,
                 "homes": [{"place": home, "turtle": lives_at.get(home)} for home in homes],
                 "mines": [described_mine(name, mine) for name, mine in known.mines.items()],
             }

@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import re
 import time
 from collections import defaultdict
 from collections.abc import Iterable
@@ -35,6 +36,9 @@ SMALL_STEP = 60.0  # agents do most things in many jobs that take less than this
 LONGEST_REPORT = 200
 READ_REQUESTS_STAY = 3600.0  # seconds
 
+# The methods of a peripheral that take or return the name of a player, or tell where one is.
+TELLS_OF_PLAYERS = re.compile("Player|Entit|Owner")
+
 LONGEST_REQUEST = 2000
 WORLD_REACHES = 30_000_000  # blocks from its middle, in every direction
 
@@ -55,7 +59,7 @@ class GivenRequest(Struct):
 
 def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previews) -> web.Application:
     def told(turtle: Turtle, commands: list[LoggedCommand]) -> dict[str, Any]:
-        return jobs.described(turtle) | {"commands": commands}
+        return jobs.described(turtle) | {"commands": [one for one in commands if not _tells_of_a_player(one)]}
 
     def last_ended(turtles: list[int]) -> tuple[dict[int, list[LoggedCommand]], dict[str, Any]]:
         """The commands of each turtle, and the jobs and goals of the last day. These are tens of thousands of rows."""
@@ -202,6 +206,11 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     if BUILT_PAGE.exists():
         app.router.add_static("/", BUILT_PAGE)
     return app
+
+
+def _tells_of_a_player(command: LoggedCommand) -> bool:
+    """Whether the page leaves it out, since anyone who looks at the page would see who plays and where."""
+    return command.action == "callPeripheral" and any(map(TELLS_OF_PLAYERS.search, map(str, command.arguments[1:2])))
 
 
 def _is_news(job: Job) -> bool:

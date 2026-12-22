@@ -12,7 +12,7 @@ A turtle equips each of these like any other upgrade, and its program reaches it
 | --- | --- | --- | --- |
 | Chunk loading | Chunk Controller: 4 iron ingots, 4 redstone dust, 1 ender eye | `chunky` | Keeps the turtle's own chunk loaded, even with no program running and across a server restart. The chunk stays loaded for 10 to 11 minutes after the upgrade comes off. |
 | Facing | A vanilla compass | `compass` | `getFacing()` returns `north`, `south`, `east`, or `west`. |
-| Position | Player Detector | `player_detector` | `getPlayer(name)` returns a player's coordinates and that player's offset from the turtle. Once the turtle's facing is known, these give the turtle's own coordinates. A real player must be online in the same dimension. |
+| Position | Player Detector | `player_detector` | `getPlayer(name)` returns a player's coordinates and that player's offset from the turtle. Once the turtle's facing is known, these give the turtle's own coordinates. A real player must be online in the same dimension. It costs no fuel and has no cooldown, and on the pack's server it worked from any distance on 2026-12-21. `isPlayerInRange(range, name)` is false for a player in another dimension by the mod's code, which is **untested**. |
 | Ore scanning | Geo Scanner | `geo_scanner` | `scanBlocks(radius)` returns every block that is not air in a cube around the turtle. It is free up to radius 8, costs 330 fuel at radius 9 and 5,274 at radius 16, and has a 2 second cooldown. `chunkAnalyze()` counts the ores in the turtle's chunk for free. |
 | What a block holds | Block Reader: 4 iron ingots, 2 blocks of redstone, 1 observer, 1 full wired modem, 1 Peripheral Casing | `block_reader` | `getBlockData()` returns all that the game saves about the block ahead of the turtle, such as the items in it, and takes a tick. It reads no block above or below. |
 | Travel | End Automata Core | `end_automata` | `savePoint(name)` stores where the turtle stands. `warpToPoint(name)` moves it back there from any distance in the same dimension, for fuel equal to the square root of the distance. |
@@ -118,7 +118,13 @@ On a wooden deck, nothing around such a tower burned in 5 minutes with fire spre
 ## Chunk loading
 
 A turtle runs only in a loaded chunk.
-These can keep one loaded:
+
+Around a player on the pack's server, chunks ran up to 7 chunks away, and the 8th didn't, on 2026-12-21.
+A turtle tried that to the east and to the north: at the end of each chunk it dropped gravel into the next one before going there, since gravel falls only in a chunk that runs.
+The other two directions and the corners are **untested**, and should be the same, since the game counts a square around the player.
+`stay_near` in the config file keeps turtles inside that square, as `docs/design.md` says.
+
+These can keep a chunk loaded without a player there:
 
 - **FTB Chunks claims.** A player can force load 25 chunks, and they unload once the player's whole team is offline.
   Whoever runs the server can change that by setting `force_load_mode` to `always` or by granting the permission `ftbchunks.chunk_load_offline`.

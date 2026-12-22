@@ -117,10 +117,13 @@ class Turtle:
         map: Map,
         command: Callable[[str, list[Any], bool], list[Any]],
         keep_stock: Callable[[Mapping[str, int], int | None], None] = lambda counts, room: None,
+        wait_to_reach: Callable[[Place], None] = lambda place: None,
     ):
         self.map = map
         self.keep_stock = keep_stock
         """Takes how many of each item the storage holds, and how many more fit, for whoever asks the control server."""
+        self.wait_to_reach = wait_to_reach
+        """Waits until a place is in reach. After 10 minutes, the job ends and the turtle goes home."""
         self._turtle = turtle
         self._command = command
         self._looks_around = True
@@ -175,6 +178,10 @@ class Turtle:
     def may_enter(self, place: Place) -> bool:
         """Whether the turtle may go to a place. Once it stands in one that turtles leave alone, it may go on there."""
         return self._turtle.may_enter(place)
+
+    def is_in_reach(self, place: Place) -> bool:
+        """Whether the turtle may go to a place now, by where the player is. A call that needs one that isn't waits."""
+        return self._turtle.is_in_reach(place)
 
     def must_carry(self, tool: str) -> None:
         """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""
