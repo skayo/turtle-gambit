@@ -18,8 +18,9 @@ from server.messages import AHEAD, Block, Box, Place, is_in, written
 from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
 from server.way import Step, around, distance, what_could_run_in
 
-# How far from its door a turtle digs. Up and down, this is as far as a Geo Scanner sees from there.
-SIDEWAYS = 16
+# How far from its door a turtle digs. Sideways, the search for a way takes up to 5 seconds from here on. Up and down,
+# this is as far as a Geo Scanner sees from there.
+SIDEWAYS = 48
 UP_AND_DOWN = SCAN_REACH
 
 FALLING = ("#c:gravels", "#c:sands")
