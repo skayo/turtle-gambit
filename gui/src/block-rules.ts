@@ -4,7 +4,8 @@ import type { Block } from "./world.ts";
 /** A model, turned some way. The higher its weight, the more often it's picked. */
 export type Choice = Turn & { model: number; weight?: number };
 
-type When = { [property: string]: string | number | boolean | When[] };
+/** What a block's state has to be, where "|" stands between values that fit. */
+export type When = { [property: string]: string | number | boolean | When[] };
 
 /**
  * How a block's state picks its models. Either one variant fits the state, such
@@ -49,7 +50,7 @@ function fits(variant: string, state: Block["state"]): boolean {
     });
 }
 
-function holds(when: When, state: Block["state"]): boolean {
+export function holds(when: When, state: Block["state"]): boolean {
   return Object.entries(when).every(([name, value]) => {
     if (Array.isArray(value)) {
       const each = (one: When) => holds(one, state);

@@ -1,4 +1,5 @@
 import type { Rules } from "./block-rules.ts";
+import type { Joins } from "./seamless.ts";
 import type { Box, Patch, Point, Tile } from "./shape.ts";
 import type { Block } from "./world.ts";
 
@@ -32,6 +33,14 @@ export type InPot = {
 };
 
 /**
+ * A model's picture, as the number of its tile. One that joins up with the
+ * blocks beside it also has the numbers of what it shows then, and of the rule.
+ */
+export type ModelPicture =
+  | number
+  | readonly [tile: number, seamless: number, joins: number];
+
+/**
  * What `npm run textures` writes about the pack. Blocks share most of their
  * rules, models, and shapes, so each of those is kept once in a list, and the
  * rest names it by its number.
@@ -60,8 +69,11 @@ export type PackIndex = {
   /** The color of a block's gray pictures, where the pack's settings say it. */
   tints: Readonly<Record<string, number>>;
   rules: readonly Rules[];
-  /** A shape, and then the tiles that its faces number from 0. */
-  models: readonly (readonly [shape: number, ...tiles: number[]])[];
+  /** A shape, and then the pictures that its faces number from 0. */
+  models: readonly (readonly [shape: number, ...pictures: ModelPicture[]])[];
+  /** The tiles of each picture that joins up, as `Seamless` counts them. */
+  seamless: readonly (readonly number[])[];
+  joins: readonly Joins[];
   shapes: readonly (readonly (Box | Patch)[])[];
   tiles: readonly Tile[];
   animations: readonly Animation[];
@@ -80,6 +92,8 @@ export const NO_PACK: PackIndex = {
   tints: {},
   rules: [],
   models: [],
+  seamless: [],
+  joins: [],
   shapes: [],
   tiles: [],
   animations: [],

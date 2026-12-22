@@ -24,6 +24,7 @@ const PACK: PackIndex = {
     lamp: [0, 3],
     slab: [0, 4],
     cable: [0, 2],
+    window: [0, 6],
   },
   joining: { cable: { arm: 5 } },
   rules: [one],
@@ -34,7 +35,10 @@ const PACK: PackIndex = {
     [0, 2],
     [2, 0],
     [3, 0],
+    [0, [1, 0, 0]],
   ],
+  seamless: [[1, 2, 2, 2, 2]],
+  joins: ["same state"],
   shapes: [
     [plainBox(...WHOLE_BLOCK)],
     [plainBox([7, 0, 7], [9, 10, 9])],
@@ -333,3 +337,25 @@ function facingOf(triangles: number[], position: number[]): Position {
 function minus(a: Position, b: Position): Position {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
+
+test("a window shows its frame only where no other window goes on", () => {
+  const FRAMED = 1;
+  const [WINDOW, right] = [block("window"), { x: 1, y: 0, z: 0 }];
+  const shownBeside = (other: NonNullable<Sight> | null) => {
+    const seen = worldOf([
+      [HERE, WINDOW],
+      [right, other],
+      ...SIDES.map((side): Place => [plus(HERE, side), null]).filter(
+        ([{ x }]) => x !== right.x,
+      ),
+    ]);
+    const quads = new FaceBuilder(seen, new BlockShapes(PACK)).facesAt(HERE);
+    return quads
+      .filter(({ direction }) => direction === "south")
+      .map(({ tile }) => tile[0] === FRAMED);
+  };
+
+  assert.deepEqual(shownBeside(null), [true]);
+  assert.deepEqual(shownBeside(STONE), [true]);
+  assert.deepEqual(shownBeside(WINDOW), [false, false, true, true]);
+});

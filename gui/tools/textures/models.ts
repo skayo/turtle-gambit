@@ -8,17 +8,26 @@ import {
   plainBox,
   WHOLE_BLOCK,
 } from "../../src/shape.ts";
+import { seamlessInCtm } from "./ctm.ts";
 import { modelDrawnInCode, WOOD } from "./drawn-in-code.ts";
+import { seamlessInFusion } from "./fusion.ts";
 import { readMaterials, readModelFile } from "./model-file.ts";
 import { type Json, type Pack, withNamespace } from "./pack.ts";
+import { picturesBeside, type Seamless } from "./seamless.ts";
 
 /** A block model, with each picture it uses listed once. */
 export type Model = {
   boxes: Box[];
   /** What a 3D model file adds to the boxes. */
   patches?: Patch[];
-  textures: string[];
+  textures: (string | Seamless)[];
 };
+
+/** The number of one of a model's textures, which may differ by the face. */
+type NumberOf = (
+  texture: Json,
+  face?: { side: Direction; json: Json },
+) => number | undefined;
 
 const NAMED_LIKE_A_LIQUID = /[:/_](still|fluid|liquid|source)([/_]|$)/;
 
@@ -73,18 +82,28 @@ function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
   const named = texturesOf(family);
   const elements =
     family.find((model) => model.elements?.length)?.elements ??
-    joiningCube(family);
+    joiningCube(pack, family);
   const staysBright = family.some((model) => model.ambientocclusion === false);
 
-  const textures: string[] = [];
-  const numberOf = (name: Json): number | undefined => {
+  const textures: Model["textures"] = [];
+  const numbers = new Map<string, number>();
+  const numberOf: NumberOf = (name, face) => {
     const texture = textureOf(pack, named, name);
     if (!texture) return undefined;
-    if (!textures.includes(texture)) textures.push(texture);
-    return textures.indexOf(texture);
+    const picture =
+      (face && seamlessOf(pack, family, texture, face.side, face.json)) ??
+      texture;
+    const key = keyOf(picture);
+    const known = numbers.get(key);
+    if (known !== undefined) return known;
+    numbers.set(key, textures.length);
+    return textures.push(picture) - 1;
   };
   if (elements) {
-    const boxes = elements.map((e: Json) => boxOf(e, numberOf, staysBright));
+    const stacks = family.some((model) => model.stacks);
+    const boxes = elements
+      .map((e: Json) => (stacks ? withEndsHidden(e) : e))
+      .map((e: Json) => boxOf(e, numberOf, staysBright));
     return { boxes, textures };
   }
   const patches = patchesOf(pack, family, numberOf, staysBright);
@@ -109,11 +128,41 @@ function read(pack: Pack, json: Json, inside: readonly Json[] = []): Model {
   return { boxes: [plainBox(...WHOLE_BLOCK)], textures };
 }
 
-function boxOf(
-  element: Json,
-  numberOf: (texture: Json) => number | undefined,
-  staysBright: boolean,
-): Box {
+/**
+ * How a picture on one side of a model joins up, by what the model says itself or
+ * by the notes beside its file. `family` is the model and its parents.
+ */
+function seamlessOf(
+  pack: Pack,
+  family: readonly Json[],
+  texture: string,
+  side: Direction,
+  face: Json,
+): Seamless | undefined {
+  const given =
+    face.seamless ?? family.find(({ seamless }) => seamless)?.seamless[side];
+  if (given) return given.alone === texture ? given : undefined;
+  const { fusion, ctm } = pack.textureNotes.get(texture) ?? {};
+  if (fusion?.type === "connecting") {
+    return seamlessInFusion(family, texture, face, fusion);
+  }
+  return ctm && seamlessInCtm(pack, texture, ctm);
+}
+
+/** A part whose top and bottom hide behind the same part of the same block. */
+function withEndsHidden({ faces = {}, ...element }: Json): Json {
+  const { up, down } = faces;
+  return {
+    ...element,
+    faces: {
+      ...faces,
+      ...(up && { up: { cullface: "up", ...up } }),
+      ...(down && { down: { cullface: "down", ...down } }),
+    },
+  };
+}
+
+function boxOf(element: Json, numberOf: NumberOf, staysBright: boolean): Box {
   const { from, to, rotation, shade, neoforge_data: shared = {} } = element;
   const box: Box = { from, to, faces: [] };
   if (rotation?.angle) {
@@ -125,7 +174,8 @@ function boxOf(
 
   box.faces = DIRECTIONS.flatMap((direction): BoxFace[] => {
     const face = element.faces?.[direction];
-    const tile = face && numberOf(face.texture);
+    const tile =
+      face && numberOf(face.texture, { side: direction, json: face });
     if (tile === undefined) return [];
     const usual = pieceOver(direction, box);
     const isUsual = usual.every((end, i) => end === (face.uv?.[i] ?? end));
@@ -149,7 +199,7 @@ function boxOf(
 function patchesOf(
   pack: Pack,
   family: readonly Json[],
-  numberOf: (texture: Json) => number | undefined,
+  numberOf: NumberOf,
   staysBright: boolean,
 ): Patch[] {
   const settings = Object.assign({}, ...family.toReversed());
@@ -187,23 +237,38 @@ function patchesOf(
 }
 
 /** XyCraft's blocks that join up are a cube in one picture, some over a glow. */
-function joiningCube(family: readonly Json[]): Json[] | undefined {
+function joiningCube(pack: Pack, family: readonly Json[]): Json[] | undefined {
   const model = family.find(
     ({ loader }) => loader === "xycraft_core:connected_textures",
   );
-  const cubeIn = (texture: string, tintindex: number) => ({
+  if (!model) return undefined;
+  const cubeIn = (texture: string, tintindex: number, seamless?: Seamless) => ({
     from: WHOLE_BLOCK[0],
     to: WHOLE_BLOCK[1],
     faces: Object.fromEntries(
-      DIRECTIONS.map((side) => [side, { texture, tintindex, cullface: side }]),
+      DIRECTIONS.map((side) => [
+        side,
+        { texture, tintindex, cullface: side, seamless },
+      ]),
     ),
   });
-  return (
-    model && [
-      cubeIn("#base", model.base_tint_index),
-      cubeIn("#texture_single", model.tint_index),
-    ]
-  );
+  const named = texturesOf(family);
+  const alone = textureOf(pack, named, "#texture_single") ?? "";
+  const joined = textureOf(pack, named, "#texture_connected");
+  return [
+    cubeIn("#base", model.base_tint_index),
+    cubeIn(
+      "#texture_single",
+      model.tint_index,
+      joined
+        ? {
+            alone,
+            pictures: picturesBeside(alone, joined),
+            joins: { same: [] },
+          }
+        : undefined,
+    ),
+  ];
 }
 
 /** A model and its parents, the youngest first. */
@@ -265,14 +330,20 @@ function layersOfBarrel(family: readonly Json[]): Json[] {
   });
 }
 
+function keyOf(texture: string | Seamless): string {
+  return typeof texture === "string" ? texture : JSON.stringify(texture);
+}
+
 function isModel(part: Json): boolean {
   return Boolean(part?.parent || part?.elements || part?.loader);
 }
 
 function joined(models: readonly Model[]): Model {
-  const textures = [...new Set(models.flatMap((model) => model.textures))];
+  const all = models.flatMap((model) => model.textures);
+  const textures = [...new Map(all.map((t) => [keyOf(t), t])).values()];
+  const numbers = new Map(textures.map((texture, i) => [keyOf(texture), i]));
   const numberIn = (model: Model, tile: number) =>
-    textures.indexOf(model.textures[tile] ?? "");
+    numbers.get(keyOf(model.textures[tile] ?? "")) ?? -1;
   const boxes = models.flatMap((model) =>
     model.boxes.map((box) => ({
       ...box,

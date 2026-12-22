@@ -30,6 +30,7 @@ import {
   isGray,
   type Picture,
   seeThrough,
+  squareOf,
   toTile,
 } from "./tile.ts";
 
@@ -748,7 +749,7 @@ test("a barrel is wood with metal on it, and takes the rest from its parent", ()
   );
   const { boxes, textures } = modelOf(pack, "mod:block/gold_barrel_2");
   const pictures = boxes.map(({ faces }) =>
-    faces.map(([, tile]) => textures[tile]?.replace("mod:block/", "")),
+    faces.map(([, tile]) => String(textures[tile]).replace("mod:block/", "")),
   );
 
   assert.deepEqual(pictures, [
@@ -796,6 +797,17 @@ test("a block that joins up is drawn as it stands alone", () => {
   assert.equal(others.length, 0);
   assert.deepEqual([picture.width, picture.height], [16, 16]);
   assert.deepEqual(pixel(picture, 15, 15), FLECK);
+});
+
+test("a file holds square pictures side by side, row by row", () => {
+  const file = decode(
+    pngOf(32, 32, (x, y) => [Math.floor(x / 16) + 2 * Math.floor(y / 16)]),
+  );
+  const redOf = (x: number, y: number) => pixel(squareOf(file, x, y, 2), 0, 0);
+
+  assert.deepEqual(redOf(1, 0), [1, 0, 0]);
+  assert.deepEqual(redOf(0, 1), [2, 0, 0]);
+  assert.equal(squareOf(file, 1, 1, 2).width, 16);
 });
 
 test("a picture moves through its frames as its notes say", () => {

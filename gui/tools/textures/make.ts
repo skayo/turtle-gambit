@@ -15,19 +15,25 @@ import { nameFromId } from "../../src/names.ts";
 import type {
   Animation,
   LiquidPictures,
+  ModelPicture,
   PackIndex,
 } from "../../src/pack-index.ts";
+import type { Joins } from "../../src/seamless.ts";
 import type { Box, BoxFace, Patch, Tile } from "../../src/shape.ts";
 import { tintOf } from "../../src/tints.ts";
+import { joinAthena } from "./athena.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
+import { joinCreate } from "./create.ts";
 import { addCrops } from "./crops.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
+import { stackPanes } from "./fusion.ts";
 import { joinPipes, joinsUp, splitCables } from "./joining.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
 import { potsOf } from "./pots.ts";
+import { fileOf } from "./seamless.ts";
 import { Sheet } from "./sheet.ts";
 import {
   blank,
@@ -38,8 +44,10 @@ import {
   isGray,
   LEVELS,
   over,
+  type Picture,
   seeThrough,
   shrinking,
+  squareOf,
   TILE_SIZE,
   toTile,
 } from "./tile.ts";
@@ -113,6 +121,9 @@ for (const [block, blockstate] of drawnInCode) {
 }
 const arms = splitCables(pack);
 joinPipes(pack);
+joinAthena(pack);
+joinCreate(pack);
+stackPanes(pack);
 
 const rules = new Numbered<Rules>();
 const models = new Numbered<string>();
@@ -164,12 +175,23 @@ for (const [item, model] of Object.entries(UPGRADES)) {
 
 const built = models.all.map((model) => modelOf(pack, model));
 const blockTextures = new Set([
-  ...built.flatMap(({ textures }) => textures),
+  ...built.flatMap(({ textures }) =>
+    textures.flatMap((texture) =>
+      typeof texture === "string"
+        ? texture
+        : [texture.alone, ...texture.pictures],
+    ),
+  ),
   ...[...liquidBlocks.values()].flatMap(Object.values<string>),
 ]);
 const files = pack.textures(
-  new Set([...blockTextures, ...[...layersByItem.values()].flat()]),
+  new Set(
+    [...blockTextures, ...[...layersByItem.values()].flat()].map(
+      (texture) => fileOf(texture).texture,
+    ),
+  ),
 );
+const decodedFiles = new Map<string, Picture>();
 
 const white = { ...blank(TILE_SIZE), data: new Uint8Array(1024).fill(255) };
 let unreadable = 0;
@@ -203,12 +225,17 @@ for (const texture of blockTextures) {
   }
 }
 
+const tileOf = (texture: string) => tileNumbers.get(texture)?.tile ?? 0;
+const seamless = new Numbered<number[]>();
+const joins = new Numbered<Joins>();
 const shapes = new Numbered<(Box | Patch)[]>();
 const shapedModels = built.map(({ boxes, patches = [], textures }) => {
-  const used = textures.map((texture) => tileNumbers.get(texture));
   // A picture that has its own colors isn't meant to take the block's.
-  const tintAsMeant = (tint: boolean | number, tile: number) =>
-    tint === true ? (used[tile]?.isGray ?? false) : tint;
+  const tintAsMeant = (tint: boolean | number, tile: number) => {
+    const texture = textures[tile] ?? "";
+    const alone = typeof texture === "string" ? texture : texture.alone;
+    return tint === true ? (tileNumbers.get(alone)?.isGray ?? false) : tint;
+  };
   const asMeant = (face: BoxFace): BoxFace =>
     face.with(3, tintAsMeant(face[3], face[1])) as never;
   const shape = shapes.numberOf([
@@ -218,14 +245,22 @@ const shapedModels = built.map(({ boxes, patches = [], textures }) => {
       tint: tintAsMeant(patch.tint, patch.tile),
     })),
   ]);
-  return [shape, ...used.map((picture) => picture?.tile ?? 0)] as const;
+  const pictures = textures.map((texture): ModelPicture => {
+    if (typeof texture === "string") return tileOf(texture);
+    return [
+      tileOf(texture.alone),
+      seamless.numberOf(texture.pictures.map(tileOf)),
+      joins.numberOf(texture.joins),
+    ];
+  });
+  return [shape, ...pictures] as const;
 });
 
 const liquids: Record<string, LiquidPictures> = {};
 for (const [block, { still, flowing }] of liquidBlocks) {
   liquids[block] = {
-    still: tileNumbers.get(still)?.tile ?? 0,
-    flowing: tileNumbers.get(flowing)?.tile ?? 0,
+    still: tileOf(still),
+    flowing: tileOf(flowing),
     isTinted: tileNumbers.get(still)?.isGray ?? false,
   };
 }
@@ -268,6 +303,8 @@ const index: PackIndex = {
   tints,
   rules: rules.all,
   models: shapedModels,
+  seamless: seamless.all,
+  joins: joins.all,
   shapes: shapes.all,
   tiles: tiles.all,
   animations,
@@ -298,8 +335,15 @@ if (unreadable > 0) console.log(`Left ${unreadable} unreadable pictures white`);
 function framesIn(texture: string): readonly [Frame, ...Frame[]] {
   const drawn = pack.drawnInCode.get(texture);
   if (drawn) return [{ picture: drawn, number: 0, ticks: 1 }];
-  const file = files.get(texture);
+  const { texture: name, piece } = fileOf(texture);
+  const file = files.get(name);
   try {
+    if (file && piece) {
+      const whole = decodedFiles.get(name) ?? decode(file);
+      decodedFiles.set(name, whole);
+      const picture = squareOf(whole, piece.x, piece.y, piece.across);
+      return [{ picture, number: 0, ticks: 1 }];
+    }
     if (file) return framesOf(decode(file), pack.textureNotes.get(texture));
   } catch {
     // The game can't draw a broken picture either.

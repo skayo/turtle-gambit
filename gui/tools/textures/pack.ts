@@ -6,7 +6,8 @@ import type { Picture } from "./tile.ts";
 // biome-ignore lint/suspicious/noExplicitAny: mods put every shape of JSON here
 export type Json = any;
 
-const WANTED = /^assets\/[^/]+\/(blockstates|models|lang\/en_us\.json)/;
+const WANTED =
+  /^assets\/[^/]+\/(blockstates|models|lang\/en_us\.json|fusion\/model_modifiers)/;
 const MODEL_FILE = /^assets\/([^/]+)\/(.+\.(obj|mtl)(\.ie)?)$/;
 const POT_RECIPE = /^data\/(?=.*botany)[^/]+\/recipe\/.+\.json$/;
 const TEXTURE = /^assets\/([^/]+)\/textures\/(.+)\.png(\.mcmeta)?$/;
@@ -23,6 +24,8 @@ export class Pack {
   readonly names: Record<string, string> = {};
   /** What Botany Pots can hold, by the file that says so. */
   readonly potRecipes = new Map<string, Json>();
+  /** What the mod Fusion changes about the models of some blocks. */
+  readonly fusionFixes: Json[] = [];
   /** What a texture's own file says about it, such as how it's animated. */
   readonly textureNotes = new Map<string, Json>();
   /** The pictures that a mod's code draws, which are in no file. */
@@ -81,11 +84,29 @@ export class Pack {
     if (kind === "blockstates") this.blocks.set(id, json);
     else if (kind === "models") this.models.set(id, json);
     else if (kind === "lang") Object.assign(this.names, json);
+    else if (kind === "fusion") this.fusionFixes.push(json);
   }
 }
 
 export function withNamespace(id: string): string {
   return id.includes(":") ? id : `minecraft:${id}`;
+}
+
+/** A blockstate with other models in the places of its own. */
+export function withModels(
+  json: Json,
+  change: (model: string) => string,
+): Json {
+  if (Array.isArray(json)) return json.map((part) => withModels(part, change));
+  if (typeof json !== "object" || json === null) return json;
+  return Object.fromEntries(
+    Object.entries(json).map(([key, value]) => [
+      key,
+      key === "model"
+        ? change(withNamespace(String(value)))
+        : withModels(value, change),
+    ]),
+  );
 }
 
 /** The files in a jar or a folder that somebody wants, by their paths in it. */

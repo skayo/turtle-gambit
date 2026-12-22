@@ -1,6 +1,7 @@
 import { PNG } from "pngjs";
 import { CLEAR, HOLES, OPAQUE, type Point } from "../../src/shape.ts";
 import type { Json } from "./pack.ts";
+import { acrossIn } from "./seamless.ts";
 
 export const TILE_SIZE = 16;
 export const LEVELS = [0, 1, 2, 3, 4];
@@ -15,16 +16,6 @@ export type Picture = {
 
 /** A picture that shows for some of the game's ticks, and its number in its file. */
 export type Frame = { picture: Picture; number: number; ticks: number };
-
-// How many pictures a block that joins up with its neighbors keeps in one file,
-// across and down. The first is for a block that stands alone.
-const JOINED_LAYOUTS: Record<string, [across: number, down: number]> = {
-  full: [8, 8],
-  simple: [4, 4],
-  pieced: [5, 1],
-  horizontal: [4, 1],
-  vertical: [1, 4],
-};
 
 export function decode(png: Uint8Array): Picture {
   return PNG.sync.read(Buffer.from(withoutTrailer(png)));
@@ -54,10 +45,8 @@ export function framesOf(
     { picture, number: 0, ticks: 1 },
   ];
   if (notes?.fusion?.type === "connecting") {
-    const [across, down] = JOINED_LAYOUTS[notes.fusion.layout ?? "full"] ?? [
-      1, 1,
-    ];
-    return alone(cut(file, 0, width / across, height / down));
+    // The first of its pictures is for a block that joins nothing.
+    return alone(squareOf(file, 0, 0, acrossIn(notes.fusion.layout ?? "full")));
   }
   if (!notes?.animation) return alone(file);
 
@@ -91,18 +80,18 @@ export function toTile(picture: Picture, widest = WIDEST_TILE): Picture {
 /** Averages the pixels that land on each other, each by how opaque it is. */
 export function scaled(from: Picture, size: number): Picture {
   const to = blank(size);
-  const span = (i: number, length: number): [number, number] => {
-    const start = Math.floor((i * length) / size);
-    return [start, Math.max(start + 1, Math.ceil(((i + 1) * length) / size))];
-  };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const [left, right] = span(x, from.width);
-      const [top, bottom] = span(y, from.height);
-      const pixel = average(from, left, top, right, bottom);
-      to.data.set(pixel, (y * size + x) * 4);
-    }
-  }
+  const [columns, rows] = [from.width, from.height].map((length) =>
+    [...Array(size).keys()].map((i) => {
+      const start = Math.floor((i * length) / size);
+      const end = Math.ceil(((i + 1) * length) / size);
+      return { start, end: Math.max(start + 1, end) };
+    }),
+  );
+  rows?.forEach((row, y) => {
+    columns?.forEach((column, x) => {
+      average(from, column, row, to.data, (y * size + x) * 4);
+    });
+  });
   return to;
 }
 
@@ -171,6 +160,17 @@ export function over(below: Picture, above: Picture): Picture {
   return { ...below, data };
 }
 
+/** One of the square pictures in a file that holds some number of them across. */
+export function squareOf(
+  file: Picture,
+  x: number,
+  y: number,
+  across: number,
+): Picture {
+  const size = file.width / across;
+  return cut(file, y * across + x, size, size);
+}
+
 /** One of the pictures of a size that a file holds, counted along each row. */
 function cut(
   file: Picture,
@@ -190,26 +190,31 @@ function cut(
   return piece;
 }
 
+type Span = { start: number; end: number };
+
+// It runs for every pixel of the pack, so it makes nothing that has to be freed.
 function average(
   { width, data }: Picture,
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-): number[] {
-  const sum = [0, 0, 0];
-  let opacity = 0;
-  for (let y = top; y < bottom; y++) {
-    for (let x = left; x < right; x++) {
-      const at = (y * width + x) * 4;
-      const alpha = data[at + 3] ?? 0;
+  columns: Span,
+  rows: Span,
+  to: Uint8Array,
+  at: number,
+): void {
+  let [red, green, blue, opacity] = [0, 0, 0, 0];
+  for (let y = rows.start; y < rows.end; y++) {
+    for (let x = columns.start; x < columns.end; x++) {
+      const pixel = (y * width + x) * 4;
+      const alpha = data[pixel + 3] ?? 0;
+      red += (data[pixel] ?? 0) * alpha;
+      green += (data[pixel + 1] ?? 0) * alpha;
+      blue += (data[pixel + 2] ?? 0) * alpha;
       opacity += alpha;
-      for (let c = 0; c < 3; c++) {
-        sum[c] = (sum[c] ?? 0) + (data[at + c] ?? 0) * alpha;
-      }
     }
   }
-  if (opacity === 0) return [0, 0, 0, 0];
-  const count = (right - left) * (bottom - top);
-  return [...sum.map((channel) => channel / opacity), opacity / count];
+  if (opacity === 0) return;
+  to[at] = red / opacity;
+  to[at + 1] = green / opacity;
+  to[at + 2] = blue / opacity;
+  const count = (columns.end - columns.start) * (rows.end - rows.start);
+  to[at + 3] = opacity / count;
 }

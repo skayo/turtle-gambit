@@ -1,3 +1,4 @@
+import type { Seamless } from "./seamless.ts";
 import { type Position, SIDES } from "./world.ts";
 
 export type Point = readonly [x: number, y: number, z: number];
@@ -99,6 +100,8 @@ export type Quad = {
   staysBright: boolean;
   /** Red, green, and blue to color the picture in with, from 0 to 1. */
   color: Point;
+  /** How it changes where the block joins up with those beside it. */
+  seamless?: Seamless;
 };
 
 export const WHOLE_BLOCK = [
@@ -123,13 +126,20 @@ export function rgb(hex: number): Point {
   return [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 }
 
+/** A picture that a model shows, and how it joins up, if it does. */
+type Picture = Pick<Quad, "tile" | "seamless">;
+
 /** A model's faces, turned as the block's state says and colored in. */
 export function quadsOf(
   parts: readonly (Box | Patch)[],
-  tiles: readonly Tile[],
+  pictures: readonly (Tile | Picture)[],
   turn: Turn = {},
   tint = PLAIN,
 ): Quad[] {
+  const pictureOf = (number: number): Picture => {
+    const picture = pictures[number] ?? WHITE;
+    return "tile" in picture ? picture : { tile: picture };
+  };
   const colorOf = (own: boolean | number) =>
     typeof own === "number" ? rgb(own) : own ? tint : PLAIN;
   return parts.flatMap((part) => {
@@ -148,7 +158,7 @@ export function quadsOf(
           direction: facingOf(corners),
           corners: four(corners),
           uv: four(part.uv),
-          tile: tiles[part.tile] ?? WHITE,
+          ...pictureOf(part.tile),
           hiddenFrom: sideTouchedBy(corners),
           color: colorOf(part.tint),
         },
@@ -165,7 +175,7 @@ export function quadsOf(
           direction: turned(direction, turn),
           corners: cornersOf(direction, part).map((p) => turnedPoint(p, turn)),
           uv: turn.keepsPictureUpright ? upright(uv, direction, turn) : uv,
-          tile: tiles[tile] ?? WHITE,
+          ...pictureOf(tile),
           hiddenFrom: hiddenFrom && turned(hiddenFrom, turn),
           color: colorOf(own),
         };
@@ -189,7 +199,12 @@ function facingOf([
     u[2] * v[0] - u[0] * v[2],
     u[0] * v[1] - u[1] * v[0],
   ];
-  const along = (side: Direction) => dot(out, directionVector(side));
+  return sideNearest(out);
+}
+
+/** The side that something points to the most. */
+export function sideNearest(vector: Point): Direction {
+  const along = (side: Direction) => dot(vector, directionVector(side));
   return DIRECTIONS.reduce((best, side) =>
     along(side) > along(best) + 1e-6 ? side : best,
   );

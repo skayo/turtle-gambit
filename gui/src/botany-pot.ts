@@ -53,7 +53,11 @@ export function plantIn(
 }
 
 /** The mod draws all of it as bright as its top, and no neighbor darkens it. */
-function shrunk(quad: Quad, [x, y, z]: Point, floor: number): Quad {
+function shrunk(
+  { seamless, ...quad }: Quad,
+  [x, y, z]: Point,
+  floor: number,
+): Quad {
   return {
     ...quad,
     corners: quad.corners.map((corner) => [

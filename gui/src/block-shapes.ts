@@ -3,7 +3,7 @@ import { itemsIn, plantIn, soilIn } from "./botany-pot.ts";
 import { colorOf } from "./colors.ts";
 import { type Liquid, liquidFaces } from "./liquids.ts";
 import { offTheWall } from "./names.ts";
-import type { InPot, PackIndex } from "./pack-index.ts";
+import type { InPot, ModelPicture, PackIndex } from "./pack-index.ts";
 import {
   DIRECTIONS,
   type Direction,
@@ -217,9 +217,22 @@ export class BlockShapes {
   }
 
   private model(model: number, turn?: Turn, tint?: Point): Quad[] {
-    const [shape = -1, ...tiles] = this.index.models[model] ?? [];
-    const pictures = tiles.map((tile) => this.index.tiles[tile] ?? WHITE);
-    return quadsOf(this.index.shapes[shape] ?? [], pictures, turn, tint);
+    const [shape = -1, ...pictures] = this.index.models[model] ?? [];
+    return quadsOf(
+      this.index.shapes[shape] ?? [],
+      pictures.map((picture) => this.pictureOf(picture)),
+      turn,
+      tint,
+    );
+  }
+
+  private pictureOf(picture: ModelPicture): Pick<Quad, "tile" | "seamless"> {
+    const tileOf = (number: number) => this.index.tiles[number] ?? WHITE;
+    if (typeof picture === "number") return { tile: tileOf(picture) };
+    const [tile, seamless, rule] = picture;
+    const tiles = (this.index.seamless[seamless] ?? []).map(tileOf);
+    const joins = this.index.joins[rule];
+    return { tile: tileOf(tile), ...(joins && { seamless: { tiles, joins } }) };
   }
 }
 

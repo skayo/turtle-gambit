@@ -1,5 +1,6 @@
 import { type BlockShapes, isFlush } from "../block-shapes.ts";
 import { liquidFaces } from "../liquids.ts";
+import { joinedUp } from "../seamless.ts";
 import type { SeenWorld } from "../seen-world.ts";
 import {
   CLEAR,
@@ -109,7 +110,7 @@ export class FaceBuilder {
     const liquid = this.liquidFacesOf(block, cell).filter(
       (quad) => !shape.hidesLiquid(quad),
     );
-    return [...shape.quads, ...arms, ...liquid].filter((quad) => {
+    const shown = [...shape.quads, ...arms, ...liquid].filter((quad) => {
       const past =
         quad.hiddenFrom && beside[DIRECTIONS.indexOf(quad.hiddenFrom)];
       if (!past) return true;
@@ -120,6 +121,9 @@ export class FaceBuilder {
       const isOneBody = sight.name === block.name && !/leaves/.test(block.name);
       return !this.shapes.at(sight, next).hides(quad, isOneBody);
     });
+    return shown.flatMap((quad) =>
+      joinedUp(quad, (from) => this.seen.blockAt(plus(cell, from))),
+    );
   }
 
   /**
