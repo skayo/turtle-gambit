@@ -226,6 +226,36 @@ test("a hidden turtle is shown from the nearest side that nothing hides", () => 
   assert.ok(after.distanceTo(turned) < 1e-6);
 });
 
+test("the view stays as steep as it was if a turn around shows the turtle", () => {
+  const { view } = viewOfMine();
+  const { y } = view.camera.position;
+  canSee = (eye, turtle) => eye.x < turtle.x || eye.y < turtle.y + 3;
+
+  view.goTo(START, 1000);
+  view.advance(START, 1500);
+
+  assert.ok(view.camera.position.x < START.x);
+  assert.ok(Math.abs(view.camera.position.y - y) < 1e-6);
+});
+
+test("a turtle that's hidden from every side at this height is shown from another", () => {
+  const { view } = viewOfMine();
+  const heightOfEye = () => view.camera.position.y - START.y;
+  canSee = (eye, turtle) => Math.abs(eye.y - turtle.y) > 6;
+
+  view.goTo(START, 1000);
+  view.advance(START, 1250);
+  view.advance(START, 1500);
+
+  assert.deepEqual(shownAt(view, START), [720, 450]);
+  assert.ok(heightOfEye() > 6, `${heightOfEye()} blocks above it`);
+
+  canSee = (eye, turtle) => eye.y < turtle.y;
+  view.goTo(START, 2000);
+  view.advance(START, 2500);
+  assert.ok(heightOfEye() < 0, "it's not even shown from below");
+});
+
 test("a turtle that's hidden from all around is shown from where the view was", () => {
   const { view } = viewOfMine();
   const before = view.camera.position.clone();
@@ -289,6 +319,29 @@ test("all of a region comes into view, beside what covers the map", () => {
     assert.equal(view.isFollowing, false);
     assert.equal(letGo.times, 1);
   }
+});
+
+test("a region is shown from the side where most of it can be seen", () => {
+  const [low, high] = [
+    new Vector3(1190, -60, -880),
+    new Vector3(1210, -50, -860),
+  ];
+  const { view } = viewOfMine();
+  view.includeWork([low, high]);
+  const isLow = ({ y }: Vector3) => y === low.y;
+  canSee = (eye, place) =>
+    eye.x > high.x ? isLow(place) && place.z === low.z : eye.z < low.z;
+
+  view.showAll(low, high, 0);
+  view.advance(START, 250);
+  view.advance(START, 500);
+
+  const { position } = view.camera;
+  assert.ok(
+    position.z < low.z && position.x <= high.x,
+    `${position.toArray()}`,
+  );
+  assert.ok(position.y > high.y);
 });
 
 test("once the work ahead is gone, the view stays at what's been seen", () => {

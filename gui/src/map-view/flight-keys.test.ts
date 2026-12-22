@@ -34,7 +34,7 @@ function pageWithKeys() {
       send("keydown", at, { code, ...about }),
     up: (code: string, at: number) => send("keyup", at, { code }),
     press: (at: number) => send("pointerdown", at),
-    click: (at: number) => send("click", at, { detail: 1 }),
+    click: (at: number, type = "click") => send(type, at, { detail: 1 }),
     leave: (at: number) => send("blur", at, {}, window),
   };
 }
@@ -124,19 +124,21 @@ test("a drag ends what Shift does, and nothing else", () => {
 });
 
 test("Space presses the button that has the focus, unless it was clicked", () => {
-  const { page, keys, down, click } = pageWithKeys();
-  const blur = () => {
-    page.activeElement = page.body;
-  };
-  page.activeElement = { ...BUTTON, blur };
+  for (const type of ["click", "auxclick"]) {
+    const { page, keys, down, click } = pageWithKeys();
+    const blur = () => {
+      page.activeElement = page.body;
+    };
+    page.activeElement = { ...BUTTON, blur };
 
-  assert.equal(down("Space", 0), true);
-  assert.equal(down("ShiftLeft", 0), true);
-  assert.equal(keys.areHeld, false);
+    assert.equal(down("Space", 0), true);
+    assert.equal(down("ShiftLeft", 0), true);
+    assert.equal(keys.areHeld, false);
 
-  click(100);
-  assert.equal(down("Space", 200), false);
-  assert.equal(keys.areHeld, true);
+    click(100, type);
+    assert.equal(down("Space", 200), false, type);
+    assert.equal(keys.areHeld, true);
+  }
 });
 
 test("whoever flies is done with the button that has the focus", () => {

@@ -1,10 +1,12 @@
 import { MathUtils, Vector3 } from "three";
 import type { Status } from "../words.ts";
-import type { Box, Viewpoint } from "./viewpoint.ts";
+import type { Home } from "./names-apart.ts";
+import type { Box, Size, Viewpoint } from "./viewpoint.ts";
 
 const OVER_TURTLE = new Vector3(0, 0.8, 0);
 const FROM_EDGE_PX = 8;
-const BETWEEN_NAMES_PX = 8;
+const BETWEEN_PX = 8;
+const BEYOND_PX = 100;
 
 type Side = "left" | "right" | "up" | "down";
 
@@ -60,46 +62,68 @@ export class TurtleTag {
     return this.side ? undefined : this.placed;
   }
 
-  /**
-   * Returns the box it fills, if it shows, which covers none of those that are
-   * taken. Only one that waits at the edge makes way for what covers the map.
-   */
-  place(
-    turtle: Vector3,
-    view: Viewpoint,
-    waitsAtEdge: boolean,
-    taken: readonly Box[],
-  ): Box | undefined {
-    const at = view.toScreen(turtle);
-    const isOver = waitsAtEdge ? view.isInSight(at) : view.isInWindow(at);
-    this.element.hidden = !isOver && !waitsAtEdge;
-    this.placed = undefined;
-    if (this.element.hidden) return undefined;
-    const edge = isOver ? undefined : edgeToward(at, view.clear);
-    if (edge?.side !== this.side) {
-      this.side = edge?.side;
-      this.describe();
-    }
-
-    const { offsetWidth: width, offsetHeight: height } = this.element;
-    const over = view.toScreen(turtle.clone().add(OVER_TURTLE));
-    const spot = edge ?? { x: over.x, y: over.y - height / 2 };
-    const { width: right, height: bottom } = view.window;
-    const area = edge ? view.clear : { left: 0, top: 0, right, bottom };
-    const margin = edge ? FROM_EDGE_PX : 0;
-    const keptIn = (middle: number, size: number, start: number, end: number) =>
-      Math.round(
-        MathUtils.clamp(middle - size / 2, start + margin, end - size - margin),
-      );
-    const left = keptIn(spot.x, width, area.left, area.right);
-    const wanted = keptIn(spot.y, height, area.top, area.bottom);
-    const boxAt = (top: number) => {
-      return { left, top, right: left + width, bottom: top + height };
+  /** Where it is by itself while its turtle is in the window: beside the corner. */
+  homeOver(turtle: Vector3, view: Viewpoint, corner: Box): Home | undefined {
+    if (!view.isInWindow(view.toScreen(turtle))) return undefined;
+    this.element.hidden = false; // since it has no size while it is
+    const { width, height } = this.size;
+    const { x, y } = view.toScreen(turtle.clone().add(OVER_TURTLE));
+    const { width: right, height: lowest } = view.window;
+    const over = {
+      left: keptIn(x, width, 0, right),
+      top: keptIn(y - height / 2, height, 0, lowest),
     };
-    const box = boxAt(freeTop(boxAt(wanted), taken, area.top + margin));
-    this.element.style.translate = `${box.left}px ${box.top}px`;
+    const beside = corner.right + BETWEEN_PX;
+    const under = corner.bottom + BETWEEN_PX;
+    const { left, top } = outOfCorner(over, beside, under, right - width);
+    const highest = left < beside ? under : 0;
+    return { box: boxAt(left, top, this.size), highest, lowest };
+  }
+
+  /** Shows it over its turtle, or hides it if it has no place there. */
+  putOver(box: Box | undefined): void {
+    this.element.hidden = !box;
     this.placed = box;
-    return box;
+    this.turnToward(undefined);
+    if (box) this.moveTo(box);
+  }
+
+  /** Shows it at the edge toward its turtle, where it covers none of the others. */
+  waitAtEdge(turtle: Vector3, view: Viewpoint, others: readonly Box[]): void {
+    this.element.hidden = false;
+    this.placed = undefined;
+    const { clear } = view;
+    const { x, y, side } = edgeToward(view.toScreen(turtle), clear);
+    this.turnToward(side);
+    const { width, height } = this.size;
+    const [highest, lowest] = [
+      clear.top + FROM_EDGE_PX,
+      clear.bottom - FROM_EDGE_PX,
+    ];
+    const [start, end] = [
+      clear.left + FROM_EDGE_PX,
+      clear.right - FROM_EDGE_PX,
+    ];
+    const left = keptIn(x, width, start, end);
+    const wanted = keptIn(y, height, highest, lowest);
+    const top = freeTop(boxAt(left, wanted, this.size), others, highest);
+    const isOutside = top + height > lowest;
+    this.moveTo(boxAt(left, isOutside ? wanted : top, this.size));
+  }
+
+  private get size(): Size {
+    const { offsetWidth: width, offsetHeight: height } = this.element;
+    return { width, height };
+  }
+
+  private moveTo({ left, top }: Box): void {
+    this.element.style.translate = `${left}px ${top}px`;
+  }
+
+  private turnToward(side: Side | undefined): void {
+    if (side === this.side) return;
+    this.side = side;
+    this.describe();
   }
 
   private describe(): void {
@@ -129,20 +153,20 @@ export function freeTop(
   const inTheWay = (top: number) =>
     taken.find(
       (box) =>
-        box.left < wanted.right + BETWEEN_NAMES_PX &&
-        wanted.left < box.right + BETWEEN_NAMES_PX &&
-        box.top < top + height + BETWEEN_NAMES_PX &&
-        top < box.bottom + BETWEEN_NAMES_PX,
+        box.left < wanted.right + BETWEEN_PX &&
+        wanted.left < box.right + BETWEEN_PX &&
+        box.top < top + height + BETWEEN_PX &&
+        top < box.bottom + BETWEEN_PX,
     );
   let top = wanted.top;
   for (let box = inTheWay(top); box; box = inTheWay(top)) {
-    top = box.top - BETWEEN_NAMES_PX - height;
+    top = box.top - BETWEEN_PX - height;
   }
   if (top >= highest) return top;
 
   top = wanted.top;
   for (let box = inTheWay(top); box; box = inTheWay(top)) {
-    top = box.bottom + BETWEEN_NAMES_PX;
+    top = box.bottom + BETWEEN_PX;
   }
   return top;
 }
@@ -174,4 +198,41 @@ export function edgeToward(
     y: middle.y + y * far,
     side: isBeside ? leftOrRight : upOrDown,
   };
+}
+
+/**
+ * Moves a name off what fills the upper left corner of the window, straight away
+ * from a point beyond that corner. So while its turtle goes under there, it slides
+ * along the edge.
+ */
+export function outOfCorner(
+  { left, top }: { left: number; top: number },
+  beside: number,
+  under: number,
+  rightmost: number,
+): { left: number; top: number } {
+  if (left >= beside || top >= under) return { left, top };
+  if (beside > rightmost) return { left, top: under };
+  const [across, down] = [left + BEYOND_PX, top + BEYOND_PX];
+  const away = Math.min(
+    (beside + BEYOND_PX) / across,
+    (under + BEYOND_PX) / down,
+  );
+  return {
+    left: Math.round(across * away - BEYOND_PX),
+    top: Math.round(down * away - BEYOND_PX),
+  };
+}
+
+function keptIn(
+  middle: number,
+  size: number,
+  start: number,
+  end: number,
+): number {
+  return Math.round(MathUtils.clamp(middle - size / 2, start, end - size));
+}
+
+function boxAt(left: number, top: number, { width, height }: Size): Box {
+  return { left, top, right: left + width, bottom: top + height };
 }

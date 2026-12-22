@@ -85,13 +85,14 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A turtle behind blocks shows faintly through them.
   If it can't be seen at all otherwise, it also has a white line around it, like a player who glows in the game.
   Its name says how high it is, such as `y 32`, since a mine's levels look alike.
-  Going to a turtle turns the view as little as it takes to see it past the blocks around it.
+  Names that would cover each other push each other up and down, and in a crowd they cover each other a little, since a name far from its turtle is of no use.
+  Going to a turtle turns the view as little as it takes to see it past the blocks around it, and up or down only if no turn around it is enough.
   The map also shows what each job is going to do, as far as the job's script tells that.
   What is left to dig is tinted amber, and each block that is left to place is there already, but blue and see through.
   Both go away as the turtles see the work done, and the list says how much of it that is, such as `quarry 49%`.
   A line goes around the bounds of each job, and a thinner one around what its goal has left after that.
   A job or a goal that has not started has a dashed line, and a row of its own under the list.
-  A click on that row brings all of it into view.
+  A click on that row brings all of it into view, from the side where blocks hide the fewest of its corners.
   Under it, a person accepts the job, declines it, or asks for another try, and sends a note with any of these or by itself.
   That starts nothing, since an agent has to check the materials first.
   The control server keeps the answer until an agent reads it with `turtles answers`, and the row says whether one has.
@@ -111,7 +112,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The control server keeps it until an agent reads it with `turtles requests`, and a row under the list says whether one has, for an hour after that.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
-  The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle.
+  The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle, and does so over a turtle's name too.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   G, or its button under the list, shows the borders of the chunks around the middle of the view, as F3 and G do in the game, and the name of a block then says which chunk it is in.
   C copies the coordinates of the block under the pointer, as the command line tool takes them.

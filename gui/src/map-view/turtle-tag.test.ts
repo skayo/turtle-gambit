@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edgeToward, freeTop } from "./turtle-tag.ts";
+import { edgeToward, freeTop, outOfCorner } from "./turtle-tag.ts";
 
 const WINDOW = { left: 0, top: 0, right: 1440, bottom: 900 };
 const AHEAD = 0.9;
@@ -63,4 +63,30 @@ test("a name goes above the others that are in its place", () => {
 test("a name at the top goes below the others instead", () => {
   const taken = [boxAt(300, 8, 100, 40)];
   assert.equal(freeTop(boxAt(320, 8), taken, 8), 56);
+});
+
+test("a name whose turtle goes under the list slides along the list's edge", () => {
+  const ways: { from: [number, number]; by: [number, number] }[] = [
+    { from: [700, 100], by: [-1, 0] },
+    { from: [100, 600], by: [0, -1] },
+    { from: [650, 550], by: [-1, -1] },
+  ];
+  for (const { from, by } of ways) {
+    let [left, top] = from;
+    let before = { left, top };
+    while (left > 0 && top > 0) {
+      const now = outOfCorner({ left, top }, 420, 430, 1300);
+      assert.ok(now.left >= 420 || now.top >= 430, `${now.left} ${now.top}`);
+      const moved = Math.hypot(now.left - before.left, now.top - before.top);
+      assert.ok(moved < 6, `${moved} px at ${left} ${top}`);
+      before = now;
+      left += by[0];
+      top += by[1];
+    }
+  }
+});
+
+test("where there's no room beside the list, names go under it", () => {
+  const spot = outOfCorner({ left: 200, top: 100 }, 270, 290, 250);
+  assert.deepEqual(spot, { left: 200, top: 290 });
 });

@@ -57,11 +57,14 @@ export class FlightKeys {
       this.release("ShiftLeft", timeStamp),
     );
     // A clicked button keeps the focus, and flying up would press it again. That
-    // would resume a turtle that was just stopped.
-    page.addEventListener("click", ({ detail }) => {
+    // would resume a turtle that was just stopped. A drag with the right button
+    // that starts on a turtle's name ends with such a click too.
+    const giveUpButton = ({ detail }: MouseEvent) => {
       const isByPointer = detail > 0;
       if (isByPointer && this.focused?.matches("button")) this.focused.blur();
-    });
+    };
+    page.addEventListener("click", giveUpButton);
+    page.addEventListener("auxclick", giveUpButton);
   }
 
   get areHeld(): boolean {

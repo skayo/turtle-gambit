@@ -3,6 +3,7 @@ import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { heightOf, nameOf, statusOf } from "../words.ts";
 import type { Position } from "../world.ts";
+import { type Home, NamesApart } from "./names-apart.ts";
 import type { Light } from "./seen-light.ts";
 import type { SheetPictures } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
@@ -23,6 +24,7 @@ export class ShownTurtles {
   private readonly onOpen: (id: number) => void;
   private readonly onGoBack: () => void;
   private readonly shown = new Map<number, ShownTurtle>();
+  private readonly apart = new NamesApart();
 
   constructor(
     textures: Textures,
@@ -34,6 +36,8 @@ export class ShownTurtles {
     this.pictures = pictures;
     this.onOpen = onOpen;
     this.onGoBack = onGoBack;
+    // Or the name on top of the others would be on top of a screen too.
+    this.names.style.isolation = "isolate";
   }
 
   get(id: number): ShownTurtle | undefined {
@@ -66,28 +70,31 @@ export class ShownTurtles {
   }
 
   /**
-   * Puts each name over its turtle, or beside what's there already. Out of sight,
-   * only the turtle that's followed has one. Following another turtle moves no
-   * name, unless there would be no room left for that one's.
+   * Puts each name over its turtle, or near it to make room for others. Out of
+   * sight, only the turtle that's followed has one, which moves none of the
+   * others. Following another turtle moves none either.
    */
   placeNames(view: Viewpoint, followed: ShownTurtle, corner: Box): void {
-    const others = this.all.filter((turtle) => turtle !== followed);
+    const homes = new Map<number, Home>();
+    for (const { id, figure, tag } of this.all) {
+      const home = tag.homeOver(figure.object.position, view, corner);
+      if (home) homes.set(id, home);
+    }
+    const boxes = new Map(this.apart.place(homes));
     const { position } = followed.figure.object;
-    const isInSight = view.isInSight(view.toScreen(position));
-    const placeInTurn = (turtles: readonly ShownTurtle[]) => {
-      const taken = [corner];
-      for (const turtle of turtles) {
-        const { position } = turtle.figure.object;
-        const waitsAtEdge = turtle === followed;
-        const box = turtle.tag.place(position, view, waitsAtEdge, taken);
-        if (box) taken.push(box);
-        if (box && waitsAtEdge) lowest = box.bottom;
-      }
-    };
-    let lowest = 0;
-    placeInTurn(isInSight ? this.all : [...others, followed]);
-    const isOutside = lowest > view.window.height;
-    if (isOutside) placeInTurn([followed, ...others]);
+    const isInSight =
+      homes.has(followed.id) && view.isInSight(view.toScreen(position));
+    if (!isInSight) boxes.delete(followed.id);
+    const fromTop = [...boxes.keys()];
+    for (const turtle of this.all) {
+      const { id, tag } = turtle;
+      // A name's first line says whose it is, so what's lower covers what's higher.
+      const layer = turtle === followed ? boxes.size : fromTop.indexOf(id);
+      tag.element.style.zIndex = `${layer}`;
+      if (turtle === followed && !isInSight) {
+        tag.waitAtEdge(position, view, [corner, ...boxes.values()]);
+      } else tag.putOver(boxes.get(id));
+    }
   }
 
   /** The turtle at a place in the window, or close enough to be meant. */

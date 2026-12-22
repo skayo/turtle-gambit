@@ -152,6 +152,48 @@ test("the part of a turtle beside its screen can still be clicked", () => {
   assert.equal(at(place, -50), 5);
 });
 
+test("names stay by their turtles while the view turns, and never leap", () => {
+  const crowd = Array.from(
+    { length: 16 },
+    (_, i) => new Vector3((i % 4) * 2, (i % 3) * 4, i % 5),
+  );
+  const { view, turtles, namesWhileAt } = shownFrom(40, { ...crowd });
+  const offsets = () => {
+    namesWhileAt(0);
+    return crowd.map((place, id) => {
+      const box = turtles.get(id)?.tag.overTurtle;
+      return (box?.bottom ?? NaN) - view.toScreen(place).y;
+    });
+  };
+  let before = offsets();
+  for (let degree = 1; degree <= 360; degree++) {
+    const angle = (degree * Math.PI) / 180;
+    view.camera.position.set(40 * Math.sin(angle), 30, 40 * Math.cos(angle));
+    view.camera.lookAt(0, 0, 0);
+    view.camera.updateMatrixWorld();
+    const now = offsets();
+    if (degree > 1) {
+      const leaps = now.map((y, id) => Math.abs(y - (before[id] ?? NaN)));
+      assert.ok(Math.max(...leaps) < 100, `${leaps} at ${degree} degrees`);
+    }
+    const farthest = Math.max(...now.map(Math.abs));
+    assert.ok(farthest < 160, `${farthest} px away at ${degree} degrees`);
+    before = now;
+  }
+});
+
+test("where names cover each other, the lower one is on top, or the one that's followed", () => {
+  const crowd = Array.from({ length: 12 }, (_, i) => new Vector3(0, i / 9, 0));
+  const { turtles, namesWhileAt } = shownFrom(30, { ...crowd });
+  const layerOf = (id: number) =>
+    Number(turtles.get(id)?.tag.element.style.zIndex);
+
+  namesWhileAt(11);
+
+  assert.ok(layerOf(0) > layerOf(5) && layerOf(5) > layerOf(10));
+  assert.ok(layerOf(11) > layerOf(0));
+});
+
 test("where names crowd, the one of the turtle that's followed still shows", () => {
   const crowd = Array.from({ length: 30 }, () => new Vector3(0, 0, 0));
   const { turtles, namesWhileAt } = shownFrom(30, { ...crowd });

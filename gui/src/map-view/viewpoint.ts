@@ -2,8 +2,8 @@ import {
   Box3,
   Frustum,
   MathUtils,
-  Object3D,
   PerspectiveCamera,
+  Spherical,
   Vector2,
   Vector3,
 } from "three";
@@ -40,7 +40,14 @@ const TURN_A_SECOND = Math.PI / 2;
 const TURNS = [0, 1, -1, 2, -2, 3, -3, 4].map(
   (eighth) => (eighth * Math.PI) / 4,
 );
+/** How steeply to look down, or up if that's less than none. */
+const SLOPES = [75, 60, 45, 30, 15, 0, -30, -60].map(MathUtils.degToRad);
 const HALVINGS_A_SECOND = 2.5;
+
+/** How far to go around what's looked at, and how far up over it. */
+type Turn = { around: number; up: number };
+
+const NO_TURN: Turn = { around: 0, up: 0 };
 
 /** Where the view goes by itself, from where it was. */
 type Glide = {
@@ -48,7 +55,7 @@ type Glide = {
   /** The place it ends at, unless it follows the turtle. */
   stop?: Vector3;
   away: Vector3;
-  turn: number;
+  turn: Turn;
   from: number;
   to: number;
   lensFrom: Vector2;
@@ -107,7 +114,7 @@ export class Viewpoint {
     this.camera.position.copy(turtle).add(CLOSE_UP);
     this.shiftLens(this.lensToClear);
     const distance = CLOSE_UP.length();
-    this.moveTo(turtle, distance, this.turnToSee(turtle, distance));
+    this.moveTo(turtle, distance, this.turnToSee([turtle], turtle, distance));
   }
 
   /** Lets the view be dragged this far, and back away until this fits too. */
@@ -205,13 +212,17 @@ export class Viewpoint {
     this.letGo();
   }
 
-  /** Stays where all that's between two corners fits beside what covers the map. */
+  /**
+   * Stays where all that's between two corners fits beside what covers the map, on
+   * the side where the most of those corners can be seen.
+   */
   showAll(low: Vector3, high: Vector3, now: number): void {
     const middle = low.clone().lerp(high, 0.5);
     const radius = low.distanceTo(high) / 2 + 1;
     const halfAngle = Math.atan(this.blocksClearAt1 / 2);
     const distance = radius / Math.sin(halfAngle);
-    this.glide = { ...this.wayTo(middle, now, distance, 0), stop: middle };
+    const turn = this.turnToSee(cornersOf(low, high), middle, distance);
+    this.glide = { ...this.wayTo(middle, now, distance, turn), stop: middle };
     this.letGo();
   }
 
@@ -240,13 +251,15 @@ export class Viewpoint {
       if (this.slip > SLIP_PX) this.letGo();
     }
 
-    let turn = 0;
+    let turn = NO_TURN;
     this.seen.expandByPoint(turtle);
     if (glide) {
       const left = (1 - progressOf(glide.since, GLIDE_MS, now)) ** 3;
       center.copy(glide.stop ?? turtle).addScaledVector(glide.away, left);
       distance = MathUtils.lerp(glide.to, glide.from, left);
-      turn = glide.turn * (glide.left - left);
+      const share = glide.left - left;
+      const { around, up } = glide.turn;
+      turn = { around: around * share, up: up * share };
       this.shiftLens(glide.lensTo.clone().lerp(glide.lensFrom, left));
       glide.left = left;
       if (left === 0) this.glide = undefined;
@@ -337,15 +350,10 @@ export class Viewpoint {
 
   private wayUpTo(place: Vector3, now: number): Glide {
     const to = Math.min(this.controls.getDistance(), CLOSE_UP.length());
-    return this.wayTo(place, now, to, this.turnToSee(place, to));
+    return this.wayTo(place, now, to, this.turnToSee([place], place, to));
   }
 
-  private wayTo(
-    place: Vector3,
-    since: number,
-    to: number,
-    turn: number,
-  ): Glide {
+  private wayTo(place: Vector3, since: number, to: number, turn: Turn): Glide {
     const away = this.controls.target.clone().sub(place);
     const from = this.controls.getDistance();
     const [lensFrom, lensTo] = [this.lens.clone(), this.lensToClear];
@@ -353,13 +361,25 @@ export class Viewpoint {
     return { since, away, turn, from, to, lensFrom, lensTo, left: 1 };
   }
 
-  /** The least that the view has to turn to see a place, or 0 if it can't. */
-  private turnToSee(place: Vector3, distance: number): number {
+  /**
+   * The least that the view has to turn to see these places from this far, or the
+   * most of them. It doesn't turn if it can't see any.
+   */
+  private turnToSee(
+    places: readonly Vector3[],
+    middle: Vector3,
+    distance: number,
+  ): Turn {
     const { camera, controls } = this;
     const offset = camera.position.clone().sub(controls.target);
-    const eyeAt = (turn: number) =>
-      turned(offset, turn).setLength(distance).add(place);
-    return TURNS.find((turn) => this.canSee(eyeAt(turn), place)) ?? 0;
+    let [best, most] = [NO_TURN, 0];
+    for (const turn of turnsFrom(offset)) {
+      const eye = turned(offset, turn).setLength(distance).add(middle);
+      const seen = places.filter((place) => this.canSee(eye, place)).length;
+      if (seen > most) [best, most] = [turn, seen];
+      if (most === places.length) break;
+    }
+    return best;
   }
 
   /** How many pixels the turtle was moved off its place in the window by hand. */
@@ -394,7 +414,7 @@ export class Viewpoint {
     this.camera.setViewOffset(width, height, left, up, width, height);
   }
 
-  private moveTo(center: Vector3, distance: number, turn: number): void {
+  private moveTo(center: Vector3, distance: number, turn: Turn): void {
     const { target } = this.controls;
     const { position } = this.camera;
     const offset = turned(position.clone().sub(target), turn);
@@ -423,8 +443,33 @@ export class Viewpoint {
   }
 }
 
-function turned(offset: Vector3, turn: number): Vector3 {
-  return offset.clone().applyAxisAngle(Object3D.DEFAULT_UP, turn);
+function turned(offset: Vector3, { around, up }: Turn): Vector3 {
+  const { radius, phi, theta } = new Spherical().setFromVector3(offset);
+  const side = new Spherical(radius, phi - up, theta + around).makeSafe();
+  return new Vector3().setFromSpherical(side);
+}
+
+/**
+ * Every turn to try, the least first: those that leave the view as steep as it is,
+ * then the others, and last those that end below what's shown.
+ */
+function turnsFrom(offset: Vector3): Turn[] {
+  const slope = Math.PI / 2 - new Spherical().setFromVector3(offset).phi;
+  const ups = [0, ...SLOPES.map((other) => other - slope)];
+  const turns = ups.flatMap((up) => TURNS.map((around) => ({ around, up })));
+  const costOf = ({ around, up }: Turn) => {
+    const group = up === 0 ? 0 : slope + up >= 0 ? 1 : 2;
+    return group * 2 * Math.PI + Math.abs(around) + Math.abs(up);
+  };
+  return turns.sort((a, b) => costOf(a) - costOf(b));
+}
+
+function cornersOf(low: Vector3, high: Vector3): Vector3[] {
+  return [low.x, high.x].flatMap((x) =>
+    [low.y, high.y].flatMap((y) =>
+      [low.z, high.z].map((z) => new Vector3(x, y, z)),
+    ),
+  );
 }
 
 function narrowest({ left, top, right, bottom }: Box): number {

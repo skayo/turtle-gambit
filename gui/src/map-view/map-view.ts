@@ -13,6 +13,7 @@ import { asGlow, asSeen, asShadow, BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
 import { ChunkBorders, chunkOf } from "./chunk-borders.ts";
 import { FlightKeys } from "./flight-keys.ts";
+import { handOn } from "./hand-on.ts";
 import { Mirror } from "./mirror.ts";
 import { isMotionReduced } from "./motion.ts";
 import { Ripples } from "./ripples.ts";
@@ -347,14 +348,22 @@ export class MapView {
 
   private listenForClicks(onOpen: (id: number) => void): void {
     const canvas = this.renderer.domElement;
+    const { names } = this.turtles;
     const pressed = { x: 0, y: 0 };
+    let pressedName: HTMLElement | null | undefined;
     let isDrag = false;
     let startedOnTurtle = false;
     let selectedBefore: PointedAt | undefined;
     canvas.addEventListener("pointerdown", ({ offsetX, offsetY }) => {
       pressed.x = offsetX;
       pressed.y = offsetY;
+      pressedName = undefined;
       isDrag = false;
+    });
+    handOn(["pointerdown", "wheel", "contextmenu"], names, canvas);
+    // From then on the canvas has the pointer, so it gets the click on a name too.
+    names.addEventListener("pointerdown", ({ target }) => {
+      pressedName = (target as HTMLElement).closest("button");
     });
     canvas.addEventListener("pointermove", ({ offsetX, offsetY, buttons }) => {
       if (buttons === 0) {
@@ -368,8 +377,9 @@ export class MapView {
     });
     canvas.addEventListener("click", ({ offsetX, offsetY, detail }) => {
       const turtle = this.turtles.at(offsetX, offsetY, this.view);
-      if (detail === 1) startedOnTurtle = turtle !== undefined;
+      if (detail === 1) startedOnTurtle = !!turtle || !!pressedName;
       if (isDrag) return;
+      if (pressedName) return pressedName.click();
       if (turtle) return onOpen(turtle.id);
       if (detail !== 1) return;
       selectedBefore = this.selected;
