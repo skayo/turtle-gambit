@@ -44,6 +44,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 6. Give the turtles a storage at home, as [`docs/storage.md`](docs/storage.md) says, and write down where they mine, as [`docs/jobs.md`](docs/jobs.md) says.
 7. Have them mine ore at heights 26 and 20 of a mine called hill with `uv run turtles goal strip_mine hill "[26,20]"`, or dig out all its stone with `uv run turtles goal quarry hill`.
    With `--preview` at the end, the page only shows on its map what that would dig, and `uv run turtles answers` prints what someone answered there.
+   Someone can also click a block on that map and write what they want there, which `uv run turtles requests` prints with what is known about the place.
    Turtles with a Geo Scanner dig only its diamonds with `uv run turtles goal mine_ore hill '["diamond"]'`.
 8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
    [`docs/replication.md`](docs/replication.md) says what the first turtle has to carry for that.

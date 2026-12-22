@@ -35,6 +35,8 @@ The control server keeps a database, and these commands read it, so nobody has t
   With `--list`, it names each block that is not air, with its place and its state.
 - `uv run turtles check house 120 64 -40` shows how far the plan `house` is at that place, what is in its way, and what is left to gather for the rest, in stacks.
   It takes off what the storage held at the last count, and what turtles can craft or smelt out of that.
+- `uv run turtles requests 3` prints request 3 from the page again, with what stands around its place, how high others of its kind stand, and which jobs placed and dug there.
+  Without a number, it prints those that no agent has read yet, each only once.
 - `uv run turtles find lily_pad` counts the blocks with that word in their name, and says where the nearest ones are.
 
 ## When one step is missing

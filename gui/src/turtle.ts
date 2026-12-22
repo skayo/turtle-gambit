@@ -1,5 +1,6 @@
 import type { Answer } from "./answer.ts";
 import type { News } from "./news.ts";
+import type { Request } from "./request.ts";
 import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
 
@@ -70,4 +71,6 @@ export type Update =
   /** All the work ahead that there is to show, in place of what there was. */
   | { kind: "previews"; previews: readonly Preview[] }
   /** Every answer to the work that's shown, the earliest first. */
-  | { kind: "answers"; answers: readonly Answer[] };
+  | { kind: "answers"; answers: readonly Answer[] }
+  /** Those that no agent has read, and the last that one has, the earliest first. */
+  | { kind: "requests"; requests: readonly Request[] };

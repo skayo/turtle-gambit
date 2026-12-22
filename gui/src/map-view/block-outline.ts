@@ -9,16 +9,16 @@ import { ORDER } from "./draw-order.ts";
 // Keeps the lines just outside the block, so they don't sink into its faces.
 const ROOM = 0.004;
 
-/** A thin frame around the block under the pointer. */
+/** A thin frame around a block. */
 export class BlockOutline {
   readonly object: LineSegments2;
 
-  constructor() {
+  constructor(color: string) {
     const edges = new EdgesGeometry(new BoxGeometry());
     this.object = new LineSegments2(
       new LineSegmentsGeometry().fromEdgesGeometry(edges),
       new LineMaterial({
-        color: "#ffffff",
+        color,
         linewidth: 2,
         transparent: true,
         opacity: 0.8,

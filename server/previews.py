@@ -17,7 +17,7 @@ from server.feed import Feed
 from server.fleet import Fleet, Turtle
 from server.goals import LONGEST_THOUGHT, Goals, NextJob, Waiting, next_job_of
 from server.jobs import Jobs
-from server.messages import Place
+from server.messages import Block, Place
 from server.plan import Plan
 from server.script import (
     Box,
@@ -181,6 +181,15 @@ class Previews:
     def answers(self) -> list[Answer]:
         """Those to what the map shows now."""
         return self._store.answers_to([shown.id for shown in self._not_started.values()])
+
+    def shown_at(self, place: Place) -> tuple[Block | None, bool]:
+        """The block that the page shows at a place, and whether that one is only going to be placed."""
+        seen = self._fleet.map.at(place)
+        if seen is None or seen.is_open:
+            plans = [shown.plan for shown in self.all() if shown.stage != "later"]
+            if planned := next((plan[place] for plan in plans if place in plan), None):
+                return planned, True
+        return seen, False
 
     def started(self, what: int | str, name: str) -> None:
         """Takes what was shown off the map once a person has started it."""

@@ -72,15 +72,26 @@ class Map:
 
     def at(self, place: Place, since: float = 0) -> Block | None:
         """The block there, which is AIR for open space, or None where no turtle has looked since then."""
-        found = self._find(place)
+        found = self.sight(place)
         return None if found is None or found[1] < since else found[0]
+
+    def sight(self, place: Place) -> tuple[Block, float] | None:
+        """The block there with the time when a turtle last saw it, or None where none has looked."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT block, state, seen FROM map WHERE x = ? AND y = ? AND z = ?", place
+            ).fetchone()
+        if row is None:
+            return None
+        name, state, seen = row
+        return Block(name, msgspec.json.decode(state), self._tags[name]), seen
 
     def is_open(self, place: Place, blocks_since: float = 0) -> bool | None:
         """Whether a turtle can move there, or None where no turtle has looked.
 
         A block last seen before `blocks_since` counts as not looked at, since it can be gone by now.
         """
-        found = self._find(place)
+        found = self.sight(place)
         if found is None:
             return None
         block, seen = found
@@ -233,16 +244,6 @@ class Map:
         if known is not tags and known != tags:
             self._db.execute("INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (name, _encode(tags)))
             self._tags[name] = tags
-
-    def _find(self, place: Place) -> tuple[Block, float] | None:
-        with self._lock:
-            row = self._db.execute(
-                "SELECT block, state, seen FROM map WHERE x = ? AND y = ? AND z = ?", place
-            ).fetchone()
-        if row is None:
-            return None
-        name, state, seen = row
-        return Block(name, msgspec.json.decode(state), self._tags[name]), seen
 
 
 def _bounds(low: Place, high: Place) -> tuple[int, ...]:

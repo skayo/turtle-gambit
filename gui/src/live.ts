@@ -6,6 +6,7 @@ import {
   newsOfJob,
 } from "./news.ts";
 import type { Region } from "./region.ts";
+import type { SendRequest } from "./request.ts";
 import type { Build, Stock, Storage } from "./stock.ts";
 import type {
   Command,
@@ -52,6 +53,14 @@ export type Told = {
   })[];
   /** Left out unless they changed. */
   answers?: readonly Answer[];
+  /** Left out unless they changed. */
+  requests?: readonly {
+    id: number;
+    place: ToldPlace;
+    block: string | null;
+    text: string;
+    heard: boolean;
+  }[];
 };
 
 type ToldTurtle = {
@@ -116,6 +125,16 @@ export const sendAnswer: SendAnswer = async (answer) => {
   return undefined;
 };
 
+/** Returns once the control server keeps it, or throws. */
+export const sendRequest: SendRequest = async ({ x, y, z }, text) => {
+  const answer = await fetch("/requests", {
+    method: "POST",
+    body: JSON.stringify({ place: [x, y, z], text }),
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
+};
+
 type ToldStock = Omit<Stock, "counted"> & { counted: number };
 
 type ToldStorage = {
@@ -155,7 +174,7 @@ export async function askStorage(since: Date): Promise<Storage> {
 
 /** The first time, what ended isn't new, since it's all of a day. */
 export function* updatesFrom(
-  { turtles, blocks, ended, previews, answers }: Told,
+  { turtles, blocks, ended, previews, answers, requests }: Told,
   isFirst = false,
 ): Generator<Update> {
   for (const { name, state, places } of blocks) {
@@ -199,6 +218,15 @@ export function* updatesFrom(
     };
   }
   if (answers) yield { kind: "answers", answers };
+  if (requests) {
+    yield {
+      kind: "requests",
+      requests: requests.map(({ place, ...request }) => ({
+        ...request,
+        position: placeFrom(place),
+      })),
+    };
+  }
 }
 
 function regionFrom([low, high]: ToldBox): Region {

@@ -8,12 +8,14 @@ from server.messages import Place
 
 NOT_SEEN = "not seen yet"
 TURTLE = "turtle "
+SELECTED = "the selected place"
 SIGNS = {
     "minecraft:air": ".",
     "minecraft:cave_air": ".",
     "minecraft:water": "~",
     "minecraft:lava": "!",
     NOT_SEEN: "?",
+    SELECTED: "*",
 }
 LETTERS = ascii_uppercase + ascii_lowercase + digits
 
@@ -57,6 +59,12 @@ def key(there: Mapping[Place, str], size: int) -> Iterator[str]:
     signs = _signs(there)
     counts = Counter(there.values()) + Counter({NOT_SEEN: size - len(there)})
     yield from (f"{signs[name]}  {counts[name]:>5}  {name}" for name in _most_first(counts))
+
+
+def kinds_of(there: Mapping[Place, str]) -> Iterator[str]:
+    """Each sign with what it stands for, the most frequent first."""
+    signs = _signs(there)
+    yield from (f"{signs[name]} {name}" for name in _most_first(Counter(there.values())))
 
 
 def _signs(there: Mapping[Place, str]) -> dict[str, str]:

@@ -4,6 +4,7 @@ import {
   askStorage,
   send,
   sendAnswer,
+  sendRequest,
   type Told,
   updatesFrom,
 } from "./live.ts";
@@ -193,6 +194,28 @@ test("the answers come after the work that they're about", () => {
   ]);
 });
 
+test("a request has its place, and a block only where one was seen", () => {
+  const request = { id: 3, text: "too low", heard: false };
+  const requests: Told["requests"] = [
+    { ...request, place: [1, 64, -2], block: "minecraft:lava" },
+    { ...request, place: [1, 90, -2], block: null },
+  ];
+
+  assert.deepEqual(heardFrom({ requests }), [
+    {
+      kind: "requests",
+      requests: [
+        {
+          ...request,
+          position: { x: 1, y: 64, z: -2 },
+          block: "minecraft:lava",
+        },
+        { ...request, position: { x: 1, y: 90, z: -2 }, block: null },
+      ],
+    },
+  ]);
+});
+
 test("a command tells what came of it, however it failed", () => {
   const command = { id: 1, action: "select", arguments: [99], sent: 0 };
   const commands = [
@@ -269,6 +292,21 @@ test("what the control server refuses fails", async ({ mock }) => {
   const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
   assert.deepEqual([address, options?.method], ["/turtles/5/stop", "POST"]);
   await assert.rejects(send("resume", 5), /403/);
+});
+
+test("a request is kept or lost", async ({ mock }) => {
+  const told = [204, 500].map((status) => new Response(null, { status }));
+  const fetch = mock.method(globalThis, "fetch", async () => told.shift());
+  const position = { x: 1, y: 64, z: -2 };
+
+  await sendRequest(position, "too low");
+  const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
+  assert.deepEqual([address, options?.method], ["/requests", "POST"]);
+  assert.deepEqual(JSON.parse(`${options?.body}`), {
+    place: [1, 64, -2],
+    text: "too low",
+  });
+  await assert.rejects(sendRequest(position, "too low"), /500/);
 });
 
 test("an answer is kept, refused with a reason, or lost", async ({ mock }) => {

@@ -5,10 +5,13 @@ import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { keyList } from "./key-list.ts";
-import { askStorage, follow, send, sendAnswer } from "./live.ts";
+import { askStorage, follow, send, sendAnswer, sendRequest } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
+import { RequestForm } from "./request-form.ts";
+import { RequestList } from "./request-list.ts";
 import { SeenWorld } from "./seen-world.ts";
+import { isPlainPress } from "./shortcuts.ts";
 import { StorageWindow } from "./storage-window.ts";
 import { Textures } from "./textures.ts";
 import { Tooltip } from "./tooltip.ts";
@@ -69,7 +72,20 @@ const map = new MapView(
   seen,
   textures,
   toggleScreen,
+  (selected) => form.show(selected),
 );
+const form = new RequestForm(
+  document.getElementById("request") as HTMLElement,
+  sendRequest,
+  () => map.deselect(),
+  () => map.say("The request is sent"),
+);
+document.addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "r" || !isPlainPress(event)) return;
+  if (!map.selectSomething()) return;
+  event.preventDefault(); // the letter doesn't belong in the field
+  form.focus();
+});
 const list = new TurtleList(
   document.getElementById("turtles") as HTMLElement,
   textures,
@@ -80,6 +96,11 @@ const planned = new PlannedList(
   document.getElementById("lost-answer") as HTMLElement,
   (preview) => map.goToWork(preview),
   sendAnswer,
+);
+const requests = new RequestList(
+  document.getElementById("requests") as HTMLElement,
+  (block) => textures.nameOf(block),
+  (position) => map.goToPlace(position),
 );
 const panel = new TurtlePanel(
   document.getElementById("panel") as HTMLElement,
@@ -93,6 +114,7 @@ const panel = new TurtlePanel(
   },
 );
 window.addEventListener("resize", makeRoom);
+makeRoom();
 
 const wantsSample = new URLSearchParams(location.search).has("sample");
 if (import.meta.env.DEV && wantsSample) {
@@ -104,6 +126,7 @@ if (import.meta.env.DEV && wantsSample) {
 
 function makeRoom(): void {
   map.keepClear(panel.cover);
+  form.placeIn(map.clear);
 }
 
 /** Opens a turtle's screen, or closes it if it's the one that's open. */
@@ -153,6 +176,9 @@ function receive(update: Update): void {
     case "answers":
       planned.hear(update.answers);
       tooltip.refresh();
+      break;
+    case "requests":
+      requests.show(update.requests);
       break;
     case "turtle":
       map.turtleChanged(update.turtle);

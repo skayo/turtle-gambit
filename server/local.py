@@ -20,6 +20,7 @@ from server.plan import checked, read_plan
 from server.previews import Previews, Shown
 from server.script import JobRefused, ScriptFailed, describe, full_name, lacking, steps_to_have
 from server.store import Answer, Choice, Store
+from server.surroundings import surroundings_of
 
 # What an older `turtles`, such as one in another checkout, shows without saying how many it wants.
 LAST_COMMANDS, LAST_JOBS = 10, 20
@@ -143,6 +144,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
         return _json(found)
 
     being_read = Holds()
+    requests_being_read = Holds()
 
     async def answers(request: web.Request) -> web.Response:
         """Gives those that nobody has read yet to one command, which says so with `heard`, or they go to another."""
@@ -169,6 +171,30 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
     async def heard(request: web.Request) -> web.Response:
         store.mark_heard(int(request.match_info["id"]))
         return _json(None)
+
+    async def next_request(request: web.Request) -> web.Response:
+        """Gives the first one that nobody has read yet to one command, in the way that `answers` does.
+
+        It gives one at a time, since telling what is around each takes a while, and a command has only so long for it.
+        """
+        unread = store.open_requests()
+        given = next((one for one in unread if requests_being_read.take([one.id])), None)
+        return _json({"request": given, "others_read": given is None and bool(unread)})
+
+    async def person_request(request: web.Request) -> web.Response:
+        id = int(request.match_info["id"])
+        found = store.request(id)
+        if found is None:
+            raise JobRefused(f"there is no request {id}")
+        return _json(found)
+
+    async def request_heard(request: web.Request) -> web.Response:
+        store.mark_request_heard(int(request.match_info["id"]))
+        return _json(None)
+
+    async def surroundings(request: web.Request) -> web.Response:
+        x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
+        return _json(await surroundings_of((x, y, z), fleet, store, previews))
 
     async def stock(request: web.Request) -> web.Response:
         before = store.stock_at(float(request.query["since"])) if "since" in request.query else None
@@ -292,6 +318,10 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.get(r"/jobs/{id:\d+}", job),
             web.post("/answers/take", answers),
             web.post(r"/answers/{id:\d+}/heard", heard),
+            web.post("/requests/take", next_request),
+            web.get(r"/requests/{id:\d+}", person_request),
+            web.post(r"/requests/{id:\d+}/heard", request_heard),
+            web.get(r"/surroundings/{x:-?\d+}/{y:-?\d+}/{z:-?\d+}", surroundings),
             web.get("/stock", stock),
             web.get("/making/{item}", making),
             web.get("/goals", last_goals),

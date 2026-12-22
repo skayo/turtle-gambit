@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { FlightKeys } from "./flight-keys.ts";
 
 const focusable = (tag: string) => ({
-  matches: (selector: string) => selector === tag,
+  matches: (selector: string) => selector.split(", ").includes(tag),
   blur() {},
 });
 const BUTTON = focusable("button");
@@ -168,9 +168,10 @@ test("a list that has the focus keeps the keys that scroll it", () => {
 
 test("typing into a field never flies the view", () => {
   const { page, keys, down } = pageWithKeys();
-  page.activeElement = FIELD;
-
-  assert.equal(down("KeyW", 100), true);
-  assert.equal(down("Minus", 100), true);
-  assert.equal(keys.areHeld, false);
+  for (const field of [FIELD, focusable("textarea")]) {
+    page.activeElement = field;
+    assert.equal(down("KeyW", 100), true);
+    assert.equal(down("Minus", 100), true);
+    assert.equal(keys.areHeld, false);
+  }
 });

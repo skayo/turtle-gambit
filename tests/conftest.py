@@ -44,12 +44,15 @@ class Page:
         """What the map shows of the work ahead."""
         self.answers: list[dict[str, Any]] = []
         """What a person has said about it."""
+        self.requests: list[dict[str, Any]] = []
+        """What a person has asked for."""
         self._socket = socket
 
     async def read(self) -> News:
         news = await self._socket.receive_json()
         self.previews = news.get("previews", self.previews)
         self.answers = news.get("answers", self.answers)
+        self.requests = news.get("requests", self.requests)
         return news
 
     async def wait_for(self, **state: Any) -> News:

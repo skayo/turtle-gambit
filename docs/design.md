@@ -38,10 +38,10 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
   It can also show a job or a goal on the GUI's map without starting it.
-- **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles, and for answering what an agent suggests.
+- **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles, for answering what an agent suggests, and for asking for something at a block.
   It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
   Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
-  It can't tell the GUI from another program on that computer, so an answer or a stop is no proof that a person sent it.
+  It can't tell the GUI from another program on that computer, so an answer, a request, or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
@@ -73,7 +73,12 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A note that was not sent before its row went away is back once the agent shows that turtle's job or that goal again.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   A planned block has a name too, and a note that it is not placed yet.
-  A double click on any of them goes there.
+  A double click on any of them goes there, and leaves what is selected as it was.
+  A click on any of them selects it, and a person writes there what they want at that place, such as that a tower is too low.
+  R does the same for what the pointer is on, and goes right into the field, since after a click W, A, S, and D still fly.
+  The text stays in the field until the control server has it, also when that restarts meanwhile.
+  A request starts nothing.
+  The control server keeps it until an agent reads it with `turtles requests`, and a row under the list says whether one has, for an hour after that.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
   The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle.
@@ -131,11 +136,15 @@ Each job's script has a thread of its own, so one that never returns holds up no
 - **The log**: every command and its result.
 - **The answers**: what a person said on the page about each job or goal that was only shown, and whether an agent has read it.
   What is only shown is not kept, so after a restart an agent has to show it again.
+- **The requests**: what a person asked for at a place, what the page showed there at the time, and when an agent read it.
+  What else is known about the place is looked up when an agent reads the request, so that it is not out of date.
+  Who placed a block is worked out from the log, which says where a turtle placed something, but not what.
+  A block that no command placed was there before, or a person placed it.
 - **The recipes**: every one of the pack for the crafting grid and the furnace, if someone has written them down as `docs/storage.md` says.
 - **The base**: where turtles can live, and where the mines and their shafts are.
   People and agents write it down in `base.toml`, as `docs/jobs.md` says, and the control server only reads it.
 
-The command line tool reads all of these, and the GUI reads the first four.
+The command line tool reads all of these, and the GUI reads the first five.
 After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.

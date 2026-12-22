@@ -79,6 +79,10 @@ class Feed:
         for follower in self._followers:
             follower.has_news.set()
 
+    def requests_changed(self) -> None:
+        for follower in self._followers:
+            follower.has_news.set()
+
     def close(self) -> None:
         for follower in self._followers:
             follower.is_over = True

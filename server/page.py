@@ -7,12 +7,12 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 from textwrap import shorten
-from typing import Any
+from typing import Annotated, Any
 
 import msgspec
 from aiohttp import web
 from aiohttp.typedefs import Handler
-from msgspec import Struct
+from msgspec import Meta, Struct
 
 from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
@@ -21,7 +21,7 @@ from server.messages import Block, Place
 from server.plan import checked
 from server.previews import Previews, Shown, without_lists
 from server.script import JobRefused, lacking
-from server.store import Answer, Choice, Goal, Job, LoggedCommand, Stock, Store, Verdict
+from server.store import Answer, Choice, Goal, Job, LoggedCommand, Request, Stock, Store, Verdict
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
@@ -33,12 +33,24 @@ COMMANDS_AT_FIRST = 5000  # what a mining turtle does in about 45 minutes
 NEWS_GOES_BACK = 24 * 3600.0
 SMALL_STEP = 60.0  # agents do most things in many jobs that take less than this
 LONGEST_REPORT = 200
+READ_REQUESTS_STAY = 3600.0  # seconds
+
+LONGEST_REQUEST = 2000
+WORLD_REACHES = 30_000_000  # blocks from its middle, in every direction
 
 
 class GivenAnswer(Struct):
     preview: str
     verdict: Verdict | None = None
     note: str = ""
+
+
+type Coordinate = Annotated[int, Meta(ge=-WORLD_REACHES, le=WORLD_REACHES)]
+
+
+class GivenRequest(Struct):
+    place: tuple[Coordinate, Coordinate, Coordinate]
+    text: Annotated[str, Meta(max_length=LONGEST_REQUEST)]
 
 
 def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previews) -> web.Application:
@@ -79,9 +91,10 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
         shown: list[str] | None = None
         answered: list[Answer] | None = None
+        requested: list[Request] | None = None
 
         async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]], ended: dict[str, Any]) -> None:
-            nonlocal shown, answered
+            nonlocal shown, answered, requested
             news: dict[str, Any] = {"turtles": turtles, "blocks": blocks, "ended": ended}
             to_show = previews.all()
             if (ids := [preview.id for preview in to_show]) != shown:
@@ -93,6 +106,9 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
                     {"preview": answer.preview, "verdict": answer.verdict, "note": answer.note, "heard": answer.heard}
                     for answer in answers
                 ]
+            if (requests := store.open_requests(heard_since=time.time() - READ_REQUESTS_STAY)) != requested:
+                requested = requests
+                news["requests"] = [_told_request(request) for request in requests]
             await socket.send_str(msgspec.json.encode(news).decode())
 
         # The page is gone once sending fails.
@@ -137,6 +153,19 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             return web.Response(text=str(refusal), status=409)
         return web.Response(status=204)
 
+    async def ask(request: web.Request) -> web.Response:
+        """Keeps what a person asks for at a place until an agent reads it. That starts nothing."""
+        try:
+            given = msgspec.json.decode(await request.read(), type=GivenRequest)
+        except msgspec.DecodeError as problem:
+            return web.Response(text=str(problem), status=400)
+        text = given.text.strip()
+        if not text:
+            return web.Response(text="a request takes some words", status=400)
+        block, is_planned = previews.shown_at(given.place)
+        store.add_request(Request(0, given.place, block, is_planned, text, time.time()))
+        return web.Response(status=204)
+
     def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
         if turtle is None:
@@ -162,6 +191,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             web.get("/live", live),
             web.get("/storage", storage),
             web.post("/answers", answer),
+            web.post("/requests", ask),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
         ]
@@ -185,6 +215,16 @@ def _told_job(job: Job) -> dict[str, Any]:
     return msgspec.structs.asdict(job) | {"arguments": without_lists(job.arguments), "report": report}
 
 
+def _told_request(request: Request) -> dict[str, Any]:
+    return {
+        "id": request.id,
+        "place": request.place,
+        "block": request.block and request.block.name,
+        "text": request.text,
+        "heard": request.heard is not None,
+    }
+
+
 def _in_one_line(report: str) -> str:
     """The first line, with what comes after it if that one ends in a colon."""
     first, *others = report.splitlines()
@@ -206,8 +246,8 @@ async def _refuse_other_websites(request: web.Request, handler: Handler) -> web.
     # A website can make its own address lead here, and would then read where the turtles are.
     if request.host.partition(":")[0] not in ("localhost", "127.0.0.1"):
         raise web.HTTPForbidden
-    # It can also stop a turtle, answer a preview, or open a WebSocket here from its own page, and the browser then says
-    # whose page it is.
+    # It can also stop a turtle, answer a preview, ask for something, or open a WebSocket here from its own page, and
+    # the browser then says whose page it is.
     own = f"http://{request.host}"
     if request.headers.get("Origin", own) != own:
         raise web.HTTPForbidden

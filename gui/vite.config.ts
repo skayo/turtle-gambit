@@ -11,6 +11,7 @@ export default defineConfig({
       "/live": { ...controlServer, ws: true },
       "/turtles": controlServer,
       "/answers": controlServer,
+      "/requests": controlServer,
     },
   },
 });

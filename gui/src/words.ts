@@ -92,8 +92,16 @@ export function saidOf(answers: readonly Answer[]): string {
   const verdict = answers.find(({ verdict }) => verdict)?.verdict;
   const said = verdict ? SAID[verdict] : "Note sent";
   const isHeard = answers.every(({ heard }) => heard);
-  return `${said}, ${isHeard ? "the agent has read it" : "waiting for the agent"}`;
+  return `${said}, ${readOf(isHeard)}`;
 }
+
+/** Whether an agent knows by now what somebody sent from the page. */
+export function readOf(isHeard: boolean): string {
+  return isHeard ? "the agent has read it" : "waiting for the agent";
+}
+
+/** For a request that got lost on its way. */
+export const LOST_REQUEST = "The request didn't get through. Try again";
 
 /** What to do about an answer that got lost on its way, or why it was refused. */
 export function lostAnswer(

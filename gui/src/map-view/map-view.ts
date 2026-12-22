@@ -7,7 +7,7 @@ import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { NOT_PLACED, NOT_SEEN } from "../words.ts";
 import type { Preview, WorkLeft } from "../work-left.ts";
-import type { Position } from "../world.ts";
+import { keyOf, type Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
 import { asSeen, BlockFaces } from "./block-faces.ts";
 import { BlockOutline } from "./block-outline.ts";
@@ -17,18 +17,23 @@ import { isMotionReduced } from "./motion.ts";
 import { SheetPictures } from "./sheet-picture.ts";
 import { type ShownTurtle, ShownTurtles } from "./shown-turtles.ts";
 import { ShownWork } from "./shown-work.ts";
-import { type Box, Viewpoint } from "./viewpoint.ts";
+import { type Box, type Size, Viewpoint } from "./viewpoint.ts";
 
 const DRAG_PX = 4;
 const HINT_MS = 3000;
 
-/** The block under the pointer, or the place, with all its faces. */
-type PointedAt = {
+const POINTED_AT = "#ffffff";
+const SELECTED = "#ffff55";
+
+/** A block that someone picked, or a place where there's none that they know. */
+export type Selected = {
   position: Position;
   name: string;
   note: string;
-  whole: readonly Quad[];
 };
+
+/** The same for what's under the pointer, with all its faces. */
+type PointedAt = Selected & { whole: readonly Quad[] };
 
 /** The 3D map. It draws only when something in view changes. */
 export class MapView {
@@ -47,7 +52,9 @@ export class MapView {
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
   private readonly work: ShownWork;
-  private readonly outline = new BlockOutline();
+  private readonly outline = new BlockOutline(POINTED_AT);
+  private readonly selectedOutline = new BlockOutline(SELECTED);
+  private readonly onSelect: (selected: Selected | undefined) => void;
   private readonly borders = new ChunkBorders();
   private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
@@ -57,6 +64,7 @@ export class MapView {
   private cover: Box | undefined;
   private pointer: { x: number; y: number } | undefined;
   private followed: ShownTurtle | undefined;
+  private selected: PointedAt | undefined;
   private isScreenOpen = false;
   private frameRequested = false;
   private nextFrame: number | undefined;
@@ -68,7 +76,9 @@ export class MapView {
     seen: SeenWorld,
     textures: Textures,
     onOpen: (id: number) => void,
+    onSelect: (selected: Selected | undefined) => void,
   ) {
+    this.onSelect = onSelect;
     this.container = container;
     this.corner = corner;
     this.seen = seen;
@@ -87,6 +97,7 @@ export class MapView {
       this.faces.object,
       this.work.object,
       this.outline.object,
+      this.selectedOutline.object,
       this.borders.object,
       this.turtles.object,
     );
@@ -135,6 +146,30 @@ export class MapView {
     ]);
     this.view.includeWork(regions.flatMap(({ low, high }) => [low, high]));
     this.requestFrame();
+  }
+
+  /** Brings a place to the middle and stays there, from up close. */
+  goToPlace({ x, y, z }: Position): void {
+    this.view.stopAt(new Vector3(x, y, z), performance.now());
+    this.requestFrame();
+  }
+
+  /** Selects what's under the pointer, unless something is selected already. */
+  selectSomething(): boolean {
+    if (!this.selected && this.pointer) {
+      this.select(this.pointedAt(this.pointer));
+    }
+    if (!this.selected) this.say("Point at a block to ask for something there");
+    return this.selected !== undefined;
+  }
+
+  deselect(): void {
+    this.select(undefined);
+  }
+
+  /** The part of the map that nothing covers, from its upper left corner. */
+  get clear(): Size {
+    return this.view.clear;
   }
 
   /** Goes to where all of a job or a goal is in view. */
@@ -211,7 +246,17 @@ export class MapView {
     this.say(`Press F to go back to ${this.followed?.tag.name}`);
   }
 
-  private say(words: string): void {
+  private select(selected: PointedAt | undefined): void {
+    this.selected = selected;
+    if (selected) {
+      this.selectedOutline.around(selected.position, selected.whole);
+    } else this.selectedOutline.hide();
+    this.onSelect(selected);
+    this.requestFrame();
+  }
+
+  /** Shows a few words over the bottom of the map for a moment. */
+  say(words: string): void {
     this.hint.textContent = words;
     this.hint.animate({ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, HINT_MS);
   }
@@ -239,6 +284,7 @@ export class MapView {
     const pressed = { x: 0, y: 0 };
     let isDrag = false;
     let startedOnTurtle = false;
+    let selectedBefore: PointedAt | undefined;
     canvas.addEventListener("pointerdown", ({ offsetX, offsetY }) => {
       pressed.x = offsetX;
       pressed.y = offsetY;
@@ -257,15 +303,18 @@ export class MapView {
     canvas.addEventListener("click", ({ offsetX, offsetY, detail }) => {
       const turtle = this.turtles.at(offsetX, offsetY, this.view);
       if (detail === 1) startedOnTurtle = turtle !== undefined;
-      if (turtle && !isDrag) onOpen(turtle.id);
+      if (isDrag) return;
+      if (turtle) return onOpen(turtle.id);
+      if (detail !== 1) return;
+      selectedBefore = this.selected;
+      this.select(this.pointedAt({ x: offsetX, y: offsetY }));
     });
     canvas.addEventListener("dblclick", ({ offsetX, offsetY }) => {
-      const pointedAt = this.pointedAt({ x: offsetX, y: offsetY });
       // The first click on a turtle opens its screen, which moves the map.
-      if (startedOnTurtle || !pointedAt) return;
-      const { x, y, z } = pointedAt.position;
-      this.view.stopAt(new Vector3(x, y, z), performance.now());
-      this.requestFrame();
+      if (startedOnTurtle) return;
+      this.select(selectedBefore); // it was only a part of the double click
+      const pointedAt = this.pointedAt({ x: offsetX, y: offsetY });
+      if (pointedAt) this.goToPlace(pointedAt.position);
     });
   }
 
@@ -386,8 +435,14 @@ export class MapView {
   private nameWhatIsPointedAt(): void {
     const { pointer } = this;
     const pointedAt = pointer && this.pointedAt(pointer);
-    if (pointedAt) this.outline.around(pointedAt.position, pointedAt.whole);
-    else this.outline.hide();
+    const { selected } = this;
+    const isSelected =
+      pointedAt &&
+      selected &&
+      keyOf(pointedAt.position) === keyOf(selected.position);
+    if (pointedAt && !isSelected) {
+      this.outline.around(pointedAt.position, pointedAt.whole);
+    } else this.outline.hide();
 
     this.label.hidden = !pointedAt;
     if (!pointedAt || !pointer) return;

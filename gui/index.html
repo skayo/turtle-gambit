@@ -14,6 +14,7 @@
           <ol id="turtles" aria-label="Turtles"></ol>
           <ol id="planned" aria-label="Not started"></ol>
           <p id="lost-answer" class="notice trouble" role="alert"></p>
+          <ol id="requests" aria-label="Requests"></ol>
           <div id="notices" role="status"></div>
           <p id="troubles" role="status"></p>
           <nav id="windows">
@@ -26,6 +27,18 @@
           <ol></ol>
         </section>
       </div>
+      <form id="request" aria-label="Request" inert>
+        <header>
+          <p><span class="name"></span> <span class="place"></span></p>
+          <button type="button" class="close" aria-label="Close">x</button>
+        </header>
+        <div class="note-line">
+          <kbd class="key">R</kbd>
+          <textarea class="note" rows="1" maxlength="2000" placeholder="Ask an agent for something here..." aria-label="Request" autocomplete="off"></textarea>
+          <button type="submit" class="answer-button">Send</button>
+        </div>
+        <p class="notice trouble" role="alert"></p>
+      </form>
       <section id="storage" aria-labelledby="storage-title" inert>
         <header>
           <h2 id="storage-title">Storage</h2>

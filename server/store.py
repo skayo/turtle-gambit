@@ -1,6 +1,8 @@
+import math
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
+from contextlib import closing
 from itertools import chain
 from pathlib import Path
 from typing import Any, Literal
@@ -9,7 +11,7 @@ import msgspec
 from msgspec import Struct
 
 from server.feed import Feed
-from server.messages import Equipment, Position, Result, Stack
+from server.messages import Block, Equipment, Place, Position, Result, Stack
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS turtles (
@@ -75,6 +77,15 @@ CREATE TABLE IF NOT EXISTS answers (
     note TEXT NOT NULL,
     given REAL NOT NULL,
     heard INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    place TEXT NOT NULL,
+    block TEXT,
+    is_planned INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    given REAL NOT NULL,
+    heard REAL
 );
 """
 
@@ -229,10 +240,26 @@ class Answer(Struct):
     """Whether `turtles answers` has printed it."""
 
 
+class Request(Struct):
+    """What a person asked for on the page, about a place that they selected there."""
+
+    id: int
+    place: Place
+    block: Block | None
+    """What the page showed there when they asked, or None where no turtle had looked."""
+    is_planned: bool
+    """Whether that block was only going to be placed."""
+    text: str
+    given: float
+    heard: float | None = None
+    """When `turtles requests` printed it, or None if it has not yet."""
+
+
 class Store:
-    """The state of every turtle, its jobs, the goals, the storage, the answers, and the log of every command."""
+    """The state of every turtle, its jobs, the goals, the storage, what people said on the page, and all commands."""
 
     def __init__(self, path: Path, feed: Feed):
+        self._path = path
         self._feed = feed
         self._db = sqlite3.connect(path, autocommit=True)
         self._db.execute("PRAGMA journal_mode = WAL")
@@ -308,6 +335,26 @@ class Store:
     def last_commands(self, turtle: int, count: int) -> list[LoggedCommand]:
         return self._commands("WHERE turtle = ? ORDER BY id DESC LIMIT ?", turtle, count)
 
+    def commands_within(
+        self, low: Place, high: Place, actions: Collection[str]
+    ) -> list[tuple[int, str, float, Position]]:
+        """The turtle, the action, the time, and the turtle's position of each of these that went well between two corners.
+
+        The first comes first. It reads the whole log, which takes a while, so it runs in a thread.
+        """
+        x, y, z = (f"json_extract(result, '$.position.{axis}') BETWEEN ? AND ?" for axis in "xyz")
+        with closing(sqlite3.connect(self._path)) as db:
+            rows = db.execute(
+                "SELECT turtle, action, sent, json_extract(result, '$.position') FROM commands "
+                f"WHERE action IN ({', '.join('?' * len(actions))}) AND json_extract(result, '$.returned[0]') = 1 "
+                f"AND {x} AND {y} AND {z} ORDER BY id",
+                (*actions, *chain(*zip(low, high, strict=True))),
+            )
+            return [
+                (turtle, action, sent, msgspec.json.decode(position, type=Position))
+                for turtle, action, sent, position in rows
+            ]
+
     def add_job(
         self, turtle: int, script: str, arguments: dict[str, Any], goal: int | None, second_try_of: int | None
     ) -> Job:
@@ -340,6 +387,11 @@ class Store:
 
     def last_started_job(self, turtle: int) -> Job | None:
         return next(self._jobs("WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1", turtle), None)
+
+    def job_at(self, turtle: int, time: float) -> Job | None:
+        """The job that a turtle was on at some time."""
+        which = "WHERE turtle = ? AND started <= ? AND (ended IS NULL OR ended >= ?) ORDER BY started DESC LIMIT 1"
+        return next(self._jobs(which, turtle, time, time), None)
 
     def last_started_for(self, goal: int, turtle: int) -> Job | None:
         """The last job that a goal gave a turtle."""
@@ -430,6 +482,36 @@ class Store:
 
     def answers_to(self, previews: list[str]) -> list[Answer]:
         return self._answers(f"WHERE preview IN ({', '.join('?' * len(previews))}) ORDER BY id", *previews)
+
+    def add_request(self, request: Request) -> None:
+        """Keeps a request, and gives it its ID."""
+        cursor = self._db.execute(
+            "INSERT INTO requests (place, block, is_planned, text, given) VALUES (?, ?, ?, ?, ?)",
+            (_encode(request.place), _encode(request.block), request.is_planned, request.text, request.given),
+        )
+        assert cursor.lastrowid is not None
+        request.id = cursor.lastrowid
+        self._feed.requests_changed()
+
+    def mark_request_heard(self, request: int) -> None:
+        self._db.execute("UPDATE requests SET heard = ? WHERE id = ? AND heard IS NULL", (time.time(), request))
+        self._feed.requests_changed()
+
+    def request(self, id: int) -> Request | None:
+        return next(iter(self._requests("WHERE id = ?", id)), None)
+
+    def open_requests(self, heard_since: float = math.inf) -> list[Request]:
+        """Those that no agent has read, and those that one read after this. The first comes first."""
+        return self._requests("WHERE heard IS NULL OR heard >= ? ORDER BY id", heard_since)
+
+    def _requests(self, which: str, *values: float) -> list[Request]:
+        rows = self._db.execute(
+            f"SELECT id, place, block, is_planned, text, given, heard FROM requests {which}", values
+        )
+        return [
+            Request(id, msgspec.json.decode(place, type=Place), _decode(block, Block), bool(is_planned), *rest)
+            for id, place, block, is_planned, *rest in rows
+        ]
 
     def _answers(self, which: str, *values: str) -> list[Answer]:
         rows = self._db.execute(

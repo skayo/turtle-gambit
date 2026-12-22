@@ -8,5 +8,7 @@ export function isPlainPress(event: KeyboardEvent): boolean {
 }
 
 export function isField(target: unknown): boolean {
-  return (target as Partial<Element> | null)?.matches?.("input") ?? false;
+  return (
+    (target as Partial<Element> | null)?.matches?.("input, textarea") ?? false
+  );
 }

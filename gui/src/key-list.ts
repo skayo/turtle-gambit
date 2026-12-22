@@ -11,6 +11,10 @@ const KEYS: Record<string, readonly Row[]> = {
     [["Drag"], "Turn, or move with the right button"],
     [["Double click"], "Go to a block"],
   ],
+  "Ask an agent for something": [
+    [["Click"], "Select the block that it's about"],
+    [["R"], "Write about that one, or the one you point at"],
+  ],
   Turtles: [
     [["1", "to", "9"], "Go to a turtle, and again opens its screen"],
     [["F"], "Go back to the turtle"],

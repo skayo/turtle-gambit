@@ -741,7 +741,8 @@ body {
 
 /* Looks like the game's list of players, but darker, to be read on any sky. */
 #turtles,
-#planned {
+#planned,
+#requests {
   display: grid;
   grid-template-columns: repeat(3, auto) 1fr;
   gap: var(--px) calc(4 * var(--px));
@@ -754,7 +755,8 @@ body {
 }
 
 /* Each one takes several lines, and the news below need some room too. */
-#planned {
+#planned,
+#requests {
   grid-template-columns: auto 1fr;
   row-gap: calc(3 * var(--px));
   max-height: 60vh;
@@ -762,11 +764,15 @@ body {
   overscroll-behavior: contain;
 }
 
-:is(#turtles, #planned):empty {
+#requests {
+  max-height: 25vh;
+}
+
+:is(#turtles, #planned, #requests):empty {
   display: none;
 }
 
-:is(#turtles, #planned) > li,
+:is(#turtles, #planned, #requests) > li,
 .turtle-row,
 .planned-row {
   display: grid;
@@ -831,12 +837,12 @@ body {
   text-shadow: none;
 }
 
-#planned > li {
+:is(#planned, #requests) > li {
   row-gap: var(--px);
 }
 
 /* Inside, since the list cuts off what's around it. */
-#planned :focus-visible {
+:is(#planned, #requests) :focus-visible {
   outline-offset: calc(-1 * var(--px));
 }
 
@@ -1054,6 +1060,85 @@ body {
 
 #storage .count.less {
   color: var(--bad);
+}
+
+/* Where the game has the line that a player types a message into. */
+#request {
+  position: absolute;
+  width: calc(240 * var(--px));
+  max-width: calc(var(--room) - 8 * var(--px));
+  padding: calc(2 * var(--px));
+  background: rgb(0 0 0 / 80%);
+  text-shadow: var(--ink-shadow);
+  translate: -50% calc(-100% - 4 * var(--px));
+  /* A double click only goes somewhere, and this shouldn't flash meanwhile. */
+  animation: 0.3s step-end come-up;
+}
+
+@keyframes come-up {
+  from {
+    opacity: 0;
+  }
+}
+
+#request[inert] {
+  visibility: hidden;
+  animation: none;
+}
+
+#request header {
+  display: flex;
+  gap: calc(4 * var(--px));
+  justify-content: space-between;
+  padding: 0 calc(2 * var(--px)) var(--px);
+}
+
+#request header p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#request .place {
+  color: #aaa;
+}
+
+#request .close {
+  padding: 0 calc(3 * var(--px));
+  border: 0;
+  background: none;
+  color: #aaa;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+#request .close:hover {
+  color: #fff;
+}
+
+#request .note-line {
+  gap: calc(2 * var(--px));
+}
+
+#request .key {
+  flex: none;
+  padding: 0 var(--px) 0 calc(2 * var(--px));
+}
+
+#request .trouble {
+  margin-top: calc(2 * var(--px));
+  background: none;
+}
+
+/* As tall as what's in it, up to five lines. */
+#request .note {
+  height: auto;
+  min-height: calc(11 * var(--px));
+  max-height: calc(51 * var(--px));
+  resize: none;
+  field-sizing: content;
 }
 
 /* Where the game has its chat, and as wide. */

@@ -1,31 +1,36 @@
 import argparse
 import json
+import math
 import re
 import socket
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime, timedelta
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from cli.drawing import TURTLE, drawn, key
+from cli.drawing import SELECTED, TURTLE, drawn, key, kinds_of
 from server import config
-from server.messages import Place, failure_in
+from server.messages import Place, failure_in, is_in
 
 # In seconds.
 BETWEEN_LOOKS = 0.2
+BETWEEN_LOOKS_FOR_GOOD = 1.0  # of a command that nobody ends
 LONGEST_RESTART = 120.0  # of the control server, while something waits for a job
 
 LAST_JOBS = 20
 LONGEST_LINE = 160
 LONGEST_CALL = 80  # since some jobs take a long list of places
+LONGEST_CALL_NEARBY = 120  # with room for a place, a plan, and what it leaves out
 MOST_DRAWN = 20_000  # places of the map
 NEAREST = 20
 A_STACK = 64
 UNDER_WAY = ("waiting", "running")
+SEEN_FROM_THE_SIDE = 16, 5  # how far a drawing goes from the middle, sideways and then up and down
+SEEN_FROM_ABOVE = 8
 SAID = {"accept": "accepted", "decline": "declined", "retry": "asked for another try"}
 # What JSON leaves as it is, but a terminal may act on: control characters, line breaks, and what turns text around.
 UNSAFE = re.compile(r"[\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
@@ -35,6 +40,10 @@ class NotRunning(Exception):
     """The control server does not answer."""
 
 
+class Refused(Exception):
+    """The control server says why it does not do what it was asked."""
+
+
 def main() -> None:
     asked = _parser().parse_args()
     _warn_of_a_wrong_config()
@@ -42,6 +51,8 @@ def main() -> None:
         sys.exit(asked.run(asked))
     except NotRunning:
         sys.exit("The control server is not running.")
+    except Refused as refusal:
+        sys.exit(str(refusal))
 
 
 def _warn_of_a_wrong_config() -> None:
@@ -176,6 +187,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.add_argument("--wait", action="store_true", help="wait until there is an answer")
     command.set_defaults(run=_answers)
+
+    command = commands.add_parser(
+        "requests",
+        help="print what a person asked for at a block of the page's map, with what is known about that place",
+        description="Each request is printed once, or whenever you name its number. If this ends before a request is "
+        "printed, the next one prints it.",
+    )
+    command.add_argument("ids", nargs="*", type=int, metavar="ID", help="print these again, with what is known now")
+    command.add_argument(
+        "--follow", action="store_true", help="go on for good, also while the control server restarts, and print each"
+    )
+    command.set_defaults(run=_requests)
 
     command = commands.add_parser("goals", help="show the last goals, and how far they are")
     command.set_defaults(run=_goals)
@@ -370,19 +393,21 @@ def _tell_end_of(ids: list[int]) -> int:
     return 0 if all_done else 1
 
 
-def _again_and_again[T](ask: Callable[[], T]) -> Iterator[T]:
+def _again_and_again[T](
+    ask: Callable[[], T], between: float = BETWEEN_LOOKS, longest_restart: float = LONGEST_RESTART
+) -> Iterator[T]:
     """Asks the control server until the caller has heard enough, also while it restarts."""
     last_answer = time.monotonic()
     while True:
         try:
             answer = ask()
         except NotRunning:
-            if time.monotonic() - last_answer > LONGEST_RESTART:
+            if time.monotonic() - last_answer > longest_restart:
                 raise
         else:
             last_answer = time.monotonic()
             yield answer
-        time.sleep(BETWEEN_LOOKS)
+        time.sleep(between)
 
 
 def _tell(job: dict[str, Any]) -> None:
@@ -504,6 +529,34 @@ def _answers(asked: argparse.Namespace) -> int:
     return 0
 
 
+def _requests(asked: argparse.Namespace) -> int:
+    printed: set[int] = set()
+
+    def tell(request: dict[str, Any]) -> None:
+        if request["id"] not in printed:
+            print(_person_request(request), flush=True)
+            printed.add(request["id"])
+        # Only now, since whoever ends this command before then has not read the request.
+        _request("POST", f"/requests/{request['id']}/heard")
+
+    def tell_new() -> bool:
+        """Tells all that nobody has read, and returns whether another command is reading one right now."""
+        while (next_one := _request("POST", "/requests/take"))["request"]:
+            tell(next_one["request"])
+        return next_one["others_read"]
+
+    if asked.follow:
+        for _ in _again_and_again(tell_new, BETWEEN_LOOKS_FOR_GOOD, math.inf):
+            pass
+    for id in asked.ids:
+        tell(_request("GET", f"/requests/{id}"))
+    if not asked.ids:
+        others_read = tell_new()
+        if not printed:
+            print("another command is reading one right now" if others_read else "there is no new request")
+    return 0
+
+
 def _goals(asked: argparse.Namespace) -> int:
     for goal in _request("GET", "/goals"):
         print(_goal(goal))
@@ -553,10 +606,7 @@ def _map(asked: argparse.Namespace) -> int:
         for (x, y, z), kind in sorted(blocks, key=lambda block: (-block[0][1], block[0][2], block[0][0])):
             print(f"{x} {y} {z}  {_block_itself(kind)}")
         return 0
-    there: dict[Place, str] = {(x, y, z): kind["name"] for kind in kinds for x, y, z in kind["places"]}
-    for turtle in _request("GET", "/turtles"):
-        if (at := turtle["position"]) and x1 <= at["x"] <= x2 and y1 <= at["y"] <= y2 and z1 <= at["z"] <= z2:
-            there[at["x"], at["y"], at["z"]] = f"{TURTLE}{turtle['id']}"
+    there = _names_at(kinds) | _turtles_between((x1, y1, z1), (x2, y2, z2))
     size = (x2 - x1 + 1) * (y2 - y1 + 1) * (z2 - z1 + 1)
     if size > MOST_DRAWN:
         print(f"a box of {size} places is too large to draw, and this is what is in there:")
@@ -564,6 +614,16 @@ def _map(asked: argparse.Namespace) -> int:
         print(*drawn(there, (x1, y1, z1), (x2, y2, z2)), "", sep="\n")
     print(*key(there, size), sep="\n")
     return 0
+
+
+def _names_at(kinds: list[dict[str, Any]]) -> dict[Place, str]:
+    return {(x, y, z): kind["name"] for kind in kinds for x, y, z in kind["places"]}
+
+
+def _turtles_between(low: Place, high: Place) -> dict[Place, str]:
+    turtles = [(turtle["position"], turtle["id"]) for turtle in _request("GET", "/turtles") if turtle["position"]]
+    places = {(at["x"], at["y"], at["z"]): f"{TURTLE}{id}" for at, id in turtles}
+    return {place: name for place, name in places.items() if is_in(place, (low, high))}
 
 
 def _check(asked: argparse.Namespace) -> int:
@@ -695,6 +755,125 @@ def _quoted(text: str) -> str:
     return UNSAFE.sub(lambda found: f"\\u{ord(found[0]):04x}", json.dumps(text, ensure_ascii=False))
 
 
+def _person_request(request: dict[str, Any]) -> str:
+    """What the person said, and all that an agent needs to know which place and which thing they mean."""
+    place, block = request["place"], request["block"]
+    what = "a place where no turtle had looked" if block is None else block["name"]
+    planned = ", which was only planned there" if request["is_planned"] else ""
+    said = f"{_day_and_time(request['given'])}  request {request['id']}, about {what} at {_written(place)}{planned}"
+    lines = [f"{said}: the person wrote {_quoted(request['text'])}"]
+    try:
+        lines += _place_itself(place, _request("GET", f"/surroundings/{'/'.join(map(str, place))}"), request)
+    except Refused as refusal:
+        lines.append(f"what is around it could not be told: {refusal}")
+    return "\n".join([*lines, f"`turtles requests {request['id']}` prints this again, with what is known by then"])
+
+
+def _place_itself(place: list[int], around: dict[str, Any], request: dict[str, Any]) -> Iterator[str]:
+    sideways = around["reach"][1][0] - place[0]
+    calls = {
+        job["id"]: _shortened(_call(job["script"], job["arguments"], whole=True), LONGEST_CALL_NEARBY)
+        for job in around["jobs"]
+    }
+    yield _now_there(around, request)
+    yield from _homes_and_mines(place, around)
+    for ahead in around["ahead"]:
+        whose = "goal" if ahead["turtle"] is None else f"turtle {ahead['turtle']}"
+        places = f", and places {_block_itself(ahead['block'])} right there" if ahead["block"] else ""
+        yield f"the page shows work there, {ahead['stage']}: {whose}, {_call(ahead['name'], ahead['arguments'])}{places}"
+
+    if around["alike"]:
+        yield f"kinds of blocks close to it that also stand elsewhere within {sideways} blocks, and who placed each:"
+        yield '("no turtle" means that no command on record placed it: a person did, or it was there before)'
+    for kind in around["alike"]:
+        yield f"  {kind['count']} {kind['name']}{'' if kind['standing'] else ', too many to list'}"
+        by_height: defaultdict[int, list[str]] = defaultdict(list)
+        for one in kind["standing"]:
+            x, y, z = one["place"]
+            this_one = ", the selected one" if one["place"] == place else ""
+            by_height[y].append(f"x {x} z {z} ({_placed_by(one)}{this_one})")
+        yield from (f"    at height {y}: {', '.join(by_height[y])}" for y in sorted(by_height, reverse=True))
+
+    if around["work"]:
+        yield "what turtles placed and dug right around it, the last first:"
+    for work in around["work"]:
+        yield f"  {_day_and_time(work['last'])}  {_whose_work(work, calls)}: placed {work['placed']}, dug {work['dug']}"
+    if around["more_work"]:
+        yield f"  and {around['more_work']} more before that"
+    in_work = {id for work in around["work"] for id in work["jobs"]}
+    if others := [job for job in around["jobs"] if job["id"] not in in_work]:
+        yield "the other jobs named above:"
+        for job in others:
+            goal = f", for goal {job['goal']}" if job["goal"] else ""
+            yield f"  {_day_and_time(job['started'])}  job {job['id']} on turtle {job['turtle']}{goal}, {calls[job['id']]}, {job['state']}"
+    yield from _drawings(place)
+    yield "to look up more:"
+    yield f"  `turtles map {' '.join(map(_written, around['reach']))}` draws all of it, and `--list` names each block"
+    if around["jobs"]:
+        yield f"  `turtles jobs {around['jobs'][0]['id']}` shows all of a job, and `turtles goals` the last goals"
+
+
+def _now_there(around: dict[str, Any], request: dict[str, Any]) -> str:
+    now, then = around["block"], request["block"]
+    if now is None:
+        return "no turtle has looked there yet"
+    is_same = request["is_planned"] or (then is not None and then["name"] == now["name"])
+    changed = "" if is_same else ", which is not what the page showed when they wrote"
+    seen = f"there now: {_block_itself(now)}, last seen {_day_and_time(around['seen'])}"
+    return f"{seen}{changed}, placed by {_placed_by(around['placed_by'])}"
+
+
+def _placed_by(standing: dict[str, Any]) -> str:
+    if standing["turtle"] is None:
+        return "no turtle"
+    return f"job {standing['job']}" if standing["job"] else f"turtle {standing['turtle']}, with a single command"
+
+
+def _homes_and_mines(place: list[int], around: dict[str, Any]) -> Iterator[str]:
+    if around["base_problem"]:
+        yield around["base_problem"]
+    for mine in around["mines"]:
+        yield f"it is {'in' if place[1] <= mine['top'] else 'above'} the mine {mine['name']}, which goes up to height {mine['top']}"
+    homes = [
+        f"{_written(home['place'])} ({'free' if home['turtle'] is None else f'turtle {home["turtle"]}'})"
+        for home in around["homes"]
+    ]
+    if homes:
+        yield f"the nearest homes of turtles: {', '.join(homes)}"
+
+
+def _whose_work(work: dict[str, Any], calls: dict[int, str]) -> str:
+    turtles = f"turtle {', '.join(map(str, work['turtles']))}"
+    if not work["jobs"]:
+        return f"single commands to {turtles}"
+    last, *others = work["jobs"]
+    if work["goal"] is None:
+        return f"job {last} on {turtles}, {calls[last]}"
+    more = f" and {len(others)} more" if others else ""
+    return f"{_goal_itself(work['goal'])}, job {last}{more} on {turtles}"
+
+
+def _drawings(place: list[int]) -> Iterator[str]:
+    """A cut through the place from the south, one from the west, and one from above."""
+    x, y, z = place
+    far, up = SEEN_FROM_THE_SIDE
+    boxes: list[tuple[Place, Place]] = [
+        ((x - far, y - up, z), (x + far, y + up, z)),
+        ((x, y - up, z - far), (x, y + up, z + far)),
+        ((x - SEEN_FROM_ABOVE, y, z - SEEN_FROM_ABOVE), (x + SEEN_FROM_ABOVE, y, z + SEEN_FROM_ABOVE)),
+    ]
+    there: dict[Place, str] = {}
+    for low, high in boxes:
+        kinds = _request("GET", f"/map/{'/'.join(map(str, (*low, *high)))}")
+        there |= _names_at(kinds) | _turtles_between(low, high)
+    there[x, y, z] = SELECTED
+    for low, high in boxes:
+        title, *rows = drawn(there, low, high)
+        yield f"only the layer at {title}"
+        yield from rows
+    yield ", ".join(kinds_of(there))
+
+
 def _goal_itself(goal: dict[str, Any]) -> str:
     chosen = f", for turtle {', '.join(map(str, goal['chosen']))}" if goal["chosen"] else ""
     return f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}{chosen}"
@@ -768,7 +947,11 @@ def _shortened(text: str, longest: int) -> str:
 
 def _time(seconds: float) -> str:
     then = datetime.fromtimestamp(seconds)
-    return f"{then:%H:%M:%S}" if datetime.now() - then < timedelta(days=1) else f"{then:%Y-%m-%d %H:%M:%S}"
+    return f"{then:%H:%M:%S}" if datetime.now() - then < timedelta(days=1) else _day_and_time(seconds)
+
+
+def _day_and_time(seconds: float) -> str:
+    return f"{datetime.fromtimestamp(seconds):%Y-%m-%d %H:%M:%S}"
 
 
 class _ControlServer(HTTPConnection):
@@ -783,11 +966,13 @@ def _request(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         server.request(method, path, None if body is None else json.dumps(body))
         response = server.getresponse()
         text = response.read()
-    except FileNotFoundError, ConnectionError:
+    except FileNotFoundError, ConnectionError, HTTPException:
         raise NotRunning from None
+    if response.status == 404:
+        raise Refused("The control server is older than this command, and knows it once it has restarted.")
     if response.status == 500:
-        sys.exit("The control server ran into a bug. Its output says which.")
+        raise Refused("The control server ran into a bug. Its output says which.")
     answer = json.loads(text)
     if response.status != 200:
-        sys.exit(answer["error"])
+        raise Refused(answer["error"])
     return answer
