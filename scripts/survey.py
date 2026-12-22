@@ -15,15 +15,15 @@ SPAN = 2 * SCAN_REACH + 1  # how wide and how high a scan is
 
 
 @carries_on
-def survey(turtle: Turtle, x1: int, z1: int, x2: int, z2: int) -> None:
+def survey(turtle: Turtle, x1: int, z1: int, x2: int, z2: int) -> str | None:
     """Flies over an area with a Geo Scanner and puts the land on the map, trees and buildings included.
 
     It scans as far up and down as it takes to see the top of the ground everywhere. It digs nothing. Started again, it
-    skips what the map knows by now.
+    skips what the map knows by now. It tells where some is missing.
     """
     left = [square for square in squares(x1, z1, x2, z2) if any(_places_to_scan(turtle.map, square))]
     if not left:
-        return
+        return None
     turtle.scan()  # so that it knows what it has to rise above
     try:
         for square in left:
@@ -32,6 +32,11 @@ def survey(turtle: Turtle, x1: int, z1: int, x2: int, z2: int) -> None:
         go_home(turtle, look=False)
         raise
     go_home(turtle, look=False)
+    unseen = [middle_of(square) for square in left if any(_places_to_scan(turtle.map, square))]
+    if not unseen:
+        return None
+    x, z = unseen[0]
+    return f"the map still lacks land in {len(unseen)} of {len(left)} squares, such as the one around {x} {z}"
 
 
 def squares(x1: int, z1: int, x2: int, z2: int) -> Iterator[list[Column]]:

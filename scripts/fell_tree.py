@@ -20,7 +20,7 @@ REACH_OF_WIDE_TREES = 1
 MOST_BUMPS = 20
 
 
-def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: bool = True) -> None:
+def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: bool = True) -> str | None:
     """Cuts down the tree whose lowest log is at a place, leaves included, and plants the next one if it has the saplings.
 
     With `wide=2`, the trunk is 2 by 2, and the place is its corner with the lowest x and z. Such a tree loses only the
@@ -46,8 +46,10 @@ def fell_tree(turtle: Turtle, x: int, y: int, z: int, wide: int = 1, leaves: boo
         top = max(height for _, height, _ in logs) + 1
         logs = {(a, height, b) for a, _, b in trunk for height in range(y, top + 1)}
     _take_logs(turtle, logs, trunk[0])
-    plant(turtle, trunk, lowest.name.replace("_log", "_sapling"), digs=is_grown_leaf)
+    sapling = lowest.name.replace("_log", "_sapling")
+    is_planted = plant(turtle, trunk, sapling, digs=is_grown_leaf)
     go_beside(turtle, x, y, z, digs=is_grown_leaf)
+    return None if is_planted else f"no new tree is planted, since the turtle has fewer than {len(trunk)} {sapling}"
 
 
 def _climb(turtle: Turtle) -> set[Place]:

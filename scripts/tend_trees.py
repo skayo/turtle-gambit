@@ -5,11 +5,12 @@ from scripts.fell_tree import fell_tree, is_grown_leaf
 from scripts.go_beside import go_beside
 from scripts.plant_tree import plant, trunk_of
 from scripts.put_away import put_away
+from scripts.reports import listed
 from scripts.storage import NoStorage
 from server.connection import CommandFailed
 from server.fleet import InventoryFull, TooLittleFuel
-from server.messages import Place
-from server.script import ScriptFailed, Turtle, carries_on
+from server.messages import Block, Place
+from server.script import UNSEEN, ScriptFailed, Turtle, carries_on
 
 # Two for the most logs that a tree has, and the one that has to be empty for a turtle to dig.
 SLOTS_FOR_A_TREE = 3
@@ -22,12 +23,12 @@ def tend_trees(
     wide: int = 1,
     leaves: bool = True,
     sapling: str = "minecraft:spruce_sapling",
-) -> None:
+) -> str | None:
     """Goes around the trees once, cuts down those that have grown, plants one wherever none stands, and comes home.
 
     Each tree is named by the place of its lowest log, and `fell_tree` says what `wide` and `leaves` do. The turtle first
     burns the coal and lava that it holds. It puts all but its saplings into the storage at home, if there is one. When
-    it runs short of saplings, room, or fuel, it comes home before the job fails.
+    it runs short of saplings, room, or fuel, it comes home before the job fails. It tells where no tree stands now.
     """
     turtle.inspect()  # any command tells what it holds now, since a person may just have filled or emptied it
     burn_fuel(turtle)
@@ -41,6 +42,13 @@ def tend_trees(
             _bring_home(turtle, sapling)
         raise
     _bring_home(turtle, sapling)
+    there = {tree: turtle.map.at(tree) or UNSEEN for tree in trees}
+    bare = [tree for tree, block in there.items() if not _is_a_tree(block, sapling)]
+    return f"no tree stands where there is {listed(there, bare)}" if bare else None
+
+
+def _is_a_tree(block: Block, sapling: str) -> bool:
+    return block.is_log or block.name == sapling or "minecraft:saplings" in block.tags
 
 
 def _make_ready(turtle: Turtle, sapling: str, saplings: int) -> None:

@@ -3,24 +3,29 @@ from typing import NamedTuple
 
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
+from scripts.reports import what_stays
 from scripts.survey import middle_of, squares
 from server import base
 from server.base import LOWEST, Column
 from server.map import Map
-from server.messages import Place
+from server.messages import Place, written
 from server.script import SCAN_REACH, NoWay, Turtle
 from server.way import around, distance
 
 
 @in_trips
-def mine_ore(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, ores: tuple[str, ...]) -> None:
+def mine_ore(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, ores: tuple[str, ...]) -> str | None:
     """Digs only these kinds of ore out of an area of a mine, up to 8 blocks above and below a height, and brings
-    everything home. It finds them with a Geo Scanner.
+    everything home. It finds them with a Geo Scanner, and tells which it leaves.
     """
-    for cube in _cubes(x1, z1, x2, z2, y):
+    cubes = _cubes(x1, z1, x2, z2, y)
+    for cube in cubes:
         if not cube.is_scanned(turtle.map):
             _scan(turtle, cube)
         _take(turtle, cube, ores)
+    if unseen := [cube.middle for cube in cubes if not cube.is_scanned(turtle.map)]:
+        raise NoWay(f"no way leads to {written(unseen[0])} for a scan, so the map lacks some of what is around it")
+    return what_stays(turtle, [ore for cube in cubes for ore in turtle.map.ores(*cube.corners(), ores)])
 
 
 def is_done(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int, ores: tuple[str, ...]) -> bool:

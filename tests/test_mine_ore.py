@@ -5,6 +5,7 @@ import re
 import pytest
 
 from server.messages import Place, Position
+from server.way import around
 from tests.conftest import SCANNER, ControlServer, FakeTurtle
 from tests.test_digging import CHEST, STONE, block
 from tests.test_goals import goal_says
@@ -91,6 +92,23 @@ async def test_a_turtle_that_is_full_goes_home_and_carries_on(
     assert network.held()["minecraft:diamond_ore"] == len(DIAMONDS)
     assert turtle.position == HOME
     assert [command["action"] for command in turtle.seen].count("scan") == 2
+
+
+async def test_a_job_tells_which_ore_it_could_not_get_to(control_server: ControlServer, turtle: FakeTurtle):
+    in_a_vault: Place = (12, 45, 12)
+    turtle.blocks |= dict.fromkeys(around(in_a_vault), CHEST) | {in_a_vault: DIAMOND}
+    done = await control_server.turtles("run", 7, "mine_ore", *AREA, '["diamond"]', "--wait")
+    assert done.exit_code == 0, done.text
+    assert done.text.endswith("\nleft there: 1 minecraft:diamond_ore (one at 12 45 12)")
+    assert left(turtle, DIAMOND) == DIAMONDS_OUTSIDE | {in_a_vault}
+
+
+async def test_a_job_fails_when_no_way_leads_to_where_it_has_to_scan(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_rules("leave_alone = [[[6, 48, 6], [10, 52, 10]]]")
+    failed = await control_server.turtles("run", 7, "mine_ore", 0, 0, 16, 16, 50, '["diamond"]', "--wait")
+    assert failed.exit_code == 1, failed.text
+    assert failed.text.endswith("no way leads to 8 50 8 for a scan, so the map lacks some of what is around it")
+    assert turtle.position == HOME
 
 
 async def test_a_goal_digs_the_ores_of_a_whole_mine_and_leaves_what_no_turtle_digs(

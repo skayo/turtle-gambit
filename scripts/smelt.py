@@ -28,11 +28,12 @@ LONGEST_STANDSTILL = 60.0
 LEFT_BEHIND_AFTER = 5.0
 
 
-def smelt(turtle: Turtle, item: str, count: int = 1, fuel: str | None = None) -> None:
+def smelt(turtle: Turtle, item: str, count: int = 1, fuel: str | None = None) -> str | None:
     """Smelts this many of an item from the storage at home, such as `raw_iron`, and puts what comes out there.
 
     It spreads them over the furnaces on the storage's network that no other turtle uses, or waits for one. It burns
-    charcoal, coal, lava, or planks, whichever of them the storage has enough of first.
+    charcoal, coal, lava, or planks, whichever of them the storage has enough of first. It tells if someone else emptied
+    a furnace of it.
     """
     go_home(turtle)
     storage = Storage(turtle)
@@ -65,6 +66,9 @@ def smelt(turtle: Turtle, item: str, count: int = 1, fuel: str | None = None) ->
             if not due:
                 raise ScriptFailed("every furnace on the network stands still with something else in it")
             raise ScriptFailed(f"the furnaces stopped with {left + due} left to smelt")
+
+    made = sum(furnace.made for furnace in furnaces)
+    return f"{made} of {count} came out, and someone else took the rest from the furnaces" if made < count else None
 
 
 def finish_smelting(turtle: Turtle, items: Collection[str]) -> bool:
@@ -107,6 +111,8 @@ class _Furnace:
     def __init__(self, turtle: Turtle, storage: Storage, name: str):
         self.due = 0
         """How many it was loaded with for this job, until they are smelted."""
+        self.made = 0
+        """How many this job took out of it, smelted."""
         self._turtle = turtle
         self._storage = storage
         self._name = name
@@ -146,7 +152,8 @@ class _Furnace:
             self._since = time.monotonic()
         is_left_behind = time.monotonic() - self._since > LEFT_BEHIND_AFTER
         if self._held.input is None and self._held.output is not None and (self.due or is_left_behind):
-            self._call("pushItems", self._storage.turtle_name, OUTPUT)
+            moved = self._call("pushItems", self._storage.turtle_name, OUTPUT)
+            self.made += moved if self.due else 0
             self._storage.put_everything()
             self._held = self._held._replace(output=None)
         if self._held.input is None:

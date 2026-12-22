@@ -224,3 +224,19 @@ async def test_a_turtle_gives_up_on_furnaces_that_stand_still(control_server: Co
     reason = await failure_of(control_server, "smelt_soon", "raw_iron", 9)
     assert reason == "the storage has fewer than 2 minecraft:coal for the furnace"
     assert workshop.furnaces["minecraft:furnace_0"].slots == [None] * 3
+
+
+async def test_a_job_tells_what_somebody_took_out_of_its_furnace(control_server: ControlServer, turtle: FakeTurtle):
+    furnace = Furnace(seconds=0.2)
+    turtle.answers = workshop = Workshop(
+        turtle, {"minecraft:chest_0": chest(stack("raw_iron", 20), stack("coal", 3))}, {"minecraft:furnace_0": furnace}
+    )
+    job = asyncio.create_task(run(control_server, "smelt", "raw_iron", 20))
+    async with asyncio.timeout(20):
+        while furnace.slots[OUTPUT] is None:
+            await asyncio.sleep(0.01)
+    furnace.slots[INPUT] = None
+    told = await job
+    made = workshop.held()["minecraft:iron_ingot"]
+    assert 0 < made < 20
+    assert told == f"{made} of 20 came out, and someone else took the rest from the furnaces"

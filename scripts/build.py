@@ -7,8 +7,9 @@ from math import ceil
 from scripts.dig_step import DIG, INSPECT
 from scripts.go_home import go_home
 from scripts.go_to import go_to
-from scripts.place_block import AXES, leads_home, place_block, strip
+from scripts.place_block import AXES, leads_home, strip, try_to_place
 from scripts.put_away import put_away
+from scripts.reports import example, listed
 from scripts.storage import Storage
 from scripts.turn_to import turn_to
 from server.connection import CommandFailed
@@ -68,7 +69,7 @@ def build_blocks(turtle: Turtle, plan: Plan, dig: bool = False) -> str:
 
     missing = [place for place, block in plan.items() if items_for(block) and not _is_done(turtle, plan, place)]
     if missing:
-        raise ScriptFailed(f"the turtle could not place {_listed(plan, missing)}")
+        raise ScriptFailed(f"the turtle could not place {listed(plan, missing)}")
     return _report(turtle, plan, started)
 
 
@@ -121,7 +122,7 @@ def _place(turtle: Turtle, plan: Plan, place: Place, dig: bool) -> None:
                 _refuse_if_in_the_way(turtle, plan)
             _dig(turtle, place)
         digs = _is_kelp if dig else None
-        if place_block(turtle, place, plan[place], digs) or not _is_in_the_way(turtle, plan, place):
+        if try_to_place(turtle, place, plan[place], digs) or not _is_in_the_way(turtle, plan, place):
             return
 
 
@@ -216,7 +217,7 @@ def _refuse_if_in_the_way(turtle: Turtle, plan: Plan) -> None:
         if _is_in_the_way(turtle, plan, place):
             there = {place: block for place in _in_the_way(turtle, plan) if (block := turtle.map.at(place))}
             raise ScriptFailed(
-                f"in the way of the plan: {_listed(there, there)}. With dig=true, the turtle digs it away"
+                f"in the way of the plan: {listed(there, there)}. With dig=true, the turtle digs it away"
             )
 
 
@@ -279,18 +280,7 @@ def _report(turtle: Turtle, plan: Plan, started: float) -> str:
     if not different:
         return in_place
     count = sum(map(len, different.values()))
-    return "\n".join([f"{in_place}, and {count} came out different:", *(_example(*kind) for kind in different.items())])
-
-
-def _listed(blocks: dict[Place, Block], places: Iterable[Place]) -> str:
-    by_name: defaultdict[str, list[Place]] = defaultdict(list)
-    for place in places:
-        by_name[blocks[place].name].append(place)
-    return ", ".join(_example(*kind) for kind in by_name.items())
-
-
-def _example(what: str, places: list[Place]) -> str:
-    return f"{len(places)} {what} (one at {written(places[0])})"
+    return "\n".join([f"{in_place}, and {count} came out different:", *(example(*kind) for kind in different.items())])
 
 
 def _counted(items: Counter[str]) -> str:

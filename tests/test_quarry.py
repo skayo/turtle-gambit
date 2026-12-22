@@ -11,11 +11,11 @@ from scripts.quarry import rows
 from server.fleet import MOVES
 from server.messages import Place, Position
 from server.way import distance
-from tests.conftest import ControlServer, FakeTurtle
+from tests.conftest import Command, ControlServer, FakeTurtle
 from tests.test_digging import CHEST, STONE, block
 from tests.test_goals import goal_says
 from tests.test_previews import shown_digs
-from tests.test_storage import Network, chest, stack
+from tests.test_storage import Network, chest, run, stack
 
 GROUND = {(x, y, z): STONE for x in range(-4, 9) for y in range(40, 63) for z in range(-12, 2)}
 HOME = Position(0, 64, 0, "north")
@@ -89,6 +89,25 @@ async def test_the_map_shows_ahead_what_a_quarry_digs_besides_its_shaft(
     assert done.exit_code == 0, done.text
     assert ahead - dug(turtle) == set()
     assert dug(turtle) - ahead == {place for place in SHAFT if place[1] > 51}
+
+
+async def test_a_quarry_tells_what_stays(control_server: ControlServer, turtle: FakeTurtle, network: Network):
+    somewhere: Place = (3, 50, -6)
+    turtle.blocks[-2, 49, -9] = CHEST
+
+    def obey(command: Command) -> dict[str, Any] | None:
+        """A player stands in one place as soon as it is dug."""
+        if turtle.position and command["action"] in MOVES and somewhere not in turtle.blocks:
+            after = turtle.position.after(command["action"])
+            if after.place == somewhere:
+                return {"returned": [False, "Movement obstructed"]}
+        return network(command)
+
+    turtle.answers = obey
+    told = await run(control_server, "quarry", *AREA, 50)
+    left = {(-2, 49, -9), (3, 49, -6)}
+    assert left == {place for place in ROCK if place[1] >= 49} & set(turtle.blocks)
+    assert told == "left there: 1 unseen (one at 3 49 -6), 1 minecraft:chest (one at -2 49 -9)"
 
 
 async def test_without_heights_the_quarry_starts_right_at_the_top_of_the_mine(

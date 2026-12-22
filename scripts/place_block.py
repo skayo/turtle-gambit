@@ -7,7 +7,7 @@ from scripts.dig_step import Digs
 from scripts.go_to import go_to
 from scripts.turn_to import turn_to
 from server.fleet import PLACINGS, TooLittleFuel
-from server.messages import AHEAD, Block, Place, Position
+from server.messages import AHEAD, Block, Place, Position, written
 from server.placing import Action, Way, ways_to_place
 from server.plan import is_stripped, items_for
 from server.script import Blocked, CannotPlace, NoWay, ScriptFailed, Turtle
@@ -30,18 +30,27 @@ HOLDS_ITEMS = ("barrel", "dispenser", "dropper", "shulker_box")
 FUEL_FOR_A_PROP = 20
 
 
-def place_block(turtle: Turtle, place: Place, block: Block, digs: Digs | None = None) -> bool:
+def place_block(turtle: Turtle, place: Place, block: Block, digs: Digs | None = None) -> Block:
     """Places a block that the turtle holds, in the state that it should have if there is a way, such as a log on its side.
 
-    Returns whether there is a block now, which the map then has as it came out. With `digs`, it digs its way through the
-    blocks that a script picks.
+    Returns the block as it came out, and fails if none could be placed. With `digs`, it digs its way through the blocks
+    that a script picks.
     """
+    is_placed = try_to_place(turtle, place, block, digs)
+    there = turtle.map.at(place)
+    if not is_placed or there is None:
+        raise ScriptFailed(f"{block.name} could not be placed at {written(place)}")
+    return there
+
+
+def try_to_place(turtle: Turtle, place: Place, block: Block, digs: Digs | None = None) -> bool:
+    """Does what `place_block` does for a script that has another way, and returns whether there is a block now."""
     x, y, z = place
     if block.state.get("type") == "double":
         there = turtle.map.at(place)
         has_a_half = there is not None and there.name == block.name
         from_above = Way((x, y + 1, z), turtle.position.facing, "placeDown")
-        return (has_a_half or place_block(turtle, place, Block(block.name, {"type": "bottom"}), digs)) and _take(
+        return (has_a_half or try_to_place(turtle, place, Block(block.name, {"type": "bottom"}), digs)) and _take(
             turtle, from_above, block, digs
         )
 

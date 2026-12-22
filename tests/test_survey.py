@@ -65,3 +65,13 @@ async def test_a_survey_shows_the_top_of_the_ground_everywhere(
     turtle.seen.clear()
     await control_server.turtles("run", 7, "survey", 0, 0, 33, 16, "--wait")
     assert "scan" not in [command["action"] for command in turtle.seen]
+
+
+async def test_a_survey_tells_where_no_way_leads(
+    control_server: ControlServer, turtle: FakeTurtle, land: dict[Place, dict[str, Any]]
+):
+    control_server.write_rules("leave_alone = [[[4, 41, 4], [6, 60, 6]]]")
+    await control_server.turtles("position", 7, -2, 61, -2, "north")
+    done = await control_server.turtles("run", 7, "survey", 0, 0, 33, 16, "--wait")
+    assert done.exit_code == 0, done.text
+    assert done.text.endswith("\nthe map still lacks land in 1 of 2 squares, such as the one around 8 8")

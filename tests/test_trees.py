@@ -64,6 +64,14 @@ async def test_a_tree_is_cut_with_its_leaves_and_nothing_else_is(control_server:
     assert turtle.position.place == (0, 64, -4)
 
 
+async def test_a_job_tells_when_it_planted_no_new_tree(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = birch(0, 64, -5)
+    felled = await control_server.turtles("run", 7, "fell_tree", 0, 64, -5, "--wait")
+    assert felled.exit_code == 0, felled.text
+    assert felled.text.endswith("\nno new tree is planted, since the turtle has fewer than 1 minecraft:birch_sapling")
+    assert turtle.blocks == {}
+
+
 async def test_the_trees_close_by_keep_their_trunks_until_it_is_their_turn(
     control_server: ControlServer, turtle: FakeTurtle
 ):
@@ -211,6 +219,7 @@ async def test_a_round_cuts_what_has_grown_plants_where_nothing_stands_and_ends_
     feller.blocks = birch(*grown) | {growing: SAPLING, gone: LEAF, blocked: STONE}
     done = await control_server.turtles("run", 7, "tend_trees", *given(grown, growing, gone, blocked), "--wait")
     assert done.exit_code == 0, done.text
+    assert done.text.endswith("\nno tree stands where there is 1 minecraft:stone (one at 0 64 -20)")
     assert feller.blocks == {grown: SAPLING, growing: SAPLING, gone: SAPLING, blocked: STONE}
     assert feller.position == Position(0, 64, 0, "north")
 

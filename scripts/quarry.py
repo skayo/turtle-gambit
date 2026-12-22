@@ -4,6 +4,7 @@ from contextlib import suppress
 from scripts.dig_step import DIG
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
+from scripts.reports import what_stays
 from server import base
 from server.base import Column
 from server.fleet import CannotDig, NothingToDig
@@ -13,8 +14,8 @@ from server.way import distance
 
 
 @in_trips
-def quarry(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> None:
-    """Digs out an area of a mine, three blocks high around a height, and brings everything home."""
+def quarry(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> str | None:
+    """Digs out an area of a mine, three blocks high around a height, and brings everything home. It tells what stays."""
     shaft = base.mine_around((x1, y + 1, z1), (x2, y + 1, z2)).shaft_of(turtle.home.place)
     left: list[Place] = []
     # Gravel falls in behind the turtle, so it goes around again until that changes nothing.
@@ -25,6 +26,7 @@ def quarry(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> None:
             with suppress(PlaceTaken):
                 go_to(turtle, *place, look=distance(place, turtle.position.place) == 1, dig=True)
                 _dig_above_and_below(turtle)
+    return what_stays(turtle, [(x, y + up, z) for x, _, z in rows(x1, z1, x2, z2, y, shaft) for up in (-1, 0, 1)])
 
 
 def preview(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> Preview:

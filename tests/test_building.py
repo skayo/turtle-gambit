@@ -243,6 +243,30 @@ async def test_a_turtle_finishes_a_double_slab_that_is_half_there(control_server
     assert {block["state"]["type"] for block in turtle.blocks.values()} == {"double"}
 
 
+async def test_a_script_fails_when_a_block_does_not_go_in(control_server: ControlServer, turtle: FakeTurtle):
+    control_server.write_script(
+        "light_up",
+        "from scripts.place_block import place_block\nfrom server.messages import Block\n\n"
+        "def light_up(turtle):\n    place_block(turtle, (0, 64, -2), Block('minecraft:lantern'))\n    return 'it is lit'\n",
+    )
+    site = Site(turtle, {})
+
+    def refuse(command: Command) -> dict[str, Any] | None:
+        if command["action"] in PLACINGS:
+            return {"returned": [False, "Cannot place item here"]}
+        return site(command)
+
+    turtle.answers = refuse
+    carries(turtle, stack("lantern", 1))
+    await control_server.turtles("send", 7, "detect")  # tells the control server what the turtle holds now
+    assert await failure_of(control_server, "light_up") == "minecraft:lantern could not be placed at 0 64 -2"
+    assert turtle.blocks == {}
+
+    turtle.answers = site
+    assert await run(control_server, "light_up") == "it is lit"
+    assert built(turtle) == {(0, 64, -2): "lantern"}
+
+
 async def test_a_turtle_strips_logs_with_an_axe_from_the_storage(control_server: ControlServer, turtle: FakeTurtle):
     turtle.answers = site = Site(turtle, {"minecraft:chest_0": chest(stack("spruce_log", 5))})
     turtle.fuel = 5000

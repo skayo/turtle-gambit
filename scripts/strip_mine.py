@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
+from scripts.reports import what_stays
 from scripts.vein import dig_vein
 from server import base
 from server.base import REACH
@@ -18,12 +19,17 @@ APART = 3
 
 
 @in_trips
-def strip_mine(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> None:
-    """Digs tunnels all over an area of a mine at one height, takes the ore it sees, and brings everything home."""
+def strip_mine(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> str | None:
+    """Digs tunnels all over an area of a mine at one height, takes the ore it sees, and brings everything home. It tells
+    what stays.
+    """
     area = Area.between(x1, z1, x2, z2, y)
     top = base.mine_around((x1, y, z1), (x2, y, z2)).top
     for strip in area.strips_left(turtle):
         _dig_strip(turtle, area, strip, top)
+    tunnels = [place for strip in area.strips for place in area.tunnels(strip)]
+    ores = [ore for strip in area.strips for ore in _ores_in_reach(turtle, area, strip, top)]
+    return what_stays(turtle, tunnels + ores)
 
 
 def preview(turtle: Turtle, x1: int, z1: int, x2: int, z2: int, y: int) -> Preview:
@@ -106,18 +112,22 @@ def _dig_strip(turtle: Turtle, area: Area, strip: int, top: int) -> None:
 def _take_ore(turtle: Turtle, area: Area, strip: int, top: int, tried: set[Place]) -> None:
     """Digs all ore on the map in this strip that lies beside an open place, also what an earlier run left there."""
     here = turtle.position.place
-
-    def open_beside(ore: Place) -> list[Place]:
-        return [place for place in around(ore) if turtle.map.is_open(place)]
-
-    # A scan also shows ore that no tunnel has reached yet, and that waits until one does.
-    while ores := [ore for ore in turtle.map.ores(*area.box(strip, top)) if ore not in tried and open_beside(ore)]:
+    while ores := [ore for ore in _ores_in_reach(turtle, area, strip, top) if ore not in tried]:
         ore = min(ores, key=lambda ore: distance(ore, here))
         tried.add(ore)
         # Another turtle or a player can be in the way there, and then the rest of the vein stays.
         with suppress(NoWay, Blocked, CannotDig):
-            go_to(turtle, *min(open_beside(ore), key=lambda place: distance(place, here)), dig=True)
+            go_to(turtle, *min(_open_beside(turtle, ore), key=lambda place: distance(place, here)), dig=True)
             dig_vein(turtle, [ore], top)
+
+
+def _ores_in_reach(turtle: Turtle, area: Area, strip: int, top: int) -> list[Place]:
+    # A scan also shows ore that no tunnel has reached yet, and that waits until one does.
+    return [ore for ore in turtle.map.ores(*area.box(strip, top)) if _open_beside(turtle, ore)]
+
+
+def _open_beside(turtle: Turtle, ore: Place) -> list[Place]:
+    return [place for place in around(ore) if turtle.map.is_open(place)]
 
 
 def _toward(goal: int, here: int) -> int:

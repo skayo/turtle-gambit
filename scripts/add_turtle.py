@@ -105,7 +105,7 @@ def _has_joined(turtle: Turtle) -> bool:
     try:
         return _is_label_of(turtle.callPeripheral("front", "getLabel"), turtle.position.beside("front"))
     except NoPeripheral:
-        return True  # a goal has sent it to work already
+        return not turtle.inspect().is_turtle  # once it is gone, a goal has sent it to work already
 
 
 def _refuse_if_used(label: str | None, place: Place) -> None:

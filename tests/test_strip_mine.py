@@ -67,9 +67,10 @@ def test_strips_lie_side_by_side_and_stay_inside_the_area():
     assert Area.between(4, 4, 4, 4, 12).tunnels(0) == [(4, 12, 4)]
 
 
-async def run(control_server: ControlServer, *area: int) -> None:
+async def run(control_server: ControlServer, *area: int) -> str:
     done = await control_server.turtles("run", 7, "strip_mine", *area, "--wait")
     assert done.exit_code == 0, done.text
+    return "\n".join(done.text.splitlines()[2:])
 
 
 async def test_a_strip_mine_takes_the_ore_it_sees_and_brings_it_home(
@@ -116,7 +117,7 @@ async def test_gravel_that_fell_into_a_tunnel_does_not_keep_the_turtle_from_home
 async def test_a_strip_mine_goes_around_a_chest(control_server: ControlServer, turtle: FakeTurtle):
     chests: list[Place] = [(3, 52, -9), (6, 52, -12), (6, 52, -11)]
     turtle.blocks |= dict.fromkeys(chests, CHEST)
-    await run(control_server, *AREA)
+    assert await run(control_server, *AREA) == "left there: 3 minecraft:chest (one at 6 52 -12)"
     assert mine() - dug(turtle) == set(chests)
     assert turtle.position == HOME
 

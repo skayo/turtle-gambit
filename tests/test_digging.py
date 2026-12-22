@@ -240,8 +240,18 @@ async def test_a_vein_is_followed_past_ore_that_cannot_be_dug(control_server: Co
     turtle.blocks = ground | dict.fromkeys(vein, IRON)
     dug = await control_server.turtles("run", 7, "vein", "--wait")
     assert dug.exit_code == 0, dug.text
+    assert dug.text.endswith("\nleft there: 1 irons_spellbooks:mithril_ore (one at 0 64 -2)")
     assert IRON not in turtle.blocks.values()
     assert turtle.blocks[0, 64, -2] == MITHRIL
+
+
+async def test_a_vein_that_no_turtle_digs_is_not_called_missing(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.blocks = {(0, 64, -1): MITHRIL}
+    failed = await control_server.turtles("run", 7, "vein", "--wait")
+    assert failed.text.endswith(
+        "no turtle digs the ore that touches this one, left there: 1 irons_spellbooks:mithril_ore (one at 0 64 -1)"
+    )
+    assert turtle.blocks == {(0, 64, -1): MITHRIL}
 
 
 async def test_without_ore_beside_the_turtle_there_is_no_vein(control_server: ControlServer, turtle: FakeTurtle):

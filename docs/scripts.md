@@ -8,19 +8,21 @@ from scripts.go_home import go_home
 from server.script import Turtle
 
 
-def climb(turtle: Turtle, height: int) -> None:
-    """Climbs straight up as far as it can, and comes home."""
+def climb(turtle: Turtle, height: int) -> str:
+    """Climbs straight up as far as it can, comes home, and tells how high it got."""
     for _ in range(height):
         if turtle.detectUp():
             break
         turtle.up()
+    top = turtle.position.y
     go_home(turtle)
+    return f"it got up to height {top}"
 ```
 
 `turtles run 5 climb 20` starts it as a job on turtle 5, and `--wait` waits until the job ends.
 The values on the command line go to the parameters after the turtle, in order or by name, as in `height=20`.
 Give every parameter a type, so that a wrong value is refused before the job starts.
-If a script returns text, `--wait` prints it.
+If a script returns text, that is what the job reports, and `--wait` prints it.
 
 ## What a call does
 
@@ -42,6 +44,21 @@ Each is one command, and returns once the turtle is done.
   So a script that goes by that right away gives a command first, such as `turtle.inspect()`, since a person may just have filled the turtle.
 - **While the turtle is stopped**, a call waits until someone resumes the turtle.
 - **When the job is cancelled**, the script is interrupted where it is, and its `finally` blocks still run.
+
+## Reporting what is there
+
+A job that ends without a failure counts as done, and the next job builds on that.
+So a script goes by what it sees after its commands, never by what it tried.
+
+- **The map** has what is there now, without another command.
+  After a placing, `turtle.map.at(place)` is the block that is there, also when the placing failed, and after a dig it is what is in the gap, unless the script has turned that look off with `not_looking`.
+- **The slots** are up to date after every command, so `turtle.count(item)` tells whether an item was used up or came in.
+- **A failure may be passed over** in three cases: the script looks afterwards, it tries another way and fails after the last one, or the world already is as it should be, as with `NothingToDig` for a block that has to go.
+  Reading what a call returns belongs to that too, such as `storage.take`, which returns how many it got.
+- **Work that isn't done** raises `ScriptFailed` with the block and its place.
+- **A part that stays** is named in the text that the script returns.
+  `what_stays(turtle, places)` in `scripts/reports.py` writes that text for places that should be open by now, and returns `None` if they all are.
+- **A number in a report** counts what the map or the slots show.
 
 ## Going places
 
@@ -79,15 +96,18 @@ A script whose work takes more than one load, or more than one tank of fuel, has
 # scripts/trench.py
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
+from scripts.reports import what_stays
 from server.script import Turtle
 
 
 @in_trips
-def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> None:
-    """Digs a row of blocks, and brings them home."""
-    for x in range(x1, x2 + 1):
-        if turtle.has_to_dig((x, y, z)):
-            go_to(turtle, x, y, z, dig=True)
+def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> str | None:
+    """Digs a row of blocks, brings them home, and tells what stays."""
+    row = [(x, y, z) for x in range(x1, x2 + 1)]
+    for place in row:
+        if turtle.has_to_dig(place):
+            go_to(turtle, *place, dig=True)
+    return what_stays(turtle, row)
 ```
 
 - **A turtle that is full or low on fuel** goes home, puts all it carries into the storage, refuels, and starts the script over.
@@ -95,6 +115,7 @@ def trench(turtle: Turtle, x1: int, x2: int, y: int, z: int) -> None:
   It looks at what is open, and not at what was seen, since a turtle with a Geo Scanner sees rock that nobody has dug.
 - **At the end**, and before the job fails for any reason, the turtle comes home too.
   So every such job starts and ends at home with an empty turtle, and any other can follow it.
+  It reports what the script returned the last time.
 - **Without fuel at home**, the turtle goes on until what it has no longer lasts for the way there and back.
   Then it waits at home for lava, and the job fails if none comes for 10 minutes.
   Without a lava tank it fails right away.
@@ -113,13 +134,18 @@ from scripts.place_block import place_block
 from server.messages import Block, Place
 from server.script import Turtle, carries_on
 
+LANTERN = Block("minecraft:lantern")
+
 
 @carries_on
-def light_up(turtle: Turtle, places: list[Place]) -> None:
-    """Puts a lantern on each of these places that has none yet."""
+def light_up(turtle: Turtle, places: list[Place]) -> str:
+    """Puts a lantern on each of these places that is open, and tells how many have one."""
     for place in places:
         if turtle.map.is_open(place):
-            place_block(turtle, place, Block("minecraft:lantern"))
+            place_block(turtle, place, LANTERN)
+    there = [turtle.map.at(place) for place in places]
+    lit = sum(block is not None and block.name == LANTERN.name for block in there)
+    return f"{lit} of {len(places)} places have a lantern"
 ```
 
 - Leave it out where starting over would do something twice, as in `fetch`, `craft`, `smelt`, and `tunnel`.
@@ -146,6 +172,8 @@ In a mine that `base.toml` names, `go_to(turtle, x, y, z, dig=True)` goes down t
 - `quarry(turtle, x1, z1, x2, z2, y)` digs out all the rock of such an area, three blocks high around that height.
   Gravel that falls in from above stays on the floor.
 - `mine_ore(turtle, x1, z1, x2, z2, y, ores)` digs only the ores you name out of such an area, as the next section says.
+  It fails if no way led to where it has to scan.
+- The last four report what they had to leave there, such as a chest, or ore that no turtle digs.
 
 The goals `strip_mine`, `quarry`, and `mine_ore` do the same for a whole mine, at each of several heights, and several turtles can share them.
 
@@ -216,6 +244,7 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
 
 In a script, `build_blocks(turtle, {(x, y, z): Block("minecraft:stone")})` builds whatever the script lists.
 `place_block(turtle, (x, y, z), Block("minecraft:spruce_log", {"axis": "x"}))` places a single block that the turtle holds, so that it comes out in that state if there is a way.
+It returns the block as it came out, and fails if none could be placed.
 
 `lava_tower(turtle, x, y, z)` builds the stack that "Lava as fuel" in `docs/pack.md` describes, with copper trapdoors around the lava, and puts a cauldron or another `foot` at that place.
 A person then opens the trapdoors, so that they stand up.
@@ -223,7 +252,7 @@ With `dripstones=5`, the tower first makes the pointed dripstones for the next o
 
 ## Felling trees
 
-`fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one.
+`fell_tree(turtle, x, y, z)` cuts down the tree whose lowest log is at that place, with its leaves, and plants a sapling there if the turtle has one, or else reports that it planted none.
 It takes what is within 2 blocks of the trunk, or within 3 for a spruce, and leaves that a player put down stay.
 
 `fell_tree(turtle, x, y, z, 2)` does that to a tree with a trunk of 2 by 2, whose corner with the lowest x and z is at that place, and plants four saplings.
@@ -236,7 +265,7 @@ A spruce with a trunk of 2 by 2 then takes 2 to 4 minutes and 80 to 140 fuel, bu
 
 `plant_tree(turtle, x, y, z, 2)` plants four spruce saplings for such a tree, and without the 2 a single one.
 
-`tend_trees(turtle, trees, 2)` goes around a list of such trees once, cuts down those that have grown, plants one wherever none stands, and comes home.
+`tend_trees(turtle, trees, 2)` goes around a list of such trees once, cuts down those that have grown, plants one wherever none stands, comes home, and reports where something else is in the way of a tree.
 The turtle first burns the coal, charcoal, and lava that it holds.
 Whenever it runs out of room, and at the end, it puts all but its saplings into the storage at home, if there is one.
 When it has fewer saplings than a tree takes, fewer than 3 empty slots, or too little fuel, it comes home and the job fails with the reason.
@@ -281,6 +310,7 @@ It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every
 It goes as far up and down as it takes to see the top of the ground everywhere, digs nothing, and comes home.
 It leaves out holes one block wide, such as the shaft of a mine.
 Started again, it skips what the map knows by then.
+It reports how much of the land the map still lacks, such as where no way led.
 
 - On the whole pack, 48 by 48 blocks took 2 minutes of plains, 4 of forest, and 9 of steep land with trees, and 250 to 1,000 fuel.
 - Keep the area inside chunks that something keeps running, since a turtle stands still in any other.

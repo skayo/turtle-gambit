@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from tests.conftest import ControlServer, FakeTurtle
+from tests.conftest import Command, ControlServer, FakeTurtle
 from tests.test_digging import block
 
 
@@ -89,3 +89,45 @@ async def test_only_the_drive_that_a_turtle_brought_may_be_dug_among_peripherals
     turtle.blocks[0, 64, -1] = drive
     refused = await control_server.turtles("send", 7, "dig")
     assert refused.text == "no turtle digs computercraft:disk_drive, and there is one at 0 64 -1"
+
+
+async def test_a_turtle_is_not_done_before_the_one_that_it_put_down_has_joined(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    """For a tick, a new turtle is no peripheral yet, just as one that has gone to work already."""
+    new = turtle_block(12, "north")
+    label: str | None = None
+    asked = 0
+
+    def obey(command: Command) -> dict[str, Any] | None:
+        nonlocal label, asked
+        match command["action"], command["arguments"]:
+            case "getItemDetail", _:
+                return {"returned": [{"displayName": "Mining Turtle"}]}
+            case "place", _ if turtle.slots[turtle.selected] == {"name": "computercraft:turtle_normal", "count": 1}:
+                turtle.slots[turtle.selected] = None
+                turtle.blocks[0, 64, -2] = new
+            case "place", _:
+                turtle.slots[turtle.selected] = None
+                turtle.blocks[0, 65, -2] = block("computercraft:disk_drive", "turtle-gambit:peripheral")
+            case "callPeripheral", ["front", "getLabel"]:
+                asked += 1
+                return {"returned": [False, "No peripheral to call"] if asked == 1 else [label]}
+            case "callPeripheral", ["front", "isOn"]:
+                return {"returned": [label is not None]}
+            case "callPeripheral", ["front", "turnOn"]:
+                label = "0 64 -2 N"
+            case ("detectUp", _) | ("callPeripheral", ["front", "isDiskPresent"]):
+                return {"returned": [False]}
+            case _:
+                return turtle.obey(command)
+        return {"returned": [True]}
+
+    turtle.answers = obey
+    turtle.slots[:3] = [
+        {"name": f"computercraft:{name}", "count": 1} for name in ("turtle_normal", "disk_drive", "disk")
+    ]
+    await control_server.turtles("position", 7, 0, 64, 0, "north")
+    done = await control_server.turtles("run", 7, "add_turtle", 0, 64, -2, "gives={}", "--wait")
+    assert done.exit_code == 0, done.text
+    assert label == "0 64 -2 N"

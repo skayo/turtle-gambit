@@ -4,7 +4,8 @@ import pytest
 
 from server.messages import Position
 from tests.conftest import ControlServer, FakeTurtle
-from tests.test_storage import Network, chest, stack
+from tests.test_digging import block
+from tests.test_storage import Network, chest, run, stack
 
 HOME = Position(0, 64, 0, "north")
 
@@ -78,3 +79,14 @@ async def test_lava_that_someone_put_into_the_turtle_is_burned_and_the_bucket_pu
     assert done.exit_code == 0, done.text
     assert turtle.fuel == 1000 + 1000 - 18
     assert network.held() == {"minecraft:bucket": 1}
+
+
+async def test_a_job_reports_what_its_script_returns_after_the_last_trip(
+    control_server: ControlServer, turtle: FakeTurtle, network: Network
+):
+    network.containers["minecraft:chest_0"] = chest()
+    turtle.slots = [None] * 5
+    turtle.blocks = {(x, 64, 0): block(f"minecraft:rock_{x}") for x in range(1, 9)}
+    write_script(control_server, "go_to(turtle, x, 64, 0, digs=lambda block: True); return f'dug as far as {x}'")
+    assert await run(control_server, "work", 8) == "dug as far as 8"
+    assert network.held().total() == 8

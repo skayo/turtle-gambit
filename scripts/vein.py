@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterable
 from contextlib import suppress
 
 from scripts.dig_step import DIG, INSPECT, dig_step
+from scripts.reports import what_stays
 from server.fleet import CannotDig, NothingToDig
 from server.messages import Place, Position, Side
 from server.script import ScriptFailed, Turtle
@@ -11,16 +12,23 @@ from server.way import Step, around, find_nearest
 IN_REACH: dict[Side, Step] = {"front": "forward", "up": "up", "down": "down"}
 
 
-def vein(turtle: Turtle) -> None:
-    """Digs the ore that touches the turtle and all ore that touches that, then comes back to where it stands."""
-    if not dig_vein(turtle, around(turtle.position.place)):
-        raise ScriptFailed("no ore touches the turtle")
+def vein(turtle: Turtle) -> str | None:
+    """Digs the ore that touches the turtle and all ore that touches that, then comes back to where it stands. It tells
+    what stays.
+    """
+    dug, kept = dig_vein(turtle, around(turtle.position.place))
+    left = what_stays(turtle, kept)
+    if not dug:
+        raise ScriptFailed(
+            f"no turtle digs the ore that touches this one, {left}" if left else "no ore touches the turtle"
+        )
+    return left
 
 
-def dig_vein(turtle: Turtle, places: Iterable[Place], top: int | None = None) -> bool:
+def dig_vein(turtle: Turtle, places: Iterable[Place], top: int | None = None) -> tuple[set[Place], set[Place]]:
     """Digs the ore at these places beside the turtle and all ore that touches it, face to face, then comes back.
 
-    It leaves what lies above `top`. Returns whether there was any.
+    It leaves what lies above `top`. Returns the places that it dug, and those of the ore that no turtle digs.
     """
     start = turtle.position
     dug: set[Place] = set()
@@ -62,4 +70,4 @@ def dig_vein(turtle: Turtle, places: Iterable[Place], top: int | None = None) ->
 
     for step in way_to(lambda position: position == start) or []:
         dig_step(turtle, step)
-    return bool(dug)
+    return dug, cannot_dig
