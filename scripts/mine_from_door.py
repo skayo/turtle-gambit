@@ -201,7 +201,7 @@ def _share_of(
             return False
         # Whether it is in a room comes last, since that can take a search through a whole cave.
         if there.is_open:
-            return is_in_it(place)
+            return not turtle.leaves_alone(place) and is_in_it(place)
         return (
             turtle.has_to_dig(place)
             and opens_safely(place)

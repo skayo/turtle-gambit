@@ -179,6 +179,17 @@ def test_a_goal_reads_little_of_the_map_where_no_turtle_can_get_to_the_ore(turtl
     assert map.read < len(ROCK) / 15
 
 
+def test_a_goal_names_no_door_whose_only_way_to_ore_is_a_tunnel_that_turtles_leave_alone(
+    tmp_path: Path, map: CountingMap
+):
+    ore, tunnel = (0, 44, -9), (0, 44, -8)
+    map.see_all(dict.fromkeys(around(ore), BEDROCK) | {ore: DIAMOND, tunnel: AIR})
+    pickaxe = Equipment(left="minecraft:diamond_pickaxe")
+    assert named(turtle_with(tmp_path, map, pickaxe)) == [(0, 41, -1)]
+    config.path().write_text(config.EXAMPLE + f"leave_alone = [[{[*tunnel]}, {[*tunnel]}]]")
+    assert named(turtle_with(tmp_path, map, pickaxe)) == []
+
+
 def test_a_goal_reads_nothing_but_the_ores_where_there_are_none(turtle: Turtle, map: CountingMap):
     map.read = 0
     assert named(turtle) == []

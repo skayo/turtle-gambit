@@ -112,6 +112,16 @@ async def test_a_turtle_digs_nothing_that_shows_behind_what_stands_in_a_room(
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | shows
 
 
+async def test_a_turtle_goes_around_a_cave_that_turtles_leave_alone(control_server: ControlServer, turtle: FakeTurtle):
+    cave = 0, 41, -4
+    del turtle.blocks[cave]
+    control_server.write_rules(f"leave_alone = [[{[*cave]}, {[*cave]}]]")
+    await see_the_rock(control_server, turtle)
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
+    assert turtle.position == HOME
+
+
 async def test_a_turtle_that_is_full_goes_home_and_carries_on(
     control_server: ControlServer, turtle: FakeTurtle, network: Network
 ):
