@@ -91,7 +91,11 @@ class Map:
     def between(self, low: Place, high: Place) -> dict[Place, Block]:
         """The block at every place between two corners, themselves included, where a turtle has looked."""
         with self._lock:
-            rows = self._db.execute(f"SELECT x, y, z, block, state FROM map WHERE {BETWEEN}", _bounds(low, high))
+            # All rows at once, since a goal that takes too long is interrupted anywhere. A read that stops halfway stays
+            # open, and SQLite then refuses every write of this connection as "locked" once another one has written.
+            rows = self._db.execute(
+                f"SELECT x, y, z, block, state FROM map WHERE {BETWEEN}", _bounds(low, high)
+            ).fetchall()
             return {
                 (x, y, z): Block(name, msgspec.json.decode(state), self._tags[name]) for x, y, z, name, state in rows
             }

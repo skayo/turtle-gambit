@@ -15,6 +15,7 @@ from server.map import Map
 from server.messages import Block, Place
 
 STONE = Block("minecraft:stone", {}, {})
+DIRT = Block("minecraft:dirt", {}, {})
 
 
 @pytest.fixture
@@ -73,3 +74,21 @@ def test_a_whole_scan_is_written_quickly_while_other_threads_are_busy(map: Map):
             thread.join()
     assert took < 5
     assert map.at((16, 16, 16)) == STONE
+
+
+def test_a_read_that_is_interrupted_keeps_no_one_from_writing(map: Map, path: Path, monkeypatch: pytest.MonkeyPatch):
+    map.see_all({(x, 0, 0): STONE for x in range(9)})
+
+    def interrupted(_state: str) -> None:
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr("server.map.msgspec.json.decode", interrupted)
+        with pytest.raises(InterruptedError) as stopped:
+            map.between((0, 0, 0), (8, 0, 0))
+    # Another connection writes, as the store does, while the failure is still around.
+    with closing(sqlite3.connect(path, autocommit=True)) as other:
+        other.execute("UPDATE map SET seen = 0")
+    map.see_all({(1, 0, 0): DIRT})
+    assert map.at((1, 0, 0)) == DIRT
+    assert stopped.traceback
