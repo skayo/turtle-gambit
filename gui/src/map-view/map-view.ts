@@ -493,6 +493,7 @@ export class MapView {
     const isInWater = isUnderWater(camera.position, this.seen, shapes);
     this.backdrop.surround(camera.position, shownAt, view.reach, isInWater);
     this.faces.refresh(camera.position);
+    if (this.faces.isBehind) this.requestFrame();
     turtles.takeLight((place) => this.faces.lightAt(place));
     this.work.refresh();
     this.borders.around(view.middle);

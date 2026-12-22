@@ -24,6 +24,11 @@ import { WorkAhead } from "./work-ahead.ts";
 
 const notices = document.getElementById("notices") as HTMLElement;
 const troubles = document.getElementById("troubles") as HTMLElement;
+const isSample =
+  import.meta.env.DEV && new URLSearchParams(location.search).has("sample");
+const receiver = Promise.withResolvers<typeof receive>();
+// Before the rest is there, since the map takes the control server a while.
+if (!isSample) follow(receiver.promise);
 const [textures] = await Promise.all([Textures.load(), loadFonts()]);
 const seen = new SeenWorld();
 const fleet = new Fleet();
@@ -118,12 +123,11 @@ const panel = new TurtlePanel(
 // After the map's own, so that the turtle's place is known in the new window.
 new ResizeObserver(() => makeRoom()).observe(mapElement);
 
-const wantsSample = new URLSearchParams(location.search).has("sample");
-if (import.meta.env.DEV && wantsSample) {
+if (isSample) {
   const { playStripMine } = await import("./sample/play.ts");
   sendControl = playStripMine(receive);
 } else {
-  follow(receive);
+  receiver.resolve(receive);
 }
 
 /** Puts the open screen beside its turtle, and has what else is over the map keep off it. */

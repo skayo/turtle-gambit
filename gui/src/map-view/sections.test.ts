@@ -87,6 +87,28 @@ test("where only the light changed, a section keeps its faces", () => {
   assert.equal(lit.length, 1);
 });
 
+test("many new sections are made in turns, the nearest to the eye first", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const made: string[] = [];
+  const sections = new Sections(
+    (origin) => {
+      made.push(keyOf(origin));
+      now += 12;
+      return NO_FACES;
+    },
+    [{ materials: [new ShaderMaterial()], order: 0 }],
+  );
+  sections.cover({ low: at(0), high: at(95) });
+
+  sections.refresh(new Vector3(70, 5, 5));
+  assert.deepEqual(made, ["64,0,0", "48,0,0"]);
+  assert.equal(sections.isBehind, true);
+
+  while (sections.isBehind) sections.refresh(new Vector3(0, 5, 5));
+  assert.deepEqual(made.slice(2), ["0,0,0", "16,0,0", "32,0,0", "80,0,0"]);
+});
+
 test("a change makes the sections again that its place touches", () => {
   const { sections, refresh } = sectionsMade();
   sections.cover({ low: at(0, 0, 0), high: at(47, 15, 15) });

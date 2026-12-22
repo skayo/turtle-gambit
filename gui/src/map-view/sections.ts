@@ -16,6 +16,8 @@ import { isOutdoors } from "./lighting.ts";
 
 export const SECTION = 16;
 const MIDDLE = new Vector3(SECTION / 2, SECTION / 2, SECTION / 2);
+/** So long a frame may take for new meshes, or a map that opens would freeze. */
+const MAKING_MS = 20;
 
 /** One way to draw every mesh, with a material for each of KINDS. */
 export type Pass = {
@@ -96,12 +98,20 @@ export class Sections {
     for (const section of this.near(within, 2)) this.relit.add(section);
   }
 
+  /** Whether some that changed are left for the next time. */
+  get isBehind(): boolean {
+    return this.outdated.size > 0;
+  }
+
   /**
-   * Makes the sections again that changed since the last time, and puts what's
-   * see through in order for an eye, if there's one to do it for.
+   * Makes the sections again that changed since the last time. For an eye, it puts
+   * what's see through in order, and if there's much to make, it starts with the
+   * nearest and leaves the rest for the next time.
    */
   refresh(eye?: Vector3): void {
-    for (const section of this.outdated) {
+    const until = eye ? performance.now() + MAKING_MS : Infinity;
+    for (const section of eye ? this.nearestFirst(eye) : this.outdated) {
+      this.outdated.delete(section);
       const faces = this.facesIn(section.origin);
       const geometry = geometryOf(faces);
       for (const mesh of section.meshes) {
@@ -112,6 +122,8 @@ export class Sections {
       section.hasGlow = faces.glow.some((glow) => glow > 0);
       section.clear = new ClearFaces(faces);
       this.noteDaylight(section, faces.light);
+      this.relit.delete(section);
+      if (performance.now() > until) break;
     }
     for (const section of this.relit) {
       const light = section.meshes[0]?.geometry.getAttribute("light");
@@ -121,10 +133,19 @@ export class Sections {
       light.needsUpdate = true;
       this.noteDaylight(section, levels);
     }
-    this.outdated.clear();
     this.relit.clear();
     if (eye)
       for (const section of this.sections.values()) this.sort(section, eye);
+  }
+
+  private nearestFirst(eye: Vector3): Section[] {
+    const { outdated } = this;
+    const away = new Map(
+      [...outdated].map((section) => [section, awayFrom(eye, section)]),
+    );
+    return [...outdated].sort(
+      (a, b) => (away.get(a) ?? 0) - (away.get(b) ?? 0),
+    );
   }
 
   /** The animations on the faces in view, which must be drawn already. */
@@ -179,10 +200,10 @@ export class Sections {
     });
   }
 
-  private sort({ origin, meshes, clear }: Section, eye: Vector3): void {
-    const { x, y, z } = origin;
-    const inSection = eye.clone().sub(new Vector3(x, y, z));
-    const away = inSection.distanceTo(MIDDLE);
+  private sort(section: Section, eye: Vector3): void {
+    const { origin, meshes, clear } = section;
+    const inSection = eye.clone().sub(origin);
+    const away = awayFrom(eye, section);
     // three.js would go by how deep in the view each section is, which puts some
     // that lie side by side in the wrong order.
     meshes.forEach((mesh, pass) => {
@@ -222,6 +243,11 @@ export class Sections {
     this.sections.set(key, section);
     this.outdated.add(section);
   }
+}
+
+/** How far the middle of a section is from an eye. */
+function awayFrom(eye: Vector3, { origin }: Section): number {
+  return eye.clone().sub(origin).distanceTo(MIDDLE);
 }
 
 export function originOf({ x, y, z }: Position): Position {

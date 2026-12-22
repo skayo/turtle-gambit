@@ -324,9 +324,15 @@ export class BlockFaces {
     return this.light?.at(position) ?? { lamps: 0, sky: 15, water: 0 };
   }
 
+  /** Whether some meshes that changed are left for the next time. */
+  get isBehind(): boolean {
+    return this.sections.isBehind;
+  }
+
   /**
-   * Makes the meshes again that changed since the last time, and puts what's
-   * see through in order for an eye, if there's one to do it for.
+   * Makes the meshes again that changed since the last time. For an eye, it puts
+   * what's see through in order, and leaves some for the next time if there are
+   * many.
    */
   refresh(eye?: Vector3): void {
     for (const region of this.light?.settle() ?? []) {

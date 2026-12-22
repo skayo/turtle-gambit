@@ -89,20 +89,28 @@ type ToldTurtle = {
   }[];
 };
 
-/** Hears from the control server everything it knows, and then each change. */
-export function follow(receive: (update: Update) => void): void {
+type Receive = (update: Update) => void;
+
+/**
+ * Hears from the control server everything it knows, and then each change. What
+ * comes before there's someone to receive it waits.
+ */
+export function follow(receiver: Promise<Receive>): void {
   const server = new WebSocket(`ws://${location.host}/live`);
   let isFirst = true;
-  server.addEventListener("open", () => receive({ kind: "loading" }));
-  server.addEventListener("message", ({ data }: MessageEvent<string>) => {
+  server.addEventListener("open", async () => {
+    (await receiver)({ kind: "loading" });
+  });
+  server.addEventListener("message", async (message: MessageEvent<string>) => {
+    const receive = await receiver;
     if (isFirst) receive({ kind: "start" });
-    const updates = updatesFrom(JSON.parse(data), isFirst);
+    const updates = updatesFrom(JSON.parse(message.data), isFirst);
     isFirst = false;
     for (const update of updates) receive(update);
   });
-  server.addEventListener("close", () => {
-    receive({ kind: "lost" });
-    setTimeout(() => follow(receive), RETRY_MS);
+  server.addEventListener("close", async () => {
+    (await receiver)({ kind: "lost" });
+    setTimeout(() => follow(receiver), RETRY_MS);
   });
 }
 

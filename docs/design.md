@@ -115,6 +115,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The control server keeps it until an agent reads it with `turtles requests`, and a row under the list says whether one has, for an hour after that.
   Fire, lava, and other pictures move as they do in the game.
   The map draws again only when something in view changes.
+  When much changes at once, as when the page opens, it draws what's nearest first and the rest over the next frames, so that nothing freezes for long.
   The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle, and does so over a turtle's name too.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   G, or its button under the list, shows the borders of the chunks around the middle of the view, as F3 and G do in the game, and the name of a block then says which chunk it is in.
