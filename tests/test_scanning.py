@@ -114,3 +114,21 @@ async def test_a_page_hears_of_a_scan_once_for_each_kind_of_block(control_server
         [known] = news["turtles"]
         [scan] = [command for command in known["commands"] if command["action"] == "scan"]
         assert "scan" not in scan["result"]
+
+
+async def test_a_turtle_that_scans_outside_of_a_mine_goes_around_a_wall_and_digs_nothing(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    wall = {(x, y, -103): LOG for x in range(97, 104) for y in range(62, 67)}
+    room = {(x, y, z): LOG for x in range(107, 110) for y in range(63, 66) for z in range(-101, -98)}
+    del room[108, 64, -100]
+    turtle.blocks = built = wall | room
+    before = dict(built)
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+
+    done = await control_server.turtles("run", 7, "scan_from", "[[100, 64, -106]]", "--wait")
+    assert done.exit_code == 0, done.text
+    assert turtle.blocks == before
+    refused = await control_server.turtles("run", 7, "scan_from", "[[108, 64, -100]]", "--wait")
+    assert refused.text.endswith("no way leads to 108 64 -100 without digging")
+    assert turtle.blocks == before

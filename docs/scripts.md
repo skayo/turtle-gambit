@@ -207,6 +207,7 @@ Set it with `--spare` too, so that turtles do whatever else there is first.
 
 - It takes only ore that the map knows, so have a turtle with a Geo Scanner look at the rock first.
   `turtles run 5 scan_from '[[112,30,-40],[130,30,-40]]'` scans from these places, and one scan shows 8 blocks in each direction.
+  It digs its way only in a mine without doors, so it is safe over a building, and it fails if no open way leads to a place.
 - A turtle digs the shortest tunnel that comes past all the ore it can get to, and goes back the same way.
   The tunnel stays open.
 - It never digs a block beside a room, such as a gallery, a shaft, or a cave, so ore that shows in a wall stays there.
