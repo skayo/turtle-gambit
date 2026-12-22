@@ -734,7 +734,7 @@ body {
   cursor: pointer;
 }
 
-#windows button:is(:hover, [aria-expanded="true"]) {
+#windows button:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
   background: #000;
   color: #fff;
 }

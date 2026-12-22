@@ -85,7 +85,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The map draws again only when something in view changes.
   The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
-  G shows the borders of the chunks around the middle of the view, as F3 and G do in the game, and the name of a block then says which chunk it is in.
+  G, or its button under the list, shows the borders of the chunks around the middle of the view, as F3 and G do in the game, and the name of a block then says which chunk it is in.
   C copies the coordinates of the block under the pointer, as the command line tool takes them.
   H lists every key.
   It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.

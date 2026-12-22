@@ -55,6 +55,7 @@ export class MapView {
   private readonly outline = new BlockOutline(POINTED_AT);
   private readonly selectedOutline = new BlockOutline(SELECTED);
   private readonly onSelect: (selected: Selected | undefined) => void;
+  private readonly onBorders: (areShown: boolean) => void;
   private readonly borders = new ChunkBorders();
   private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
@@ -77,8 +78,10 @@ export class MapView {
     textures: Textures,
     onOpen: (id: number) => void,
     onSelect: (selected: Selected | undefined) => void,
+    onBorders: (areShown: boolean) => void,
   ) {
     this.onSelect = onSelect;
+    this.onBorders = onBorders;
     this.container = container;
     this.corner = corner;
     this.seen = seen;
@@ -261,8 +264,9 @@ export class MapView {
     this.hint.animate({ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, HINT_MS);
   }
 
-  private toggleBorders(): void {
+  toggleBorders(): void {
     this.borders.toggle();
+    this.onBorders(this.borders.areShown);
     this.say(`Chunk borders: ${this.borders.areShown ? "shown" : "hidden"}`);
     this.requestFrame();
   }

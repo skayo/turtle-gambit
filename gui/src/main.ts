@@ -61,11 +61,12 @@ const windows = new WindowKeys(document, [
   { code: "KeyE", element: storageElement, onOpen: () => storage.open() },
 ]);
 for (const button of document.querySelectorAll<HTMLElement>(
-  "#windows button",
+  "#windows button[data-code]",
 )) {
   windows.connect(button.dataset.code ?? "", button);
 }
 
+const chunks = document.getElementById("chunks") as HTMLElement;
 const map = new MapView(
   document.getElementById("map") as HTMLElement,
   document.getElementById("corner") as HTMLElement,
@@ -73,7 +74,11 @@ const map = new MapView(
   textures,
   toggleScreen,
   (selected) => form.show(selected),
+  (areShown) => {
+    chunks.ariaPressed = `${areShown}`;
+  },
 );
+chunks.addEventListener("click", () => map.toggleBorders());
 const form = new RequestForm(
   document.getElementById("request") as HTMLElement,
   sendRequest,
