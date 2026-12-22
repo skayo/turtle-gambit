@@ -173,7 +173,9 @@ export const SUN_AT = /* glsl */ `
     for (int x = -1; x <= 1; x++)
       for (int y = -1; y <= 1; y++) {
         vec2 off = vec2(x, y) * 0.8 * pixel;
-        sun += texture(shadows, vec3(at.xy + off, at.z + dot(deeper, off) - room));
+        float depth = at.z + dot(deeper, off) - room;
+        // Past the end of the picture nothing is known to be in the way.
+        sun += texture(shadows, vec3(at.xy + off, min(depth, 1.0)));
       }
     return sun / 9.0;
   }
