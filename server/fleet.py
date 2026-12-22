@@ -101,6 +101,7 @@ DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
 STATUS_INTERVAL = 30.0  # Cloudflare drops a connection after 125 of silence, and a turtle hangs up after 90
 STATUS_LIMIT = 10.0
 LOOK_LASTS = 1.0  # a dig or a placing looks again if the turtle last looked longer ago than this
+WALLS_LAST = 60.0  # lava goes only where all that closes the place was seen this lately, and a slow server needs 24
 
 
 class TurtleStopped(CommandFailed):
@@ -312,26 +313,35 @@ class Turtle:
             raise LeftAlone(why_left_alone(position.beside(side)))
 
     async def _check_pour(self, side: Side, limit: float) -> None:
-        """Lets a turtle empty a bucket of lava only into a hole that the map shows to be closed all around."""
+        """Lets a turtle empty a bucket of lava only into an empty place that was just seen to be closed all around."""
         await self._look_first(side, limit)
         stack = self.state.slots[self.state.selected - 1]
         if stack is None or not stack.name.endswith("_bucket") or stack.name in HARMLESS_BUCKETS:
             return
         if self.state.position is None:
             raise WouldRunOut(f"turtle {self.state.id} has no position yet, so nobody knows where its lava would run")
-        x, y, z = place = self.state.position.beside(side)
-        there = self._map.at(place)
-        gaps = [beside for beside in around(place) if beside != (x, y + 1, z) and not self._holds_lava(beside)]
-        if gaps or there is None or not (there.is_open or there.is_fluid):
-            why = f"it would run out at {', '.join(map(written, gaps))}" if gaps else "nothing shows that it is empty"
-            raise WouldRunOut(f"no turtle empties {stack.name} at {written(place)}, since by the map {why}")
+        place = self.state.position.beside(side)
+        if (reason := self._why_not_pour(place)) is not None:
+            raise WouldRunOut(f"no turtle empties {stack.name} at {written(place)}, since {reason}")
 
-    def _holds_lava(self, place: Place) -> bool:
-        """Whether lava stays behind what is there. A turtle does not count, since it goes away again."""
-        block = self._map.at(place)
-        if block is None or block.is_open or block.is_turtle:
-            return False
-        return block.is_listed(HOLDS_LAVA) and not block.is_listed(WASHED_AWAY)
+    def _why_not_pour(self, place: Place) -> str | None:
+        """What speaks against lava at a place, going only by what turtles saw lately, or None if it would stay there."""
+        lately = time.time() - WALLS_LAST
+        there = self._map.at(place, lately)
+        if there is not None and (there.is_fluid or not there.is_open):
+            return f"there is {there.name}"
+        x, y, z = place
+        closing = {beside: self._map.at(beside, lately) for beside in around(place) if beside != (x, y + 1, z)}
+        gaps = [beside for beside, block in closing.items() if block is not None and not _holds_lava(block)]
+        if gaps:
+            return f"it would run out at {', '.join(map(written, gaps))}"
+        unseen = [beside for beside, block in ({place: there} | closing).items() if block is None]
+        if unseen:
+            return (
+                f"none has looked at {', '.join(map(written, unseen))} in the last {WALLS_LAST:g} seconds, "
+                "so go into the place, turn around once, look down, and then pour from right above"
+            )
+        return None
 
     def leaves_alone(self, place: Place) -> bool:
         """Whether the config file says that no turtle touches anything there."""
@@ -525,6 +535,13 @@ def _at(place: Place | None) -> str:
 
 def why_left_alone(place: Place) -> str:
     return f"no turtle touches anything at {written(place)}, since `leave_alone` in the config file covers that place"
+
+
+def _holds_lava(block: Block) -> bool:
+    """Whether lava stays behind it. A turtle does not count, since it goes away again."""
+    if block.is_open or block.is_turtle:
+        return False
+    return block.is_listed(HOLDS_LAVA) and not block.is_listed(WASHED_AWAY)
 
 
 def _is_move(action: str) -> TypeIs[Move]:

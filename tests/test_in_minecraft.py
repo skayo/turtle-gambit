@@ -969,8 +969,8 @@ async def test_a_turtle_crafts_another_one_from_what_the_ground_gives(
     assert lacks.text.endswith(": the storage lacks 2 minecraft:oak_log")
 
 
-@has_extractors
-async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: ControlServer, minecraft: Minecraft):
+async def get_ready_for_a_lava_tower(control_server: ControlServer, minecraft: Minecraft) -> None:
+    """A turtle at 8 -60 8, all the parts in the storage behind it, and a wooden deck for the tower."""
     await install(control_server, minecraft, 7, 8, -60, 8)
     build_storage(minecraft, 8, -60, 9)
     parts = {
@@ -985,6 +985,11 @@ async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: Co
     for slot, (item, count) in enumerate(parts.items()):
         minecraft.run(f"item replace block 7 -60 9 container.{slot} with {item} {count}")
     minecraft.run("fill 10 -61 2 18 -61 10 minecraft:spruce_planks")
+
+
+@has_extractors
+async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: ControlServer, minecraft: Minecraft):
+    await get_ready_for_a_lava_tower(control_server, minecraft)
     minecraft.run("tick rate 200")
 
     await run(control_server, "lava_tower", 14, -60, 6, "dripstones=2")
@@ -996,7 +1001,7 @@ async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: Co
         ("minecraft:cut_copper_slab[type=bottom]", 14, -56, 6),
     ):
         assert minecraft.is_block(block, *place), block
-    for item in ("water", "fire"):
+    for item in ("water", "fire", *(f"lava[level={level}]" for level in range(1, 16))):
         assert "No blocks" in minecraft.run(f"fill 10 -60 2 18 -52 10 minecraft:air replace minecraft:{item}")
     left = {"minecraft:pointed_dripstone": 2, "minecraft:water_bucket": 1, "minecraft:bucket": 1}
     assert await stored(control_server) == left
@@ -1010,6 +1015,26 @@ async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: Co
     await run(control_server, "fetch", "bucket")
     await run(control_server, "refuel_with_lava", 14, -60, 6)
     assert re.search(r", fuel 1[5-9]\d\d", (await control_server.turtles("show", 7)).text)
+
+
+@has_extractors
+async def test_no_lava_runs_out_of_a_lava_tower_that_loses_a_wall(control_server: ControlServer, minecraft: Minecraft):
+    await get_ready_for_a_lava_tower(control_server, minecraft)
+    minecraft.run("tick rate 100")
+
+    building = asyncio.create_task(control_server.turtles("run", 7, "lava_tower", 14, -60, 6, "--wait"))
+    async with asyncio.timeout(60):
+        while not minecraft.is_block("minecraft:copper_trapdoor", 13, -57, 6):  # the last wall
+            await asyncio.sleep(0.01)
+    minecraft.run("setblock 14 -57 5 minecraft:air")
+
+    failed = await building
+    minecraft.run("tick rate 1000")
+    await asyncio.sleep(2)  # so that lava would have run down to the deck
+    for item in ("lava", "fire"):
+        assert "No blocks" in minecraft.run(f"fill 10 -61 2 18 -52 10 minecraft:air replace minecraft:{item}")
+    assert "there is minecraft:air at 14 -57 5 instead of minecraft:copper_trapdoor" in failed.text
+    assert (await stored(control_server))["minecraft:lava_bucket"] == 1
 
 
 async def test_crafting_that_was_cut_off_carries_on_with_what_is_in_the_furnaces(

@@ -377,9 +377,10 @@ CLOSED = {(1, 63, 0): TRAPDOOR, (-1, 63, 0): TRAPDOOR, (0, 63, 1): STONE, (0, 63
         (CLOSED | {(0, 62, 0): WATER}, "minecraft:lava_bucket", "it would run out at 0 62 0"),
         (CLOSED | {(0, 62, 0): WATER}, "oritech:still_oil_bucket", "it would run out at 0 62 0"),
         (CLOSED | {(0, 62, 0): WATER}, "minecraft:water_bucket", None),
-        (CLOSED | {(0, 63, 0): TORCH}, "minecraft:lava_bucket", "nothing shows that it is empty"),
+        (CLOSED | {(0, 63, 0): TORCH}, "minecraft:lava_bucket", "there is minecraft:torch"),
+        (CLOSED | {(0, 63, 0): WATER}, "minecraft:lava_bucket", "there is minecraft:water"),
     ],
-    ids=["closed", "torch", "no floor", "oil", "water", "not empty"],
+    ids=["closed", "torch", "no floor", "oil", "water", "not empty", "full of water"],
 )
 async def test_a_turtle_pours_lava_only_into_a_closed_hole(
     control_server: ControlServer,
@@ -394,15 +395,50 @@ async def test_a_turtle_pours_lava_only_into_a_closed_hole(
     await control_server.wait_for("turtle 7, online")
     turtle.blocks = {**hole}
     turtle.slots[0] = {"name": bucket, "count": 1}
-    unseen = await control_server.turtles("send", 7, "placeDown") if "lava" in bucket else None
-    assert unseen is None or "since by the map it would run out at 0 62 0, " in unseen.text
     assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
     poured = await control_server.turtles("send", 7, "placeDown")
     if refusal is None:
         assert poured.exit_code == 0, poured.text
     else:
-        assert poured.text == f"no turtle empties {bucket} at 0 63 0, since by the map {refusal}"
+        assert poured.text == f"no turtle empties {bucket} at 0 63 0, since {refusal}"
         assert turtle.blocks == hole
+
+
+LOOK_FROM_INSIDE = ("down", "turnRight", "turnRight", "turnRight", "turnRight", "up")
+
+
+async def test_no_script_pours_lava_where_a_wall_is_gone_since_the_last_look(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    async def pour() -> str:
+        return (await control_server.turtles("run", 7, "pour", "--wait")).text.split("seconds: ")[-1]
+
+    async def look_from_inside() -> None:
+        for step in LOOK_FROM_INSIDE:
+            assert (await control_server.turtles("send", 7, step)).exit_code == 0
+
+    control_server.write_script("pour", "def pour(turtle):\n    turtle.select(1)\n    turtle.placeDown()\n")
+    turtle.slots[0] = {"name": "minecraft:lava_bucket", "count": 1}
+    turtle.blocks = {**CLOSED}
+    await look_from_inside()
+    control_server.let_minutes_pass(1)
+    del turtle.blocks[1, 63, 0]
+    refused = await pour()
+    assert (0, 63, 0) not in turtle.blocks
+    before, _, after = refused.partition(" has looked at ")
+    assert before == "no turtle empties minecraft:lava_bucket at 0 63 0, since none"
+    places, _, advice = after.partition(" in the last 60 seconds, so ")
+    assert sorted(places.split(", ")) == ["-1 63 0", "0 62 0", "0 63 -1", "0 63 1", "1 63 0"]
+    assert advice == "go into the place, turn around once, look down, and then pour from right above"
+
+    await look_from_inside()
+    assert await pour() == "no turtle empties minecraft:lava_bucket at 0 63 0, since it would run out at 1 63 0"
+    assert (0, 63, 0) not in turtle.blocks
+
+    turtle.blocks[1, 63, 0] = TRAPDOOR
+    await look_from_inside()
+    await pour()
+    assert (0, 63, 0) in turtle.blocks
 
 
 async def test_a_turtle_pours_no_lava_beside_itself(control_server: ControlServer, turtle: FakeTurtle):

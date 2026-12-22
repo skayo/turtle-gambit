@@ -252,8 +252,13 @@ In a script, `build_blocks(turtle, {(x, y, z): Block("minecraft:stone")})` build
 It returns the block as it came out, and fails if none could be placed.
 
 `lava_tower(turtle, x, y, z)` builds the stack that "Lava as fuel" in `docs/pack.md` describes, with copper trapdoors around the lava, and puts a cauldron or another `foot` at that place.
+Right before it pours, the turtle goes into the place for the lava and looks at what closes it, and pours nothing if a trapdoor is missing.
+At the end it looks at every place beside the tower, and the job fails if there is lava.
+It also fails if a block came out in another state than planned, such as an Extractor that faces sideways.
 A person then opens the trapdoors, so that they stand up.
 With `dripstones=5`, the tower first makes the pointed dripstones for the next one out of water, which takes a minute for each.
+
+Any other script that pours lava also has to look at what closes the place first, as the pouring rule in `docs/design.md` says.
 
 ## Felling trees
 

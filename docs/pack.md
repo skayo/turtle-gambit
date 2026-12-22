@@ -88,7 +88,8 @@ These blocks go on top of each other, from the floor up:
    A turtle that moves into lava destroys it.
 
 A turtle can build all of it.
-It pours the lava with `placeDown` from above, and places the Extractor with `placeUp` from right below the dripstone, so the tank goes in last.
+It pours the lava with `placeDown` from right above, and places the Extractor with `placeUp` from right below the dripstone, so the tank goes in last.
+From two blocks above, the game says that the bucket worked, and the lava is one block too high, on top of the trapdoors.
 Trapdoors hold the lava in when they are closed too, and a person can open them later to show it.
 On a wooden deck, nothing around such a tower burned in 5 minutes with fire spreading 100 times as fast.
 

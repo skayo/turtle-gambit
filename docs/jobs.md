@@ -25,7 +25,7 @@ The one exception is a step that nobody can undo, which "Steps that nobody can u
 ## Steps that nobody can undo
 
 These are steps with lava, water on a deck or in a building, fire, or explosives, and steps that take away or change what belongs to a person.
-The check stops a dig or a bucket that would let lava run out by the map, and nothing else on this list.
+Of these, the check stops only two: a dig that would let lava run out by the map, and a bucket of lava over a place that no turtle just saw to be closed.
 
 1. **Rehearse the whole of it**, from the first job to the last, with a real turtle on a private Minecraft server that has the same blocks in the same places, as `docs/testing.md` says.
    A script that has worked elsewhere counts as new when it is used for something else.

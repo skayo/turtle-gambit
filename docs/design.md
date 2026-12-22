@@ -183,9 +183,13 @@ It has five parts:
     A fluid of a mod counts as lava, since nothing tells a turtle which of them burn, and water doesn't.
     Lava that no turtle has seen can still run out.
     To take down a tower that holds lava, take the lava out with an empty bucket first.
-- **The pouring rule** lets a turtle empty a bucket of lava, or of a mod's fluid, only into an empty place that the map shows to be closed on its four sides and below.
-  So a turtle pours from above, since one at the side leaves a gap when it goes away.
+- **The pouring rule** lets a turtle empty a bucket of lava, or of a mod's fluid, only into an empty place that turtles saw to be closed on its four sides and below in the last 60 seconds.
+  An older look doesn't count, since someone can have taken a wall away since then.
+  The refusal says how to look: go into the place, turn around once, look down, and then pour from right above.
+  From going in until the pouring, that took a turtle 4 seconds on the private Minecraft server, and 24 while that server ran 3 ticks a second instead of 20.
+  A turtle has to pour from above, since one at the side leaves a gap when it goes away.
   Rock, metal, glass, and trapdoors close it, and wood, dirt, and thin things such as torches and rails don't.
+  A wall that goes missing between that look and the pouring still lets the lava out.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
   If the map knows no such way, the rule counts the straight distance.
