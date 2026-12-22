@@ -35,14 +35,8 @@ let sendControl = send;
 const keys = document.getElementById("keys") as HTMLElement;
 keys.querySelector(".content")?.append(...keyList());
 const chatElement = document.getElementById("chat") as HTMLElement;
-const chat = new Chat(
-  chatElement,
-  textures,
-  (turtle) => {
-    map.goTo(turtle);
-    showFollowed();
-  },
-  () => troublesOf(fleet, new Date()),
+const chat = new Chat(chatElement, textures, goTo, () =>
+  troublesOf(fleet, new Date()),
 );
 const storageElement = document.getElementById("storage") as HTMLElement;
 const storage = new StorageWindow(
@@ -66,14 +60,17 @@ for (const button of document.querySelectorAll<HTMLElement>(
   windows.connect(button.dataset.code ?? "", button);
 }
 
+const mapElement = document.getElementById("map") as HTMLElement;
+const corner = document.getElementById("corner") as HTMLElement;
 const chunks = document.getElementById("chunks") as HTMLElement;
 const map = new MapView(
-  document.getElementById("map") as HTMLElement,
-  document.getElementById("corner") as HTMLElement,
+  mapElement,
+  corner,
   seen,
   textures,
   toggleScreen,
   (selected) => form.show(selected),
+  goTo,
   (areShown) => {
     chunks.ariaPressed = `${areShown}`;
   },
@@ -118,8 +115,8 @@ const panel = new TurtlePanel(
     if (!isOpen) takeFocusBack();
   },
 );
-window.addEventListener("resize", makeRoom);
-makeRoom();
+// After the map's own, so that the turtle's place is known in the new window.
+new ResizeObserver(() => makeRoom()).observe(mapElement);
 
 const wantsSample = new URLSearchParams(location.search).has("sample");
 if (import.meta.env.DEV && wantsSample) {
@@ -129,7 +126,10 @@ if (import.meta.env.DEV && wantsSample) {
   follow(receive);
 }
 
-function makeRoom(): void {
+/** Puts the open screen beside its turtle, and what else is over the map beside that. */
+function makeRoom(turtle = map.followedInWindow): void {
+  const list = corner.getBoundingClientRect();
+  panel.makeWay({ window: map.window, list, turtle });
   map.keepClear(panel.cover);
   form.placeIn(map.clear);
 }
@@ -139,17 +139,22 @@ function toggleScreen(id: number): void {
   const isShown = panel.isOpen && id === map.followedId;
   if (!isShown) map.follow(id);
   if (isShown || !panel.isOpen) panel.toggle();
+  else makeRoom();
+  if (panel.isOpen && map.isOnItsWay) goTo(id);
   showFollowed();
 }
 
-/** Goes to a turtle, or opens its screen if the map follows it already. */
+/** Goes to a turtle, or opens its screen if the map is there already. */
 function pick(id: number): void {
-  if (map.isFollowing(id)) {
-    toggleScreen(id);
-  } else {
-    map.goTo(id);
-    showFollowed();
-  }
+  if (map.isAt(id)) toggleScreen(id);
+  else goTo(id);
+}
+
+/** Brings a turtle to the middle of what its screen leaves of the map. */
+function goTo(id: number): void {
+  makeRoom([]); // so the screen can be anywhere
+  map.goTo(id);
+  showFollowed();
 }
 
 /**

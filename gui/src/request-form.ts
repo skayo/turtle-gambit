@@ -1,4 +1,5 @@
 import type { Selected } from "./map-view/map-view.ts";
+import type { Box } from "./map-view/viewpoint.ts";
 import type { SendRequest } from "./request.ts";
 import { LOST_REQUEST } from "./words.ts";
 
@@ -65,10 +66,10 @@ export class RequestForm {
   }
 
   /** Stands at the bottom of a part of the window, in the middle. */
-  placeIn({ width, height }: { width: number; height: number }): void {
-    this.form.style.left = `${width / 2}px`;
-    this.form.style.top = `${height}px`;
-    this.form.style.setProperty("--room", `${width}px`);
+  placeIn({ left, right, bottom }: Box): void {
+    this.form.style.left = `${(left + right) / 2}px`;
+    this.form.style.top = `${bottom}px`;
+    this.form.style.setProperty("--room", `${right - left}px`);
   }
 
   private async submit(): Promise<void> {

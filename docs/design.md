@@ -92,8 +92,14 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It can't be moved or zoomed out past what the turtles have seen or are going to do.
   A list in a corner of the map says what every turtle is doing, such as `build house 49%`, or since when it is idle, and marks the one that the view follows.
   A click on a turtle's line, or the number key that stands before it, goes to that turtle, and the same again opens its screen.
-  While the turtle that the view follows is out of sight, its name waits at the edge of the view, and a click on it or the F key leads back.
+  While the turtle that the view follows is out of sight, or under its own screen, its name waits at the edge of what is clear, and a click on it or the F key leads back.
   Clicking a turtle opens a screen like the one CC: Tweaked opens for it in the game, in gold for an advanced turtle.
+  The map doesn't move when a screen opens, closes, or changes to another turtle in view, since a person who clicks on something wants to go on looking at it.
+  So the screen makes way instead: it goes to a side where it covers neither the turtle nor its name, and gets smaller if it fits on none.
+  It covers the list only if nothing else leaves the turtle in sight.
+  Once open it stays on its side until the turtle it is about would be under it.
+  A turtle that was clicked is followed from where it stands in the window, while the list, its key, and F bring it to the middle of what the screen leaves clear.
+  If a turtle walks under its open screen, or someone turns the map until it is there, neither the map nor the screen moves by itself.
   It shows where the turtle is, what it has done, what it holds, its status, and what it sees around it.
   Its commands are listed by the minute, with failures in red, and a round that repeats is one line, such as `(dig, forward) x24`.
   The list scrolls back through about the last 45 minutes of a turtle that mines.

@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 import type { Status } from "../words.ts";
-import type { Box, Size, Viewpoint } from "./viewpoint.ts";
+import type { Box, Viewpoint } from "./viewpoint.ts";
 
 const OVER_TURTLE = new Vector3(0, 0.8, 0);
 const FROM_EDGE_PX = 8;
@@ -21,6 +21,7 @@ export class TurtleTag {
   private readonly statusLine = document.createElement("span");
   private isOpen = false;
   private side: Side | undefined;
+  private placed: Box | undefined;
 
   constructor(onOpen: () => void, onGoBack: () => void) {
     this.element.type = "button";
@@ -54,9 +55,14 @@ export class TurtleTag {
     this.describe();
   }
 
+  /** What it fills of the window, if it's over its turtle. */
+  get overTurtle(): Box | undefined {
+    return this.side ? undefined : this.placed;
+  }
+
   /**
    * Returns the box it fills, if it shows, which covers none of those that are
-   * taken.
+   * taken. Only one that waits at the edge makes way for what covers the map.
    */
   place(
     turtle: Vector3,
@@ -65,10 +71,11 @@ export class TurtleTag {
     taken: readonly Box[],
   ): Box | undefined {
     const at = view.toScreen(turtle);
-    const isInSight = view.isInSight(at);
-    this.element.hidden = !isInSight && !waitsAtEdge;
+    const isOver = waitsAtEdge ? view.isInSight(at) : view.isInWindow(at);
+    this.element.hidden = !isOver && !waitsAtEdge;
+    this.placed = undefined;
     if (this.element.hidden) return undefined;
-    const edge = isInSight ? undefined : edgeToward(at, view.clear);
+    const edge = isOver ? undefined : edgeToward(at, view.clear);
     if (edge?.side !== this.side) {
       this.side = edge?.side;
       this.describe();
@@ -77,19 +84,21 @@ export class TurtleTag {
     const { offsetWidth: width, offsetHeight: height } = this.element;
     const over = view.toScreen(turtle.clone().add(OVER_TURTLE));
     const spot = edge ?? { x: over.x, y: over.y - height / 2 };
-    const area = edge ? view.clear : view.window;
+    const { width: right, height: bottom } = view.window;
+    const area = edge ? view.clear : { left: 0, top: 0, right, bottom };
     const margin = edge ? FROM_EDGE_PX : 0;
-    const keptIn = (middle: number, size: number, end: number) =>
+    const keptIn = (middle: number, size: number, start: number, end: number) =>
       Math.round(
-        MathUtils.clamp(middle - size / 2, margin, end - size - margin),
+        MathUtils.clamp(middle - size / 2, start + margin, end - size - margin),
       );
-    const left = keptIn(spot.x, width, area.width);
-    const wanted = keptIn(spot.y, height, area.height);
+    const left = keptIn(spot.x, width, area.left, area.right);
+    const wanted = keptIn(spot.y, height, area.top, area.bottom);
     const boxAt = (top: number) => {
       return { left, top, right: left + width, bottom: top + height };
     };
-    const box = boxAt(freeTop(boxAt(wanted), taken, margin));
+    const box = boxAt(freeTop(boxAt(wanted), taken, area.top + margin));
     this.element.style.translate = `${box.left}px ${box.top}px`;
+    this.placed = box;
     return box;
   }
 
@@ -144,18 +153,18 @@ export function freeTop(
  */
 export function edgeToward(
   at: { x: number; y: number; z: number },
-  { width, height }: Size,
+  { left, top, right, bottom }: Box,
 ): { x: number; y: number; side: Side } {
-  const middle = { x: width / 2, y: height / 2 };
+  const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
   // Behind the camera, left trades places with right, and up with down.
   const way = at.z > 1 ? -1 : 1;
   const x = (at.x - middle.x) * way;
   const y = (at.y - middle.y) * way;
   const isStraightBehind = x === 0 && y === 0;
-  if (isStraightBehind) return { x: middle.x, y: height, side: "down" };
+  if (isStraightBehind) return { x: middle.x, y: bottom, side: "down" };
 
-  const toSide = middle.x / Math.abs(x);
-  const toTopOrBottom = middle.y / Math.abs(y);
+  const toSide = (right - middle.x) / Math.abs(x);
+  const toTopOrBottom = (bottom - middle.y) / Math.abs(y);
   const far = Math.min(toSide, toTopOrBottom);
   const isBeside = toSide < toTopOrBottom;
   const leftOrRight = x > 0 ? "right" : "left";

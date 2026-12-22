@@ -60,17 +60,27 @@ export class ShownTurtles {
 
   /**
    * Puts each name over its turtle, or beside what's there already. Out of sight,
-   * only the turtle that's followed has one.
+   * only the turtle that's followed has one. Following another turtle moves no
+   * name, unless there would be no room left for that one's.
    */
   placeNames(view: Viewpoint, followed: ShownTurtle, corner: Box): void {
-    const taken = [corner];
     const others = this.all.filter((turtle) => turtle !== followed);
-    for (const turtle of [followed, ...others]) {
-      const { position } = turtle.figure.object;
-      const waitsAtEdge = turtle === followed;
-      const box = turtle.tag.place(position, view, waitsAtEdge, taken);
-      if (box) taken.push(box);
-    }
+    const { position } = followed.figure.object;
+    const isInSight = view.isInSight(view.toScreen(position));
+    const placeInTurn = (turtles: readonly ShownTurtle[]) => {
+      const taken = [corner];
+      for (const turtle of turtles) {
+        const { position } = turtle.figure.object;
+        const waitsAtEdge = turtle === followed;
+        const box = turtle.tag.place(position, view, waitsAtEdge, taken);
+        if (box) taken.push(box);
+        if (box && waitsAtEdge) lowest = box.bottom;
+      }
+    };
+    let lowest = 0;
+    placeInTurn(isInSight ? this.all : [...others, followed]);
+    const isOutside = lowest > view.window.height;
+    if (isOutside) placeInTurn([followed, ...others]);
   }
 
   /** The turtle at a place in the window, or close enough to be meant. */
@@ -81,7 +91,7 @@ export class ShownTurtles {
       const off = Math.hypot(x - at.x, y - at.y);
       const halfBlock = view.pixelsPerBlockAt(position) / 2;
       const isHit = off < Math.max(halfBlock, EASY_TO_HIT_PX);
-      if (!isHit || !view.isInSight(at)) return [];
+      if (!isHit || !view.isInWindow(at)) return [];
       return [{ turtle, miss: Math.max(off - halfBlock, 0), depth: at.z }];
     });
     hits.sort((a, b) => a.miss - b.miss || a.depth - b.depth);

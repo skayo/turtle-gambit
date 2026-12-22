@@ -2,6 +2,8 @@ import { DeedList } from "./deed-list.ts";
 import type { Deeds } from "./deeds.ts";
 import { make, refresh } from "./elements.ts";
 import { HELD_MS, HeldSights } from "./held-sights.ts";
+import type { Size } from "./map-view/viewpoint.ts";
+import { type Place, placeFor, type Room } from "./screen-place.ts";
 import type { SeenWorld } from "./seen-world.ts";
 import { around, findsAmong, type Side } from "./sides.ts";
 import { StopSwitch } from "./stop-switch.ts";
@@ -19,6 +21,15 @@ import {
   statusOf,
 } from "./words.ts";
 import { plus } from "./world.ts";
+
+/**
+ * How large one of the game's pixels is in a window where the screen would cover
+ * its turtle at the page's own size of them.
+ */
+const SMALLER_PX = [1.5, 1.25, 1];
+
+/** With the size of the game's pixels that it comes from. */
+type PanelSize = Size & { px: number };
 
 type Known = {
   turtle: Turtle;
@@ -41,6 +52,7 @@ export class TurtlePanel {
   private readonly did: DeedList;
   private readonly stopSwitch: StopSwitch;
   private known: Known | undefined;
+  private place: Place<PanelSize> | undefined;
   /** The ID of the turtle drawn last, or none since it opened or closed. */
   private drawn: number | undefined;
   private frameRequested = false;
@@ -75,6 +87,7 @@ export class TurtlePanel {
   toggle(): void {
     this.panel.inert = this.isOpen;
     this.drawn = undefined;
+    this.place = undefined;
     this.onToggle(this.isOpen);
     this.requestFrame();
   }
@@ -83,11 +96,36 @@ export class TurtlePanel {
     return !this.panel.inert;
   }
 
-  /** The part of the page that the open panel covers, with the tab beside it. */
+  /** The part of the page that the open panel covers, with the tabs beside it. */
   get cover(): DOMRect | undefined {
-    if (!this.isOpen) return undefined;
+    return this.isOpen ? this.whole : undefined;
+  }
+
+  /** Goes where it leaves the turtle in sight, if it isn't there already. */
+  makeWay(room: Room): void {
+    if (!this.isOpen) return;
+    const { panel, whole } = this;
+    const pxNow = pxOf(panel);
+    const sizeAt = (px: number): PanelSize => {
+      const share = px / pxNow;
+      return { px, width: whole.width * share, height: whole.height * share };
+    };
+    const ownPx = pxOf(document.documentElement);
+    const smaller = SMALLER_PX.filter((px) => px < ownPx).map(sizeAt);
+    this.place = placeFor([sizeAt(ownPx), ...smaller], room, this.place);
+    const { size, box } = this.place;
+    panel.style.setProperty("--px", `${size.px}px`);
+    const tab = panel.getBoundingClientRect().left - this.whole.left;
+    panel.style.left = `${box.left + tab}px`;
+    panel.style.top = `${box.top}px`;
+    this.did.keepUp();
+  }
+
+  /** The panel with its tabs, open or not. */
+  private get whole(): DOMRect {
     const { left } = this.part(".switch").getBoundingClientRect();
-    const { y, right, height } = this.panel.getBoundingClientRect();
+    const { right } = this.part(".tools").getBoundingClientRect();
+    const { y, height } = this.panel.getBoundingClientRect();
     return new DOMRect(left, y, right - left, height);
   }
 
@@ -203,6 +241,10 @@ export class TurtlePanel {
   private part(selector: string): HTMLElement {
     return this.panel.querySelector(selector) as HTMLElement;
   }
+}
+
+function pxOf(element: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(element).getPropertyValue("--px"));
 }
 
 function row(label: string, value: HTMLElement): HTMLElement {

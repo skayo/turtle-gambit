@@ -43,7 +43,7 @@ function viewOfMine() {
     () => letGo.times++,
     (eye, place) => canSee(eye, place),
   );
-  view.fit(WINDOW, undefined);
+  view.fit(WINDOW);
   view.startAt(START);
   view.include({ x: START.x - 20, y: START.y - 1, z: START.z - 20 });
   view.include({ x: START.x + 20, y: START.y + 1, z: START.z + 20 });
@@ -77,6 +77,20 @@ function shownAt(view: Viewpoint, point: Vector3): [x: number, y: number] {
   const { x, y } = view.toScreen(point);
   return [Math.round(x), Math.round(y)];
 }
+
+/** Every number that decides what the picture looks like. */
+function pictureOf({ camera }: Viewpoint): number[] {
+  return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements];
+}
+
+function assertSame(picture: number[], before: number[], when = ""): void {
+  const off = picture.map((value, i) => Math.abs(value - (before[i] ?? 0)));
+  assert.ok(Math.max(...off) < 1e-9, `off by ${Math.max(...off)} ${when}`);
+}
+
+const BESIDE = { left: 872, top: 237, right: 1380, bottom: 663 };
+/** To the left of the middle, and not as far away as the turtle in it. */
+const AT_THE_SIDE = START.clone().add(new Vector3(-3, 0, 3));
 
 test("the view goes along with the turtle", () => {
   const { view } = viewOfMine();
@@ -259,7 +273,7 @@ test("all of a region comes into view, beside what covers the map", () => {
   const covers = [undefined, { left: 300, top: 0, right: 1440, bottom: 900 }];
   for (const cover of covers) {
     const { view, letGo } = viewOfMine();
-    view.fit(WINDOW, cover);
+    view.keepClear(cover);
     view.includeWork([low, high]);
 
     view.showAll(low, high, 0);
@@ -290,32 +304,19 @@ test("once the work ahead is gone, the view stays at what's been seen", () => {
 
   view.includeWork([farOff]);
   assert.ok(farthest() > before * 10);
+  view.keepClear(undefined); // which leaves the view that far out
   view.includeWork([]);
   assert.ok(Math.abs(farthest() - before) < 1e-6);
-});
-
-test("following again keeps the distance", () => {
-  const { view, drag, zoomOut } = viewOfMine();
-  zoomOut();
-  drag(300, 200);
-  view.advance(START, 100);
-  const distance = view.camera.position.distanceTo(START);
-
-  view.follow(START, 1000);
-  view.advance(START, 1500);
-
-  assert.deepEqual(shownAt(view, START), [720, 450]);
-  assert.ok(view.camera.position.distanceTo(START) > distance / 2);
 });
 
 test("the view glides to another turtle, and goes along with that one", () => {
   const { view, letGo } = viewOfMine();
   const other = START.clone().add(new Vector3(15, 0, 10));
-  const before = view.camera.position.clone();
+  const before = pictureOf(view);
 
-  view.follow(other, 1000);
+  view.goTo(other, 1000);
   view.advance(other, 1000);
-  assert.ok(view.camera.position.distanceTo(before) < 1e-6);
+  assertSame(pictureOf(view), before);
 
   view.advance(other, 1500);
   assert.deepEqual(shownAt(view, other), [720, 450]);
@@ -326,12 +327,169 @@ test("the view glides to another turtle, and goes along with that one", () => {
   assert.equal(letGo.times, 0);
 });
 
-test("following a turtle that's in the middle already changes nothing", () => {
+test("following a turtle at the side moves nothing until it moves", () => {
+  const { view, letGo } = viewOfMine();
+  const [before, place] = [pictureOf(view), shownAt(view, AT_THE_SIDE)];
+  assert.ok(place[0] < 360, `${place}`);
+
+  view.follow(AT_THE_SIDE);
+  assert.equal(view.advance(AT_THE_SIDE, 1000), false);
+  assertSame(pictureOf(view), before);
+
+  const moved = AT_THE_SIDE.clone().add(new Vector3(0, 2, -5));
+  view.advance(moved, 2000);
+  assert.deepEqual(shownAt(view, moved), place);
+  assert.equal(letGo.times, 0);
+});
+
+test("following a turtle at the back moves nothing from as far away as it goes", () => {
+  const { view, zoomOut } = viewOfMine();
+  zoomOut();
+  view.advance(START, 0);
+  const before = pictureOf(view);
+  const back = START.clone().add(new Vector3(-20, 0, -20));
+
+  view.follow(back);
+  view.advance(back, 100);
+
+  assertSame(pictureOf(view), before);
+});
+
+test("following again after a drag moves nothing either", () => {
+  const { view, drag } = viewOfMine();
+  drag(300, 200);
+  view.advance(START, 100);
+  const [before, place] = [pictureOf(view), shownAt(view, START)];
+
+  view.follow(START);
+  view.advance(START, 1000);
+  assertSame(pictureOf(view), before);
+
+  const moved = START.clone().add(new Vector3(3, 0, 0));
+  view.advance(moved, 2000);
+  assert.deepEqual(shownAt(view, moved), place);
+});
+
+test("a glide ends where it is when another turtle is followed", () => {
   const { view } = viewOfMine();
+  view.goTo(START.clone().add(new Vector3(9, 0, 9)), 1000);
+  view.advance(START, 1100);
+  const before = pictureOf(view);
 
-  view.follow(START, 1000);
+  view.follow(AT_THE_SIDE);
 
-  assert.equal(view.advance(START, 1000), false);
+  assert.equal(view.advance(AT_THE_SIDE, 1200), false);
+  assertSame(pictureOf(view), before);
+});
+
+test("turning and zooming keep a turtle where it is in the window", () => {
+  const { view, fly, wheel, letGo } = viewOfMine();
+  view.follow(AT_THE_SIDE);
+  view.advance(AT_THE_SIDE, 0);
+  const place = shownAt(view, AT_THE_SIDE);
+
+  const turns = [{ lookRight: 0.6 }, { lookUp: 0.2 }, { closer: 0.3 }];
+  for (const turn of turns) {
+    const before = pictureOf(view);
+    view.fly({ ...STILL, ...turn });
+    view.advance(AT_THE_SIDE, 100);
+    assert.notDeepEqual(pictureOf(view), before);
+    assert.deepEqual(shownAt(view, AT_THE_SIDE), place, JSON.stringify(turn));
+  }
+  fly({});
+  wheel(100, 5);
+  view.advance(AT_THE_SIDE, 200);
+  assert.deepEqual(shownAt(view, AT_THE_SIDE), place);
+  assert.equal(letGo.times, 0);
+});
+
+test("the wheel gets as close to a turtle at the side as to any other", () => {
+  const { view, wheel } = viewOfMine();
+  view.follow(AT_THE_SIDE);
+  view.advance(AT_THE_SIDE, 0);
+
+  wheel(-100, 200);
+  view.advance(AT_THE_SIDE, 100);
+
+  const ahead = view.camera.getWorldDirection(new Vector3());
+  const depth = AT_THE_SIDE.clone().sub(view.camera.position).dot(ahead);
+  assert.ok(Math.abs(depth - 1.5) < 1e-6, `${depth} blocks away`);
+});
+
+test("a turtle right before the camera can be followed too", () => {
+  const { view } = viewOfMine();
+  const ahead = view.camera.getWorldDirection(new Vector3());
+  const near = view.camera.position.clone().addScaledVector(ahead, 0.7);
+  const before = pictureOf(view);
+
+  view.follow(near);
+  view.advance(near, 100);
+
+  assertSame(pictureOf(view), before);
+});
+
+test("dragging lets go of a turtle at the side, from where it was", () => {
+  const { view, drag, letGo } = viewOfMine();
+  view.follow(AT_THE_SIDE);
+  view.advance(AT_THE_SIDE, 0);
+  const [x, y] = shownAt(view, AT_THE_SIDE);
+
+  drag(2, 2);
+  view.advance(AT_THE_SIDE, 100);
+  assert.equal(letGo.times, 0);
+  assert.deepEqual(shownAt(view, AT_THE_SIDE), [x + 2, y + 2]);
+
+  drag(3, 3);
+  view.advance(AT_THE_SIDE, 200);
+  assert.equal(letGo.times, 1);
+  assert.deepEqual(shownAt(view, AT_THE_SIDE), [x + 5, y + 5]);
+});
+
+test("letting go of a turtle at the side doesn't jump", () => {
+  const { view, drag, zoomOut } = viewOfMine();
+  zoomOut();
+  view.advance(START, 0);
+  const far = START.clone().add(new Vector3(-20, 1, -20));
+  view.follow(far);
+  view.advance(far, 100);
+  const [x, y] = shownAt(view, far);
+
+  drag(6, 0);
+  view.advance(far, 200);
+
+  assert.equal(view.isFollowing, false);
+  assert.deepEqual(shownAt(view, far), [x + 6, y]);
+});
+
+test("the view still looks at the same place after it follows another turtle", () => {
+  const { view, fly } = viewOfMine();
+  const before = view.middle.clone();
+
+  view.follow(AT_THE_SIDE);
+  view.advance(AT_THE_SIDE, 100);
+  assert.ok(view.middle.distanceTo(before) < 1e-9);
+  fly({ right: 1 });
+  assert.ok(view.middle.distanceTo(before) > 1);
+
+  view.goTo(AT_THE_SIDE, 1000);
+  view.advance(AT_THE_SIDE, 1500);
+  assert.ok(view.middle.distanceTo(AT_THE_SIDE) < 1e-9);
+});
+
+test("a view is at a turtle once it went there, and not after a click on one", () => {
+  const { view, drag } = viewOfMine();
+  assert.equal(view.isAtTurtle, true);
+
+  view.follow(AT_THE_SIDE);
+  assert.equal(view.isAtTurtle, false);
+  view.goTo(AT_THE_SIDE, 1000);
+  assert.deepEqual([view.isAtTurtle, view.isOnItsWay], [true, true]);
+  view.advance(AT_THE_SIDE, 1500);
+  assert.deepEqual([view.isAtTurtle, view.isOnItsWay], [true, false]);
+
+  drag(300, 0);
+  view.advance(AT_THE_SIDE, 1600);
+  assert.equal(view.isAtTurtle, false);
 });
 
 test("with reduced motion, going back takes no time", () => {
@@ -364,7 +522,7 @@ test("the view can't be dragged past what's been seen", () => {
 test("backing away ends where everything fits, from anywhere", () => {
   for (const window of [WINDOW, { width: 390, height: 844 }]) {
     const { view, drag, zoomOut } = viewOfMine();
-    view.fit(window, undefined);
+    view.fit(window);
     for (let i = 0; i < 30; i++) {
       drag(700, 700);
       view.advance(START, 100);
@@ -383,27 +541,118 @@ test("backing away ends where everything fits, from anywhere", () => {
   }
 });
 
-test("the turtle stays in the middle of what nothing covers", () => {
+test("what covers the map moves nothing when it comes, goes, or changes", () => {
+  const { view, zoomOut } = viewOfMine();
+  for (const when of ["up close", "from as far away as it goes"]) {
+    const covers = [BESIDE, { ...BESIDE, left: 60, right: 700 }, undefined];
+    for (const cover of covers) {
+      const before = pictureOf(view);
+      view.keepClear(cover);
+      view.advance(START, 100);
+      assertSame(pictureOf(view), before, when);
+    }
+    view.keepClear(BESIDE);
+    view.advance(START, 100); // which lets the view back away farther
+    zoomOut();
+    view.advance(START, 200);
+  }
+});
+
+test("a glide ends in the middle of what nothing covers, on any side", () => {
+  const cases = [
+    { cover: BESIDE, middle: [436, 450] },
+    { cover: { ...BESIDE, left: 60, right: 568 }, middle: [1004, 450] },
+    {
+      cover: { left: 60, top: 500, right: 1380, bottom: 900 },
+      middle: [720, 250],
+    },
+    {
+      cover: { left: 60, top: 0, right: 1380, bottom: 400 },
+      middle: [720, 650],
+    },
+  ];
+  for (const { cover, middle } of cases) {
+    const { view } = viewOfMine();
+    view.keepClear(cover);
+    view.goTo(START, 1000);
+    view.advance(START, 1500);
+    assert.deepEqual(shownAt(view, START), middle);
+
+    view.keepClear(undefined);
+    view.advance(START, 2000);
+    assert.deepEqual(shownAt(view, START), middle);
+  }
+});
+
+test("the map opens on a turtle beside what covers the map", () => {
+  const { view } = viewOfMine();
+  view.keepClear(BESIDE);
+
+  view.startAt(START);
+
+  assert.deepEqual(shownAt(view, START), [436, 450]);
+});
+
+test("a glide shifts the lens smoothly, and never at once", () => {
+  const { view } = viewOfMine();
+  view.keepClear(BESIDE);
+  view.goTo(START, 1000);
+  const places: number[] = [];
+  for (let now = 1000; now <= 1500; now += 10) {
+    view.advance(START, now);
+    places.push(view.toScreen(START).x);
+  }
+
+  assert.deepEqual(
+    [places.at(0), places.at(-1)].map((x) => Math.round(x ?? 0)),
+    [720, 436],
+  );
+  for (const [i, x] of places.slice(1).entries()) {
+    const step = (places[i] ?? 0) - x;
+    assert.ok(step >= 0 && step < 20, `${step} pixels at once`);
+  }
+});
+
+test("another window leaves the middle of the view at the same share of it", () => {
+  const { view } = viewOfMine();
+  view.keepClear(BESIDE);
+  view.goTo(START, 1000);
+  view.advance(START, 1500);
+
+  view.fit({ width: 720, height: 600 });
+  view.advance(START, 1600);
+
+  assert.deepEqual(shownAt(view, START), [218, 300]);
+});
+
+test("a block's box holds all of it, and the whole window around the camera", () => {
   const { view } = viewOfMine();
 
-  const beside = { left: 872, top: 237, right: 1380, bottom: 663 };
-  view.fit(WINDOW, beside);
-  view.advance(START, 100);
-  assert.deepEqual(shownAt(view, START), [436, 450]);
+  const { left, top, right, bottom } = view.boxAround(START);
+  for (const x of [-0.5, 0.5])
+    for (const y of [-0.5, 0.5])
+      for (const z of [-0.5, 0.5]) {
+        const at = view.toScreen(START.clone().add(new Vector3(x, y, z)));
+        assert.ok(
+          at.x >= left && at.x <= right && at.y >= top && at.y <= bottom,
+        );
+      }
+  assert.ok(right - left < 200 && bottom - top < 200);
 
-  const below = { left: 152, top: 354, right: 660, bottom: 780 };
-  view.fit({ width: 720, height: 780 }, below);
-  view.advance(START, 100);
-  assert.deepEqual(shownAt(view, START), [360, 177]);
+  const window = { left: 0, top: 0, right: 1440, bottom: 900 };
+  assert.deepEqual(view.boxAround(view.camera.position), window);
 });
 
 test("a turtle that's covered, outside, or behind isn't in sight", () => {
   const { view } = viewOfMine();
-  view.fit(WINDOW, { left: 872, top: 237, right: 1380, bottom: 663 });
+  view.keepClear(BESIDE);
 
   assert.equal(view.isInSight(new Vector3(436, 450, 0.9)), true);
   assert.equal(view.isInSight(new Vector3(1000, 100, 0.9)), true);
   assert.equal(view.isInSight(new Vector3(1000, 450, 0.9)), false);
   assert.equal(view.isInSight(new Vector3(1500, 450, 0.9)), false);
   assert.equal(view.isInSight(new Vector3(436, 450, 1.1)), false);
+  assert.equal(view.isInWindow(new Vector3(1000, 450, 0.9)), true);
+  assert.equal(view.isInWindow(new Vector3(1500, 450, 0.9)), false);
+  assert.equal(view.isInWindow(new Vector3(436, 450, 1.1)), false);
 });

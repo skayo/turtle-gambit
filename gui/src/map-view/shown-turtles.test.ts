@@ -9,8 +9,10 @@ import { Viewpoint } from "./viewpoint.ts";
 
 const WINDOW = { width: 1440, height: 900 };
 
+const NAME = { offsetWidth: 140, offsetHeight: 40 };
+
 function makeElement(): HTMLElement {
-  const parts = { dataset: {}, style: {}, append() {} };
+  const parts = { dataset: {}, style: {}, append() {}, ...NAME };
   return Object.assign(new EventTarget(), parts) as unknown as HTMLElement;
 }
 Object.assign(globalThis, {
@@ -40,7 +42,7 @@ function shownFrom(blocksAway: number, places: Record<number, Vector3>) {
     () => {},
     () => true,
   );
-  view.fit(WINDOW, undefined);
+  view.fit(WINDOW);
   view.camera.position.set(0, 0, blocksAway);
   view.camera.lookAt(0, 0, 0);
   view.camera.updateMatrixWorld();
@@ -48,8 +50,20 @@ function shownFrom(blocksAway: number, places: Record<number, Vector3>) {
     const { x, y } = view.toScreen(place);
     return turtles.at(x + right, y, view)?.id;
   };
-  return { turtles, at };
+  /** Where each name is, by the ID of its turtle, while the view follows one. */
+  const namesWhileAt = (id: number, corner = NOWHERE) => {
+    const followed = turtles.get(id);
+    assert.ok(followed);
+    turtles.placeNames(view, followed, corner);
+    const tags = Object.keys(places).map((id) => turtles.get(Number(id))?.tag);
+    return tags.map(
+      (tag) => tag?.element.hidden || tag?.element.style.translate,
+    );
+  };
+  return { turtles, view, at, namesWhileAt };
 }
+
+const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0 };
 
 test("a turtle far away is as easy to hit as a button", () => {
   const place = new Vector3(0, 0, 0);
@@ -84,4 +98,66 @@ test("only a turtle that the view can't see has a line around it", () => {
     turtles.get(id)?.figure.object.children.filter((layer) => layer.visible);
   assert.equal(layersOf(5)?.length, 2);
   assert.equal(layersOf(8)?.length, 3);
+});
+
+test("names close together stay where they are, whichever turtle is followed", () => {
+  const row = [0, 1, 2].map((x) => new Vector3(x, 0, 0));
+  const { namesWhileAt } = shownFrom(30, { ...row });
+
+  const before = namesWhileAt(0);
+
+  assert.equal(new Set(before).size, 3);
+  for (const id of [1, 2]) assert.deepEqual(namesWhileAt(id), before);
+});
+
+test("a screen over a turtle moves only the name of the one that it's about", () => {
+  const row = [-18, 0, 8].map((x) => new Vector3(x, 0, 0));
+  const { view, namesWhileAt } = shownFrom(30, { ...row });
+  const before = namesWhileAt(0);
+
+  view.keepClear({ left: 600, top: 200, right: 1300, bottom: 700 });
+  assert.deepEqual(namesWhileAt(0), before);
+
+  const [first, second, third] = namesWhileAt(1);
+  assert.deepEqual([first, third], [before[0], before[2]]);
+  assert.equal(second, `${600 - 140 - 8}px 430px`);
+});
+
+test("a name that waits at the edge moves none of the others", () => {
+  const places = { 5: new Vector3(60, 0, 0), 8: new Vector3(28, 0, 0) };
+  const { namesWhileAt } = shownFrom(30, places);
+
+  const [waiting, name] = namesWhileAt(5);
+
+  assert.match(`${waiting}`, /^1292px /);
+  assert.equal(namesWhileAt(8)[1], name);
+});
+
+test("beside a screen on the left, a name waits to the right of the screen", () => {
+  const { view, turtles, namesWhileAt } = shownFrom(30, {
+    5: new Vector3(-9, 0, 0),
+  });
+  view.keepClear({ left: 0, top: 200, right: 600, bottom: 700 });
+
+  assert.deepEqual(namesWhileAt(5), ["608px 430px"]);
+  assert.equal(turtles.get(5)?.tag.overTurtle, undefined);
+});
+
+test("the part of a turtle beside its screen can still be clicked", () => {
+  const place = new Vector3(0, 0, 0);
+  const { view, at } = shownFrom(5, { 5: place });
+
+  view.keepClear({ left: 700, top: 200, right: 1300, bottom: 700 });
+
+  assert.equal(at(place, -50), 5);
+});
+
+test("where names crowd, the one of the turtle that's followed still shows", () => {
+  const crowd = Array.from({ length: 30 }, () => new Vector3(0, 0, 0));
+  const { turtles, namesWhileAt } = shownFrom(30, { ...crowd });
+
+  namesWhileAt(29);
+
+  const box = turtles.get(29)?.tag.overTurtle;
+  assert.ok(box && box.top >= 0 && box.bottom <= WINDOW.height, `${box?.top}`);
 });

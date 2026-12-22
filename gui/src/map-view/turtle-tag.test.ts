@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { edgeToward, freeTop } from "./turtle-tag.ts";
 
-const WINDOW = { width: 1440, height: 900 };
+const WINDOW = { left: 0, top: 0, right: 1440, bottom: 900 };
 const AHEAD = 0.9;
 const BEHIND = 1.1;
 
@@ -17,6 +17,17 @@ test("a name waits where the turtle left the view", () => {
   for (const { at, spot } of cases) {
     assert.deepEqual(edgeToward({ ...at, z: AHEAD }, WINDOW), spot);
   }
+});
+
+test("beside a screen on the left, a name waits next to the screen", () => {
+  const clear = { left: 600, top: 0, right: 1440, bottom: 900 };
+
+  const under = edgeToward({ x: 300, y: 450, z: AHEAD }, clear);
+  assert.deepEqual(under, { x: 600, y: 450, side: "left" });
+  const outside = edgeToward({ x: 1860, y: 450, z: AHEAD }, clear);
+  assert.deepEqual(outside, { x: 1440, y: 450, side: "right" });
+  const behind = edgeToward({ x: 1020, y: 450, z: BEHIND }, clear);
+  assert.deepEqual(behind, { x: 1020, y: 900, side: "down" });
 });
 
 test("a turtle behind the camera is on the other side", () => {

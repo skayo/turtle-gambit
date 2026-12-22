@@ -58,6 +58,11 @@ export class DeedList {
     );
     this.nameDays();
     this.markLatest(deeds);
+    this.keepUp();
+  }
+
+  /** Has the newest line in view again after the list changed its size. */
+  keepUp(): void {
     if (this.isFollowing) this.view.scrollTop = this.view.scrollHeight;
   }
 

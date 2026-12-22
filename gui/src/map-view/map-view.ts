@@ -55,6 +55,7 @@ export class MapView {
   private readonly outline = new BlockOutline(POINTED_AT);
   private readonly selectedOutline = new BlockOutline(SELECTED);
   private readonly onSelect: (selected: Selected | undefined) => void;
+  private readonly onGoBack: (id: number) => void;
   private readonly onBorders: (areShown: boolean) => void;
   private readonly borders = new ChunkBorders();
   private readonly turtles: ShownTurtles;
@@ -62,7 +63,6 @@ export class MapView {
   private readonly label = document.createElement("div");
   private readonly blockName = document.createElement("span");
   private readonly blockPlace = document.createElement("span");
-  private cover: Box | undefined;
   private pointer: { x: number; y: number } | undefined;
   private followed: ShownTurtle | undefined;
   private selected: PointedAt | undefined;
@@ -70,7 +70,10 @@ export class MapView {
   private frameRequested = false;
   private nextFrame: number | undefined;
 
-  /** The corner is a part of the page over the map, which no name goes under. */
+  /**
+   * The corner is a part of the page over the map, which no name goes under. On
+   * `onGoBack`, somebody wants to go back to the turtle that the view followed.
+   */
   constructor(
     container: HTMLElement,
     corner: HTMLElement,
@@ -78,9 +81,11 @@ export class MapView {
     textures: Textures,
     onOpen: (id: number) => void,
     onSelect: (selected: Selected | undefined) => void,
+    onGoBack: (id: number) => void,
     onBorders: (areShown: boolean) => void,
   ) {
     this.onSelect = onSelect;
+    this.onGoBack = onGoBack;
     this.onBorders = onBorders;
     this.container = container;
     this.corner = corner;
@@ -170,9 +175,24 @@ export class MapView {
     this.select(undefined);
   }
 
-  /** The part of the map that nothing covers, from its upper left corner. */
-  get clear(): Size {
+  get window(): Size {
+    return this.view.window;
+  }
+
+  /** The roomiest part of the map that no screen covers. */
+  get clear(): Box {
     return this.view.clear;
+  }
+
+  /** What the turtle that's followed fills of the window, and its name too. */
+  get followedInWindow(): readonly Box[] {
+    if (!this.followed) return [];
+    const { figure, tag } = this.followed;
+    const name = tag.overTurtle;
+    return [
+      this.view.boxAround(figure.object.position),
+      ...(name ? [name] : []),
+    ];
   }
 
   /** Goes to where all of a job or a goal is in view. */
@@ -201,16 +221,23 @@ export class MapView {
     return this.followed?.id;
   }
 
-  isFollowing(id: number): boolean {
-    return id === this.followed?.id && this.view.isFollowing;
+  /** Whether the view went to a turtle, and follows it since. */
+  isAt(id: number): boolean {
+    return id === this.followedId && this.view.isAtTurtle;
   }
 
-  /** Follows a turtle from now on, from as far away as now. */
+  /** Whether the view is still going to the turtle that it follows. */
+  get isOnItsWay(): boolean {
+    return this.view.isFollowing && this.view.isOnItsWay;
+  }
+
+  /** Follows a turtle from now on, from where it is in the window. */
   follow(id: number): void {
     const turtle = this.turtles.get(id);
-    if (!turtle) return;
+    const isFollowed = id === this.followedId && this.view.isFollowing;
+    if (!turtle || isFollowed) return;
     this.turnTo(turtle);
-    this.view.follow(turtle.figure.object.position, performance.now());
+    this.view.follow(turtle.figure.object.position);
   }
 
   /** Follows a turtle from now on, from up close. */
@@ -221,10 +248,11 @@ export class MapView {
     this.view.goTo(turtle.figure.object.position, performance.now());
   }
 
-  /** Centers the turtle beside or above something that covers the map. */
+  /** Has what the map says, and where it goes next, beside what covers it. */
   keepClear(cover: Box | undefined): void {
-    this.cover = cover;
-    this.fit();
+    this.view.keepClear(cover);
+    this.placeHint();
+    this.requestFrame();
   }
 
   /** Says whether the screen of the turtle that's followed is open. */
@@ -242,7 +270,7 @@ export class MapView {
   }
 
   private goBack(): void {
-    if (this.followed) this.goTo(this.followed.id);
+    if (this.followed) this.onGoBack(this.followed.id);
   }
 
   private tellWayBack(): void {
@@ -314,8 +342,7 @@ export class MapView {
       this.select(this.pointedAt({ x: offsetX, y: offsetY }));
     });
     canvas.addEventListener("dblclick", ({ offsetX, offsetY }) => {
-      // The first click on a turtle opens its screen, which moves the map.
-      if (startedOnTurtle) return;
+      if (startedOnTurtle) return; // its screen took both clicks
       this.select(selectedBefore); // it was only a part of the double click
       const pointedAt = this.pointedAt({ x: offsetX, y: offsetY });
       if (pointedAt) this.goToPlace(pointedAt.position);
@@ -355,11 +382,16 @@ export class MapView {
   private fit(): void {
     const { clientWidth: width, clientHeight: height } = this.container;
     this.renderer.setSize(width, height);
-    this.view.fit({ width, height }, this.cover);
-    const { clear } = this.view;
-    this.hint.style.left = `${clear.width / 2}px`;
-    this.hint.style.top = `${clear.height}px`;
+    this.view.fit({ width, height });
+    this.placeHint();
     this.draw();
+  }
+
+  private placeHint(): void {
+    const { left, right, bottom } = this.clear;
+    this.hint.style.left = `${(left + right) / 2}px`;
+    this.hint.style.top = `${bottom}px`;
+    this.hint.style.maxWidth = `${right - left}px`;
   }
 
   private requestFrame(): void {

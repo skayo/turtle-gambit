@@ -1,10 +1,11 @@
-:root {
-  /* One pixel of the game's own screens, at its GUI scale 2. */
-  --px: 2px;
-  /* The game gives a letter's shadow a quarter of its brightness. */
-  --ink-shadow: var(--px) var(--px)
-    rgb(from currentcolor calc(r / 4) calc(g / 4) calc(b / 4));
+/* One pixel of the game's own screens, at its GUI scale 2. */
+@property --px {
+  syntax: "<length>"; /* so that a script reads it in pixels, also from a calc */
+  inherits: true;
+  initial-value: 2px;
+}
 
+:root {
   /* The colors of a terminal in CC: Tweaked, and of a failure in the chat. */
   --terminal: #111;
   --white: #f0f0f0;
@@ -17,6 +18,22 @@
   box-sizing: border-box;
 }
 
+/* Set again on a turtle's screen, since its --px can be smaller than the page's. */
+:root,
+#panel {
+  /* The game gives a letter's shadow a quarter of its brightness. */
+  --ink-shadow: var(--px) var(--px)
+    rgb(from currentcolor calc(r / 4) calc(g / 4) calc(b / 4));
+}
+
+body,
+#panel {
+  font:
+    calc(8 * var(--px)) / calc(10 * var(--px)) Minecraft,
+    ui-monospace,
+    monospace;
+}
+
 html,
 body {
   height: 100%;
@@ -27,10 +44,6 @@ body {
 body {
   background: #20242c;
   color: #fff;
-  font:
-    calc(8 * var(--px)) / calc(10 * var(--px)) Minecraft,
-    ui-monospace,
-    monospace;
   /* A Mac would draw letters bolder, which blurs the edges of their pixels. */
   -webkit-font-smoothing: antialiased;
 }
@@ -131,9 +144,11 @@ body {
 /* As high over the bottom as the game says how to get off a horse. */
 .hint {
   position: absolute;
+  width: max-content;
   margin: 0;
+  padding: 0 calc(4 * var(--px));
+  text-align: center;
   text-shadow: var(--ink-shadow);
-  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   translate: -50% calc(-72 * var(--px));
@@ -270,8 +285,6 @@ body {
   --pushed-in: #8b8b8b;
 
   position: absolute;
-  top: max(0px, round(50% - 107 * var(--px), 1px));
-  right: calc(30 * var(--px));
   width: calc(254 * var(--px));
 }
 
@@ -593,6 +606,7 @@ body {
   position: absolute;
   top: calc(127 * var(--px));
   left: calc(100% - 3 * var(--px));
+  width: calc(25 * var(--px)); /* also before there's a tool in it */
   padding: calc(3 * var(--px)) calc(3 * var(--px)) calc(3 * var(--px)) 0;
   border-left-width: 0;
 }
@@ -1214,13 +1228,6 @@ body {
   display: none;
 }
 
-@media (max-width: 760px) {
-  #panel {
-    top: auto;
-    bottom: 0;
-  }
-}
-
 @media (max-height: 440px) {
   :root {
     --px: 1.5px;
@@ -1230,10 +1237,5 @@ body {
 @media (max-width: 600px) {
   :root {
     --px: calc(4px / 3);
-  }
-
-  /* No more than the tab on the right needs, so that the left one fits too. */
-  #panel {
-    right: calc(22 * var(--px));
   }
 }
