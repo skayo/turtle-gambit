@@ -16,6 +16,7 @@ type Goal = tuple[int, int | None, int]
 """A place, or None for y where any height will do."""
 
 MOST_SEARCHED = 200_000
+MOST_SEARCHED_BACKWARD = 5_000
 LARGEST_ROOM = 2_000
 # A fluid takes these along where it runs, besides rails, grass, and the like.
 WASHED_AWAY = {"minecraft:torch", "minecraft:wall_torch", "minecraft:cobweb"}
@@ -54,10 +55,11 @@ def find_nearest(
 
 
 def find_way_to_face(start: Position, goal: Position, may_enter: Callable[[Place], bool]) -> list[Move] | None:
-    """The quickest way to a place that ends facing the way that the goal does, or None if none was found.
+    """The quickest way to a place that ends facing the way that the goal does, or None if there is no short one.
 
-    It also goes backward, where a turtle sees nothing, so it is for short ways through places that the map knows.
+    It also goes backward, where a turtle sees nothing, so it is for ways through places that the map knows.
     """
+    may_enter = cache(may_enter)
 
     def following(pose: Pose) -> Iterator[tuple[int, Move, Pose]]:
         yield from _steps_from(pose, may_enter)
@@ -68,7 +70,7 @@ def find_way_to_face(start: Position, goal: Position, may_enter: Callable[[Place
     def least_left(pose: Pose) -> int:
         return distance(pose[0], goal.place) + _quarters(pose[1], goal.facing)
 
-    return _search((start.place, start.facing), following, least_left)
+    return _search((start.place, start.facing), following, least_left, MOST_SEARCHED_BACKWARD)
 
 
 def fewest_moves(start: Place, goal: Place, is_open: IsOpen) -> int | None:
@@ -111,7 +113,10 @@ def _steps_from(pose: Pose, may_enter: Callable[[Place], bool], move_cost: int =
 
 
 def _search[Spot: Hashable, Label](
-    start: Spot, following: Callable[[Spot], Iterable[tuple[int, Label, Spot]]], least_left: Callable[[Spot], int]
+    start: Spot,
+    following: Callable[[Spot], Iterable[tuple[int, Label, Spot]]],
+    least_left: Callable[[Spot], int],
+    most: int = MOST_SEARCHED,
 ) -> list[Label] | None:
     """An A* search. `least_left` is 0 only at the goal, and nowhere more than what is really left."""
     cost_to = {start: 0}
@@ -119,7 +124,7 @@ def _search[Spot: Hashable, Label](
     order = count()
     # Of two spots that look equally good, the one further along comes first, and then the one found first.
     ahead = [(least_left(start), 0, next(order), start)]
-    while ahead and len(cost_to) < MOST_SEARCHED:
+    while ahead and len(cost_to) < most:
         _, negative_cost, _, spot = heapq.heappop(ahead)
         if least_left(spot) == 0:
             return _retraced(spot, reached_by)

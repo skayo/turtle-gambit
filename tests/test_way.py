@@ -93,6 +93,19 @@ def test_a_turtle_backs_up_where_that_is_quicker_than_turning_around():
     assert way_to(0, 2, "north") is None
 
 
+def test_a_way_to_face_is_given_up_soon_where_there_is_none():
+    goal = (0, 64, -3)
+    closed = room(goal)
+    asked: list[Place] = []
+
+    def may_enter(place: Place) -> bool:
+        asked.append(place)
+        return closed.get(place) is not False
+
+    assert find_way_to_face(START, Position(*goal, "north"), may_enter) is None
+    assert len(set(asked)) == len(asked) < 5_000
+
+
 def test_fuel_is_counted_along_known_places_only():
     assert fewest_moves((0, 64, 0), (0, 64, -6), known_detour(9).get) == 24
     assert fewest_moves((0, 64, 0), (0, 64, -7), known_detour(9).get) is None
