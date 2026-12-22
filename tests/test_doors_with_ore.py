@@ -1,7 +1,10 @@
 """Which doors of a mine the goal `mine_from_doors` names, and how little of the map it reads to find out."""
 
+import contextlib
 import random
-from collections.abc import Callable, Collection
+import sqlite3
+from collections.abc import Callable, Collection, Mapping
+from itertools import count, takewhile
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +16,7 @@ from server import base, config
 from server.feed import Feed
 from server.fleet import Fleet
 from server.map import Map
-from server.messages import AIR, Block, Equipment, Place, Position
+from server.messages import AIR, WATER, Block, Equipment, Place, Position
 from server.script import Turtle
 from server.store import Store
 from server.way import around
@@ -33,6 +36,7 @@ STONE = Block("minecraft:stone", {}, {"minecraft:mineable/pickaxe": True})
 DIAMOND = Block("minecraft:diamond_ore", {}, STONE.tags | {"c:ores/diamond": True})
 LAVA = Block("minecraft:lava", {"level": 0}, {"minecraft:replaceable": True})
 GRAVEL = Block("minecraft:gravel", {}, {"c:gravels": True})
+SAND = Block("minecraft:sand", {}, {"c:sands": True})
 BEDROCK = Block("minecraft:bedrock")
 
 
@@ -95,6 +99,11 @@ def reached_from(start: Place, is_open: Callable[[Place], bool]) -> set[Place]:
     return found
 
 
+def gravel_above(blocks: Mapping[Place, Block], place: Place) -> set[Place]:
+    x, y, z = place
+    return set(takewhile(lambda above: blocks.get(above) == GRAVEL, ((x, up, z) for up in count(y + 1))))
+
+
 def test_a_goal_reads_little_of_the_map_where_no_turtle_can_get_to_the_ore(turtle: Turtle, map: CountingMap):
     # One touches lava, one shows in the gallery, and one lies in bedrock, behind each door.
     for z in (-1, 1):
@@ -120,13 +129,84 @@ def test_a_goal_names_the_one_door_of_a_mine(turtle: Turtle, map: CountingMap):
     assert named(turtle, "gold") == []
 
 
+def test_a_goal_names_a_door_for_ore_up_to_16_blocks_sideways(turtle: Turtle, map: CountingMap):
+    base.path().write_text(ONE_DOOR.replace("[[-14, -16], [14, 16]]", "[[-20, -20], [20, 20]]"))
+    map.see_all({(x, y, z): STONE for x in range(13, 20) for y in range(38, 45) for z in range(-6, 0)})
+    map.see((17, 41, -3), DIAMOND)
+    assert named(turtle) == []
+    map.see((16, 41, -3), DIAMOND)
+    assert named(turtle) == [(0, 41, -1)]
+    # It is out of reach itself, and would still run in.
+    map.see((17, 41, -3), WATER)
+    assert named(turtle) == []
+
+
+@pytest.mark.parametrize("falling", [GRAVEL, SAND], ids=["gravel", "sand"])
+@pytest.mark.parametrize(
+    ("ore", "height", "beside", "is_named"),
+    [
+        ((6, 38, -8), 1, {}, True),
+        ((6, 38, -8), 4, {}, True),
+        ((6, 38, -8), 4, {(6, 43, -8): AIR, (7, 38, -9): AIR}, True),
+        ((6, 38, -8), 4, {(6, 43, -8): WATER}, False),
+        ((6, 38, -8), 4, {(6, 43, -8): LAVA}, False),
+        ((6, 38, -8), 4, {(7, 42, -8): WATER}, False),
+        ((6, 38, -8), 4, {(6, 40, -9): LAVA}, False),
+        ((6, 38, -8), 4, {(6, 43, -8): None}, False),
+        ((6, 38, -8), 4, {(5, 41, -8): None}, False),
+        ((3, 36, -1), 2, {}, True),
+        ((3, 36, -1), 3, {}, False),
+        ((5, 37, -1), 2, {}, True),
+        ((5, 37, -1), 3, {}, False),
+        ((6, 38, -8), 4, {(6, 40, -8): BEDROCK, (6, 43, -8): WATER}, True),
+    ],
+    ids=[
+        "of one block",
+        "of four",
+        "below a cave",
+        "below water",
+        "below lava",
+        "beside water",
+        "beside lava",
+        "whose top nobody saw",
+        "beside a place that nobody saw",
+        "that ends below the floor of a gallery",
+        "that is the floor of a gallery",
+        "that ends below the wall of a gallery",
+        "that is the wall of a gallery",
+        "that bedrock holds up below water",
+    ],
+)
+def test_a_turtle_digs_ore_from_under_a_column(
+    turtle: Turtle,
+    map: CountingMap,
+    tmp_path: Path,
+    falling: Block,
+    ore: Place,
+    height: int,
+    beside: dict[Place, Block | None],
+    is_named: bool,
+):
+    base.path().write_text(ONE_DOOR)
+    x, y, z = ore
+    map.see_all({(x, y + up, z): falling for up in range(1, height + 1)} | {ore: DIAMOND})
+    map.see_all({place: block for place, block in beside.items() if block})
+    with contextlib.closing(sqlite3.connect(tmp_path / "turtles.db", autocommit=True)) as db:
+        db.executemany(
+            "DELETE FROM map WHERE x = ? AND y = ? AND z = ?", [at for at, block in beside.items() if not block]
+        )
+    assert named(turtle) == ([(0, 41, -1)] if is_named else [])
+    share = share_behind(turtle, (0, 41, -1))
+    assert share.may_enter(ore) is is_named
+
+
 @pytest.mark.parametrize("seed", range(8))
 def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Turtle, map: CountingMap, seed: int):
     chance = random.Random(seed)
     blocks = dict.fromkeys(ROCK, STONE) | dict.fromkeys(GALLERY, AIR)
     # Few enough ores that some doors have none in reach, and enough of the rest to close some in.
-    for block, count, size in ((AIR, 12, 4), (GRAVEL, 40, 3), (LAVA, 12, 2), (BEDROCK, 60, 4), (DIAMOND, 2, 1)):
-        for x, y, z in chance.sample(sorted(ROCK - GALLERY), count):
+    for block, blobs, size in ((AIR, 12, 4), (GRAVEL, 40, 3), (LAVA, 12, 2), (BEDROCK, 60, 4), (DIAMOND, 2, 1)):
+        for x, y, z in chance.sample(sorted(ROCK - GALLERY), blobs):
             ends = [chance.randint(1, size) for _ in range(3)]
             blob = {(x + a, y + b, z + c) for a in range(ends[0]) for b in range(ends[1]) for c in range(ends[2])}
             blocks |= dict.fromkeys(blob & ROCK - GALLERY, block)
@@ -139,9 +219,10 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
         share, share_for_the_goal = share_behind(turtle, door.place), share_behind(turtle, door.place, reads_all=False)
         x, y, z = door.place
         reach = {
-            place for place in ROCK if abs(place[0] - x) <= 12 and abs(place[1] - y) <= 8 and abs(place[2] - z) <= 12
+            place for place in ROCK if abs(place[0] - x) <= 16 and abs(place[1] - y) <= 8 and abs(place[2] - z) <= 16
         }
-        open_there = {place for place in reach - behind_doors if blocks[place].is_open}
+        looked_at = reach | {beside for place in reach for beside in around(place)} & ROCK
+        open_there = {place for place in looked_at - behind_doors if blocks[place].is_open}
         rooms = reached_from(door.place, open_there.__contains__)
         own = {place for place in reach if mine.covers(place) and mine.door_of(place) == door}
         beside_no_room = {place for place in own - rooms if rooms.isdisjoint(around(place))} | {door.behind} & own
@@ -150,5 +231,14 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
         assert all(share.may_enter(place) == share_for_the_goal.may_enter(place) for place in ROCK)
         if share.may_enter(door.behind):
             dug = reached_from(door.behind, share.may_enter)
+            for place in dug:
+                if not blocks[place].is_open:
+                    falls = gravel_above(blocks, place)
+                    assert falls <= beside_no_room
+                    in_a_hole = {beside for one in {place} | falls for beside in around(one)} - {
+                        (place[0], place[1] - 1, place[2])
+                    }
+                    assert not any(blocks[beside].spills for beside in in_a_hole & ROCK)
+                    assert falls == set() or in_a_hole <= ROCK
             with_ore += [door.place] if any(blocks[place] == DIAMOND for place in dug) else []
     assert named(turtle) == with_ore

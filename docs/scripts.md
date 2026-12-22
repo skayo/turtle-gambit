@@ -198,7 +198,10 @@ With `'["diamond", "gold"]'` at the end, they take only those kinds.
 - A turtle digs the shortest tunnel that comes past all the ore it can get to, and goes back the same way.
   The tunnel stays open.
 - It never digs a block beside a room, such as a gallery, a shaft, or a cave, so ore that shows in a wall stays there.
-- Nor does it dig where water or lava would run in, or where gravel would fall and leave a hole above.
+- Nor does it dig where water or lava would run in.
+- Gravel or sand falls once a turtle digs the block below it, and leaves holes above, which stay.
+  So a turtle digs there only if it could dig all of the gravel on top as well: none of it lies beside water, lava, a room, or a place that nobody has looked at.
+  What falls into the tunnel is dug away on the way in and out, and the map shows gravel in those holes until a turtle looks at them again.
 - After it was cut off, it first goes back to the door, and then carries on.
 
 ## Keeping items and fetching them

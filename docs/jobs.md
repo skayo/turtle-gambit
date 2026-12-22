@@ -117,5 +117,5 @@ doors = [[112, 30, -44, "north"], [112, 30, -34, "south"]]
 - The goal `mine_from_doors` has turtles dig only behind these doors, and their tunnels stay open behind them.
 - Each ore belongs to the door that is nearest to it, and each door to the shaft that is.
   So with a shaft and doors of its own, no turtle gets in the way of another.
-- A turtle digs up to 12 blocks sideways from a door, and 8 up and down.
+- A turtle digs up to 16 blocks sideways from a door, and 8 up and down.
 - With doors, no turtle digs its way through the mine, so build the shafts and the galleries before you write the doors down.

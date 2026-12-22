@@ -18,7 +18,7 @@ from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
 from server.way import Step, around, distance
 
 # How far from its door a turtle digs. Up and down, this is as far as a Geo Scanner sees from there.
-SIDEWAYS = 12
+SIDEWAYS = 16
 UP_AND_DOWN = SCAN_REACH
 
 FALLING = ("#c:gravels", "#c:sands")
@@ -74,14 +74,16 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
     if door is None:
         raise ScriptFailed(f"{base.path()} names no door at {written(place)}")
     reach = _reach_of(door)
+    # What lies right outside of its reach can run or fall in too.
+    looked_at = _reach_of(door, margin=1)
     # The tunnels behind the doors stay open, and are no rooms.
     behind_doors = {door.behind for door in mine.doors}
 
     @cache
     def seen_now(place: Place) -> Block | None:
-        return turtle.map.at(place) if is_in(place, reach) else None
+        return turtle.map.at(place) if is_in(place, looked_at) else None
 
-    seen = turtle.map.between(*reach).get if reads_all else seen_now
+    seen = turtle.map.between(*looked_at).get if reads_all else seen_now
 
     def is_open(place: Place) -> bool:
         there = seen(place)
@@ -94,7 +96,7 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
 
     @cache
     def is_its_own(place: Place) -> bool:
-        return _is_dug_from(mine, door, place) and seen(place) is not None
+        return is_in(place, reach) and _is_dug_from(mine, door, place) and seen(place) is not None
 
     @cache
     def is_in_it(place: Place) -> bool:
@@ -111,27 +113,36 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
     def may_enter(place: Place) -> bool:
         if not is_its_own(place) or (there := seen(place)) is None:
             return False
-        opens_safely = there.is_open or (turtle.has_to_dig(place) and not _lets_something_in(seen_around(place), place))
+        opens_safely = there.is_open or (
+            turtle.has_to_dig(place) and not _lets_something_in(seen_around(place), place, may_fall)
+        )
         # Whether it is in a room comes last, since that can take a search through a whole cave.
         return opens_safely and is_in_it(place)
+
+    def may_fall(place: Place) -> bool:
+        """Whether gravel there, and what falls after it, leaves only holes that a turtle could dig itself."""
+        return may_enter(place) and all(seen(beside) is not None for beside in around(place))
 
     return Share(door, is_in_it, may_enter)
 
 
-def _reach_of(door: Door) -> Box:
+def _reach_of(door: Door, margin: int = 0) -> Box:
     x, y, z = door.place
-    return (x - SIDEWAYS, y - UP_AND_DOWN, z - SIDEWAYS), (x + SIDEWAYS, y + UP_AND_DOWN, z + SIDEWAYS)
+    sideways, up_and_down = SIDEWAYS + margin, UP_AND_DOWN + margin
+    return (x - sideways, y - up_and_down, z - sideways), (x + sideways, y + up_and_down, z + sideways)
 
 
 def _is_dug_from(mine: Mine, door: Door, place: Place) -> bool:
     return mine.covers(place) and mine.door_of(place) == door
 
 
-def _lets_something_in(seen: Mapping[Place, Block], place: Place) -> bool:
-    """Whether water or lava would run into a hole there, or gravel would fall in and leave a hole where it was."""
+def _lets_something_in(
+    seen: Mapping[Place, Block], place: Place, may_fall: Callable[[Place], bool] = lambda _: False
+) -> bool:
+    """Whether water or lava would run into a hole there, or gravel would fall in that has to stay where it is."""
     x, y, z = place
     above = seen.get((x, y + 1, z))
-    if above and above.is_listed(FALLING):
+    if above and above.is_listed(FALLING) and not may_fall((x, y + 1, z)):
         return True
     return any(beside in seen and seen[beside].spills for beside in around(place) if beside != (x, y - 1, z))
 
@@ -261,9 +272,15 @@ def _come_out(turtle: Turtle, share: Share) -> None:
     if not share.is_in_it(here):
         return
     start = share.door.place
-    before = _open_from(
-        start, lambda place: place == share.door.behind or (share.is_in_it(place) and bool(turtle.map.is_open(place)))
-    )
+
+    def leads_out(place: Place) -> bool:
+        there = turtle.map.at(place)
+        if there is None or not share.is_in_it(place):
+            return False
+        # Gravel can have fallen in behind the turtle.
+        return there.is_open or place == share.door.behind or (there.is_listed(FALLING) and share.may_enter(place))
+
+    before = _open_from(start, leads_out)
     if here not in before:
         raise ScriptFailed(f"no open way leads from {written(here)} to the door at {written(start)}")
     trail = [here]

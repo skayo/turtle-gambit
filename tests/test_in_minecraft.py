@@ -634,6 +634,49 @@ async def test_a_turtle_mines_from_a_door_and_opens_nothing_else_into_the_rooms(
     assert_map_matches(control_server, minecraft)
 
 
+@has_scanners
+async def test_a_turtle_takes_ore_from_under_gravel_unless_water_would_run_in(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    await install(control_server, minecraft, 7, 6, -38, 4, scans=True)
+    build_storage(minecraft, 6, -38, 5)
+    minecraft.run("item replace block 5 -38 5 container.0 with minecraft:coal 64")
+    minecraft.run("fill 0 -60 0 24 -40 20 minecraft:deepslate")
+    # A shaft, and a gallery with a door in its south wall.
+    minecraft.run("fill 8 -51 4 8 -39 4 minecraft:air")
+    minecraft.run("fill 6 -51 3 14 -49 5 minecraft:air")
+    control_server.write_base(
+        '[mines.hill]\ncorners = [[2, 1], [22, 15]]\ntop = -42\nshafts = [[8, 4]]\ndoors = [[10, -50, 5, "south"]]\n'
+    )
+    # No way leads past this gravel, and more of it lies on top of each ore.
+    minecraft.run("fill 2 -58 8 22 -46 8 minecraft:gravel")
+    below, above, below_water = (10, -52, 11), (7, -47, 11), (13, -52, 11)
+    for x, y, z in (below, above, below_water):
+        minecraft.run(f"setblock {x} {y} {z} minecraft:deepslate_diamond_ore")
+        minecraft.run(f"fill {x} {y + 1} {z} {x} {y + 3} {z} minecraft:gravel")
+    water = 13, -48, 11
+    minecraft.run(f"setblock {' '.join(map(str, water))} minecraft:water")
+    rock = list(product(range(2, 23), range(-59, -41), range(1, 14)))
+
+    def places_of(block: str) -> set[Place]:
+        return {place for place in rock if minecraft.is_block(f"minecraft:{block}", *place)}
+
+    gravel = places_of("gravel")
+    minecraft.run("tick rate 200")
+    await run(control_server, "scan_from", "[[6,-50,3],[14,-50,3],[6,-50,5],[14,-50,5]]")
+    await control_server.turtles("goal", "mine_from_doors", "hill", '["diamond"]')
+    await goal_says(control_server, "1 job done, done at", seconds=240)
+    assert minecraft.turtle_is_at(7, 6, -38, 4, "north")
+    assert places_of("deepslate_diamond_ore") == {below_water}
+    assert places_of("water") == {water}
+    held = await stored(control_server)
+    assert held["minecraft:diamond"] >= 2
+    fell_or_dug = gravel - (gravel_left := places_of("gravel"))
+    assert fell_or_dug
+    assert held["minecraft:gravel"] + held["minecraft:flint"] == len(gravel) - len(gravel_left)
+    assert minecraft.run("execute if entity @e[type=item]") == "Test failed"
+
+
 async def test_a_turtle_refuels_with_lava_from_a_cauldron_and_waits_for_more(
     control_server: ControlServer, minecraft: Minecraft
 ):

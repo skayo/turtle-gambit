@@ -7,7 +7,7 @@ import pytest
 
 from server.messages import Place
 from server.way import around
-from tests.conftest import SCANNER, Command, ControlServer, FakeTurtle
+from tests.conftest import SCANNER, WATER, Command, ControlServer, FakeTurtle
 from tests.test_digging import STONE, block
 from tests.test_goals import goal_says
 from tests.test_mine_ore import COAL, DIAMOND, GOLD, carry, left
@@ -117,15 +117,85 @@ async def test_gravel_that_falls_into_the_tunnel_is_dug_away_on_the_way_out(
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
 
 
-async def test_a_turtle_leaves_ore_where_lava_would_run_in_or_gravel_would_fall(
+def let_gravel_fall(turtle: FakeTurtle, late: bool) -> None:
+    """Has gravel fall as in the game, right after the turtle made room for it or only after its next command."""
+    obey, loose = turtle.answers, set[Place]()
+    gravel = {place for place, there in turtle.blocks.items() if there == GRAVEL}
+
+    def has_room_below(place: Place) -> bool:
+        x, y, z = place
+        assert turtle.position
+        return (x, y - 1, z) not in turtle.blocks and (x, y - 1, z) != turtle.position.place
+
+    def obey_and_fall(command: Command) -> dict[str, Any] | None:
+        nonlocal loose, gravel
+        answer = obey(command)
+        gravel = {place for place in gravel if place in turtle.blocks}
+        falls_now = loose if late else gravel
+        for place in sorted(gravel, key=lambda place: place[1]):
+            under = place
+            while (place in falls_now or under != place) and has_room_below(under):
+                under = under[0], under[1] - 1, under[2]
+            if under != place:
+                turtle.blocks[under] = turtle.blocks.pop(place)
+                gravel = gravel - {place} | {under}
+                falls_now = falls_now | {(place[0], place[1] + 1, place[2])}
+        loose = {place for place in gravel if has_room_below(place)}
+        return answer
+
+    turtle.answers = obey_and_fall
+
+
+@pytest.mark.parametrize(
+    ("late", "slots"), [(False, 16), (True, 16), (True, 9)], ids=["at once", "a command later", "on a full turtle"]
+)
+async def test_a_turtle_takes_ore_from_under_gravel_that_falls_in_and_comes_home(
+    control_server: ControlServer, turtle: FakeTurtle, network: Network, late: bool, slots: int
+):
+    if slots < 16:
+        rock = [place for place, there in turtle.blocks.items() if there == STONE and place != BEHIND]
+        turtle.blocks |= {place: block(f"minecraft:rock_{sum(place) % 7}") for place in rock}
+    turtle.slots = [None] * slots
+    # On the way to the ore, on top of ore that is dug from beside it, and where the tunnel goes up or down.
+    columns = {(0, -4): range(42, 47), (1, -7): range(43, 46), (-7, -5): range(38, 44), (0, -7): range(42, 45)}
+    gravel = {(x, y, z) for (x, z), heights in columns.items() for y in heights}
+    turtle.blocks |= dict.fromkeys(gravel, GRAVEL)
+    before = dict(turtle.blocks)
+    await see_the_rock(control_server, turtle)
+    let_gravel_fall(turtle, late)
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
+    assert turtle.position == HOME
+    assert network.held()["minecraft:diamond_ore"] == len(IN_REACH)
+    assert network.held()["minecraft:gravel"] + len(left(turtle, GRAVEL)) == len(gravel)
+    shown = {place for room in GALLERY | SHAFT for place in around(room)} - {BEHIND}
+    assert {place for place in shown if before.get(place) != turtle.blocks.get(place)} == set()
+
+
+async def test_a_turtle_that_was_cut_off_digs_its_way_out_through_gravel_that_it_saw_fall_in(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    beside_lava, below_gravel = (-7, 37, -5), (5, 45, -9)
-    # Lava below a hole stays where it is, so the diamonds above this one are dug.
-    turtle.blocks |= {(-7, 37, -6): LAVA, (1, 40, -7): LAVA, (5, 46, -9): GRAVEL}
+    for z in (-2, -3, -4):
+        del turtle.blocks[0, 41, z]
+    await see_the_rock(control_server, turtle)
+    turtle.blocks[0, 41, -3] = GRAVEL
+    await control_server.turtles("position", 7, 0, 41, -4, "south")
+    assert "gravel" in (await control_server.turtles("send", 7, "inspect")).text
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
+
+
+async def test_a_turtle_leaves_ore_where_water_or_lava_would_run_in(control_server: ControlServer, turtle: FakeTurtle):
+    beside_lava, below_gravel_and_water, below_gravel_at_the_edge = (-7, 37, -5), (1, 42, -7), (5, 45, -9)
+    # Lava below a hole stays where it is, so the diamond above this one is dug.
+    turtle.blocks |= {(-7, 37, -6): LAVA, (1, 40, -7): LAVA}
+    turtle.blocks |= {(1, 43, -7): GRAVEL, (1, 44, -7): GRAVEL, (1, 45, -7): WATER}
+    # The scans show this gravel, and not what is behind it.
+    turtle.blocks |= {(5, 46, -9): GRAVEL}
     await see_the_rock(control_server, turtle)
     await mine(control_server)
-    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | {beside_lava, below_gravel}
+    stays = {beside_lava, below_gravel_and_water, below_gravel_at_the_edge}
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | stays
 
 
 async def test_after_it_was_cut_off_a_turtle_carries_on_from_inside_its_tunnel(
