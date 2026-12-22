@@ -368,6 +368,18 @@ async def test_a_goal_that_names_the_job_just_done_does_not_go_around_in_circles
     assert "1 job done" in (await control_server.turtles("goals")).text
 
 
+async def test_two_turtles_do_not_go_around_in_circles_with_a_job_that_changes_nothing(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    # While one is on the job, the goal names only that one for the other.
+    turtle.seconds_per_command = other.seconds_per_command = 0.1
+    control_server.write_goal("visit", VISIT.replace("is None", "is not 5"))
+    await control_server.turtles("goal", "visit", 1)
+    await goal_says(control_server, "2 jobs done, cannot go on: it names go_to again, which turtle . has just done")
+    await asyncio.sleep(3)
+    assert "2 jobs done" in (await control_server.turtles("goals")).text
+
+
 async def test_a_job_with_places_still_counts_as_the_same_one_after_it_was_stored(
     control_server: ControlServer, turtle: FakeTurtle
 ):
@@ -596,7 +608,7 @@ async def test_a_dropped_goal_gives_no_more_jobs(control_server: ControlServer, 
 
 async def test_a_goal_that_cannot_be_set_is_refused(control_server: ControlServer, turtle: FakeTurtle):
     unknown = (await control_server.turtles("goal", "dance")).text
-    assert re.fullmatch("there is no goal called dance, only .*, visit", unknown)
+    assert re.fullmatch("there is no goal called dance, only .*, visit, .*", unknown)
     assert (await control_server.turtles("goal", "visit", "far")).text == (
         "visit takes (count: int): count: Expected `int`, got `str`"
     )

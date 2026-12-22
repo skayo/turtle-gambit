@@ -7,6 +7,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from itertools import product
@@ -71,9 +72,10 @@ async def install(
     z: int,
     tool: str = "diamond_pickaxe",
     scans: bool = False,
+    fuel: int = 1000,
 ) -> None:
     line = (await control_server.turtles("install")).text
-    minecraft.place_turtle(id, x, y, z, types=line, tool=tool, scans=scans)
+    minecraft.place_turtle(id, x, y, z, types=line, tool=tool, scans=scans, fuel=fuel)
     await control_server.wait_for(f"turtle {id}, online", seconds=30)
     await control_server.turtles("position", id, x, y, z, "north")
 
@@ -231,6 +233,65 @@ async def test_a_survey_puts_hills_pits_and_houses_on_the_map(control_server: Co
             tops[x, z] = max(y, tops.get((x, z), y))
     assert all((x, z) in tops for x in range(2, 41) for z in range(2, 41))
     assert (tops[10, 10], tops[27, 27], tops[34, 10], tops[40, 40]) == (-50, -34, -37, -61)
+
+
+# Sends a turtle back and forth high above what a scan at the ground shows, for longer than a minute.
+PATROL = """
+from scripts.go_to import go_to
+from server.goals import job
+
+def patrol(turtle, trips: int):
+    for trip in range(trips):
+        place = 4 + 40 * (trip % 2), -40 + 4 * trip, 24
+        if turtle.map.at(place) is None:
+            yield job(go_to, *place, look=False)
+"""
+
+
+@has_scanners
+async def test_a_turtle_with_nothing_else_to_do_keeps_the_map_up_to_date(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    control_server.write_goal("patrol", PATROL)
+    await install(control_server, minecraft, 7, 24, -60, 24, scans=True, fuel=5000)
+    log = sqlite3.connect(control_server.home / "turtles.db")
+
+    async def seconds_until_the_map_shows(block: str, places: list[Place]) -> list[float]:
+        """Has the console put a block at each place, and tells how long each took to show on the map."""
+        for place in places:
+            minecraft.run(f"setblock {written(place)} minecraft:{block}")
+        began, took = time.time(), dict[Place, float]()
+        async with asyncio.timeout(240):
+            while len(took) < len(places):
+                for place in places:
+                    if (
+                        place not in took
+                        and f"minecraft:{block}" in (await control_server.turtles("block", *place)).text
+                    ):
+                        took[place] = time.time() - began
+                await asyncio.sleep(0.2)
+        return list(took.values())
+
+    is_set = await control_server.turtles("goal", "watch", "[[12,-56,24],[36,-56,24]]", 1, "--spare")
+    assert is_set.exit_code == 0, is_set.text
+    await goal_says(control_server, "2 jobs done, waiting for the map to get old again", seconds=90)
+    changed = [(12, -60, 21), (39, -61, 29)]
+    took = await seconds_until_the_map_shows("gold_block", changed)
+    [(longest_trip,)] = log.execute("SELECT max(ended - started) FROM jobs WHERE script = 'scan_around'")
+    print(f"shown after {took} seconds, and the longest trip took {longest_trip}")
+    assert max(took) < 60 + longest_trip + 2  # the control server asks a goal once a second
+
+    # Both places get old while another goal has jobs, and are scanned only after those.
+    await goal_says(control_server, "4 jobs done, waiting for the map to get old again", seconds=60)
+    await control_server.turtles("goal", "patrol", 5)
+    took = await seconds_until_the_map_shows("diamond_block", changed)
+    [(began, ended)] = log.execute("SELECT min(started), max(ended) FROM jobs WHERE goal = 2")
+    scans = [sent for (sent,) in log.execute("SELECT sent FROM commands WHERE action = 'scan'")]
+    assert ended - max(sent for sent in scans if sent < began) > 60
+    assert not [sent for sent in scans if began < sent < ended]
+    assert log.execute("SELECT count(*) FROM jobs WHERE goal = 2 AND state = 'done'").fetchone() == (5,)
+    await goal_says(control_server, "spare goal 1, .* 6 jobs done, waiting for the map to get old again", seconds=60)
+    assert minecraft.turtle_is_at(7, 24, -60, 24, "north")
 
 
 async def test_a_felling_turtle_cuts_a_tree_again_and_again_and_breaks_no_ore(

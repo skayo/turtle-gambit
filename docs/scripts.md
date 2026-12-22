@@ -311,6 +311,9 @@ The goal `tree_farm` has a turtle with an axe do that again and again, 10 minute
 `turtle.scan()` puts every block up to 8 away in each direction on the map, 4,913 places at once, also inside rock.
 It takes a Geo Scanner on one side of the turtle, costs no fuel, and works every 2 seconds.
 
+- A scan shows other turtles as open space, since they move on.
+- A dig still looks at its block first, so the dig rules hold for what a scan found.
+
 `survey(turtle, x1, z1, x2, z2)` flies over an area and puts its land on the map, with trees and buildings.
 It goes as far up and down as it takes to see the top of the ground everywhere, digs nothing, and comes home.
 It leaves out holes one block wide, such as the shaft of a mine.
@@ -319,8 +322,19 @@ It reports how much of the land the map still lacks, such as where no way led.
 
 - On the whole pack, 48 by 48 blocks took 2 minutes of plains, 4 of forest, and 9 of steep land with trees, and 250 to 1,000 fuel.
 - Keep the area inside chunks that something keeps running, since a turtle stands still in any other.
-- A scan shows other turtles as open space, since they move on.
-- A dig still looks at its block first, so the dig rules hold for what a scan found.
+
+`scan_around(turtle, x, y, z)` scans a place again, whatever the map knows, and comes home.
+The map then shows everything up to 6 blocks around the place as it is now, and up to 8 if nothing was in the way there.
+It scans from up to 2 blocks beside a place that is taken, and digs nothing.
+
+The goal `watch` keeps the map up to date where people and machines change things, until it is dropped:
+`turtles goal watch "[[120,66,-40],[144,66,-40]]" 2 --turtles 7 --spare` has turtle 7 scan around both places every 2 minutes, whenever no other goal has a job for it.
+
+- A place is due by the map's last look at it, so a scan by any other turtle counts too, and the oldest place comes first.
+- A change shows after those minutes and one trip, or later if turtles are busy.
+- Each scan is a trip of its own from the turtle's home, which takes 1 fuel for each block there and back.
+  So pick few places to watch often, and set the goal a second time with more minutes for the rest.
+- A turtle with less than 1,000 fuel refuels first, so it needs a storage with coal or lava at its home.
 
 `put_on(turtle, "advancedperipherals:geo_scanner")` puts a scanner on that the turtle carries, or any other upgrade, and keeps its tool on.
 A swap takes one tick, so a turtle can carry several upgrades and change them as it works.

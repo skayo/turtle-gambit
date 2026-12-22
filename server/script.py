@@ -30,6 +30,9 @@ FOLDERS = {kind: [Path(__file__).parent.parent / kind, config.home() / kind] for
 SCAN_REACH = 8
 """How far a Geo Scanner sees in each direction."""
 
+SURE_REACH = 6
+"""How far around a place `scan_around` shows everything, since it may have to scan from up to 2 blocks beside it."""
+
 GRAVEL_DROPS = ("minecraft:gravel", "minecraft:flint")
 HALF_A_STACK = 32
 

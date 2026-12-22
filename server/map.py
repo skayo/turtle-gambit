@@ -134,6 +134,19 @@ class Map:
             [(known,)] = self._db.execute(f"SELECT count(*) FROM map WHERE {BETWEEN}", _bounds(low, high))
         return known == prod(b - a + 1 for a, b in zip(low, high, strict=True))
 
+    def last_look_around(self, place: Place, reach: int) -> float | None:
+        """When turtles last looked at all eight corners of a cube, or None if they have not seen every one.
+
+        A scan shows all of a cube at once, so its corners tell of it without reading the thousands of places inside.
+        """
+        x, y, z = place
+        with self._lock:
+            [(seen, oldest)] = self._db.execute(
+                "SELECT count(*), min(seen) FROM map WHERE x IN (?, ?) AND z IN (?, ?) AND y IN (?, ?)",
+                (x - reach, x + reach, z - reach, z + reach, y - reach, y + reach),
+            )
+        return oldest if seen == 8 else None
+
     def highest(self, x: int, z: int) -> int | None:
         """The height of the highest place with this x and z where a turtle has looked, or None if none has."""
         with self._lock:

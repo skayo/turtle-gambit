@@ -57,6 +57,8 @@ class Goals:
         self._waiting: dict[int, str | None] = {}
         """What a goal waits for, unless that is any idle turtle."""
         self._resting_until: dict[int, float] = {}
+        self._may_repeat: dict[int, int] = {}
+        """By turtle, the last job that its goal did not name again once it was done, so that it did change something."""
 
     async def set(
         self,
@@ -184,10 +186,11 @@ class Goals:
             next_job = next_job_of(left_off)
             second_try_of = left_off.id if left_off.gets_second_try else left_off.second_try_of
         else:
-            next_job, has_more = await in_a_thread(lambda: self._name_next(goal, turtle, taken), LONGEST_THOUGHT)
+            last = self._last_done(goal, turtle)
+            next_job, has_more = await in_a_thread(lambda: self._name_next(goal, turtle, taken, last), LONGEST_THOUGHT)
             if next_job is None:
                 return has_more
-            self._refuse_to_repeat(goal, turtle, next_job)
+            self._refuse_to_repeat(last, next_job)
         script = await asyncio.to_thread(load, "scripts", next_job.script)
         arguments = arguments_for(script, [], next_job.arguments)
         # A person can have dropped the goal in the meantime, or given the turtle something else to do.
@@ -195,14 +198,24 @@ class Goals:
             self._jobs.add(turtle, next_job.script, script, arguments, goal.id, second_try_of)
         return True
 
-    def _name_next(self, goal: Goal, turtle: Turtle, taken: list[NextJob]) -> tuple[NextJob | None, bool]:
-        """Runs the goal's function until it names a job that is not taken. Returns that job, and whether it named any."""
-        has_more = False
-        for job in self.jobs_left(goal.name, goal.arguments, turtle):
-            if job not in taken:
-                return job, True
-            has_more = True
-        return None, has_more
+    def _name_next(
+        self, goal: Goal, turtle: Turtle, taken: list[NextJob], last: Job | None = None
+    ) -> tuple[NextJob | None, bool]:
+        """Runs the goal's function until it names a job that is not taken. Returns that job, and whether it named any.
+
+        `last` is the job that the turtle has just done for the goal.
+        """
+        named: list[NextJob] = []
+        try:
+            for job in self.jobs_left(goal.name, goal.arguments, turtle):
+                if job not in taken:
+                    return job, True
+                named.append(job)
+        except Waiting:
+            self._note_what_changed(last, named)
+            raise
+        self._note_what_changed(last, named)
+        return None, bool(named)
 
     def _taken(self, turtle: Turtle) -> list[NextJob]:
         """The jobs that some turtle is on, and those that failed on another one that tries again or waits for a person.
@@ -224,13 +237,22 @@ class Goals:
         job = self._store.last_started_for(goal.id, turtle.state.id)
         return job if job is not None and job.state in ("failed", "cut off", "cancelled") else None
 
-    def _refuse_to_repeat(self, goal: Goal, turtle: Turtle, next_job: NextJob) -> None:
-        """Holds up a goal that names a job which changed nothing for it, since it would go on like that forever."""
+    def _last_done(self, goal: Goal, turtle: Turtle) -> Job | None:
+        """The last job of the turtle, if the goal gave it and it is done."""
         last = self._store.last_started_job(turtle.state.id)
-        if last is None or last.goal != goal.id or last.state != "done" or last.ended is None:
+        return last if last is not None and last.goal == goal.id and last.state == "done" else None
+
+    def _note_what_changed(self, last: Job | None, named: list[NextJob]) -> None:
+        """Lets the goal name the turtle's last job again later, now that it named all it has left without that one."""
+        if last is not None and next_job_of(last) not in named:
+            self._may_repeat[last.turtle] = last.id
+
+    def _refuse_to_repeat(self, last: Job | None, next_job: NextJob) -> None:
+        """Holds up a goal that names a job which changed nothing for it, since it would go on like that forever."""
+        if last is None or last.ended is None or self._may_repeat.get(last.turtle) == last.id:
             return
         if next_job_of(last) == next_job and time.time() - last.ended < BETWEEN_REPEATS:
-            raise ScriptFailed(f"it names {next_job.script} again, which turtle {turtle.state.id} has just done")
+            raise ScriptFailed(f"it names {next_job.script} again, which turtle {last.turtle} has just done")
 
     def _passed_over(self, idle: list[Turtle], began: float) -> list[Turtle]:
         """Which of the turtles that were idle when a round began have had no job since.

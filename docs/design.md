@@ -11,7 +11,7 @@ Built so far:
 - a strip mine, a quarry, a mine that digs only the ores someone names, and one with doors that people can walk through
 - a turtle that sets up another one
 - a turtle that keeps cutting and planting trees
-- a turtle that surveys land
+- a turtle that surveys land, and one that scans places again and again, so that the map there stays up to date
 - a turtle that builds from a plan
 - a turtle that crafts and smelts
 
@@ -147,6 +147,7 @@ Each job's script has a thread of its own, so one that never returns holds up no
   What is only shown is not kept, so after a restart an agent has to show it again.
 - **The requests**: what a person asked for at a place, what the page showed there at the time, and when an agent read it.
   What else is known about the place is looked up when an agent reads the request, so that it is not out of date.
+  If the map around it is older than 5 minutes, the request says so and gives the command that has a turtle scan it again.
   Who placed a block is worked out from the log, which says where a turtle placed something, but not what.
   A block that no command placed was there before, or a person placed it.
 - **The recipes**: every one of the pack for the crafting grid and the furnace, if someone has written them down as `docs/storage.md` says.

@@ -10,7 +10,7 @@ from typing import Any
 import aiohttp
 import pytest
 
-from tests.conftest import ControlServer, FakeTurtle
+from tests.conftest import SCANNER, ControlServer, FakeTurtle
 from tests.test_previews import RENOVATE
 
 LAMP = "minecraft:glowstone"
@@ -239,6 +239,84 @@ async def test_the_places_that_the_base_file_names_are_told(control_server: Cont
     output = await read(control_server)
     assert wishes(output) == [f'"{WISH}"']
     assert "base.toml" in output
+
+
+async def test_a_request_gives_the_command_that_looks_again_only_if_the_map_around_it_is_old(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    async def told() -> str:
+        """What the request says about the age of the map, and the command that it gives."""
+        lines = (await read(control_server, 1)).splitlines()
+        return "\n".join(lines[1 : next(number for number, line in enumerate(lines) if "there now" in line)])
+
+    async def look_again() -> None:
+        found = re.search(r"  `turtles (run 7 scan_around .* --wait)` does that", await told())
+        assert found
+        done = await control_server.turtles(*found[1].split())
+        assert done.exit_code == 0, done.text
+
+    await control_server.turtles("run", 7, "post", 66, "--wait")
+    turtle.blocks[0, 67, -1] = {"name": "minecraft:stone", "state": {}, "tags": {}}
+    turtle.blocks[0, 66, -1] = {"name": LAMP, "state": {}, "tags": {}}
+    await ask(control_server)
+    never = "the map around it can be out of date, since no turtle has looked at all of it yet"
+    assert await told() == f"{never}, and no turtle with a Geo Scanner can look again now"
+
+    turtle.other_tool = SCANNER
+    await turtle.leave()
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    assert (await told()).startswith(f"{never}, so before anything else, have a turtle look again:\n")
+    commands = len(turtle.seen)
+    await look_again()
+    assert "scan" in [command["action"] for command in turtle.seen[commands:]]
+    assert await told() == ""
+
+    control_server.let_minutes_pass(4)
+    assert await told() == ""
+    control_server.let_minutes_pass(3)
+    assert (await told()).startswith("the map around it can be out of date, since it is 7 minutes old, so before")
+    await look_again()
+    assert await told() == ""
+
+
+async def test_a_turtle_looks_from_beside_a_block_with_something_high_above_it(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.blocks[0, 66, -1] = turtle.blocks[0, 72, -1] = {"name": LAMP, "state": {}, "tags": {}}
+    turtle.other_tool = SCANNER
+    await turtle.leave()
+    await turtle.connect()
+    await control_server.turtles("run", 7, "scan_around", 0, 65, 0, "--wait")
+    control_server.let_minutes_pass(9)
+    await ask(control_server)
+    assert "`turtles run 7 scan_around 0 66 -1 --wait`" in await read(control_server)
+    done = await control_server.turtles("run", 7, "scan_around", 0, 66, -1, "--wait")
+    assert done.exit_code == 0, done.text
+    assert "out of date" not in await read(control_server, 1)
+
+
+async def test_a_request_names_the_nearest_idle_turtle_with_a_scanner(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    others = {id: FakeTurtle(control_server, id) for id in (8, 9, 10)}
+    for id, other in others.items():
+        other.other_tool = SCANNER
+        await other.connect()
+        await control_server.wait_for(f"turtle {id}, online")
+        await control_server.turtles("position", id, 10 * (id - 7), 64, 0, "north")
+    await ask(control_server)
+    assert "`turtles run 8 scan_around" in await read(control_server)
+    others[8].seconds_per_command = 0.5
+    await control_server.turtles("run", 8, "go_to", 10, 90, 0)
+    assert "`turtles run 9 scan_around" in await read(control_server, 1)
+    await control_server.turtles("stop", 9)
+    assert "`turtles run 10 scan_around" in await read(control_server, 1)
+    await others[10].leave()
+    await control_server.wait_for("turtle 10, offline")
+    assert "`turtles run 8 scan_around" in await read(control_server, 1)
+    for id in (8, 9):
+        await others[id].leave()
 
 
 async def test_a_wish_cannot_pass_for_something_else(control_server: ControlServer):

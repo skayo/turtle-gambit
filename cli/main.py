@@ -28,6 +28,7 @@ LONGEST_CALL_NEARBY = 120  # with room for a place, a plan, and what it leaves o
 MOST_DRAWN = 20_000  # places of the map
 NEAREST = 20
 A_STACK = 64
+A_FEW_MINUTES = 300.0  # in seconds, and more than the goal `watch` takes with a place that it scans every 2 minutes
 UNDER_WAY = ("waiting", "running")
 SEEN_FROM_THE_SIDE = 16, 5  # how far a drawing goes from the middle, sideways and then up and down
 SEEN_FROM_ABOVE = 8
@@ -767,10 +768,25 @@ def _person_request(request: dict[str, Any]) -> str:
     said = f"{_day_and_time(request['given'])}  request {request['id']}, about {what} at {_written(place)}{planned}"
     lines = [f"{said}: the person wrote {_quoted(request['text'])}"]
     try:
-        lines += _place_itself(place, _request("GET", f"/surroundings/{'/'.join(map(str, place))}"), request)
+        around = _request("GET", f"/surroundings/{'/'.join(map(str, place))}")
+        lines += [*_how_old(around["look"], request), *_place_itself(place, around, request)]
     except Refused as refusal:
         lines.append(f"what is around it could not be told: {refusal}")
     return "\n".join([*lines, f"`turtles requests {request['id']}` prints this again, with what is known by then"])
+
+
+def _how_old(look: dict[str, Any], request: dict[str, Any]) -> Iterator[str]:
+    """Tells how to look at the place again, if what follows can be out of date."""
+    age = None if look["last"] is None else time.time() - look["last"]
+    if age is not None and age <= A_FEW_MINUTES:
+        return
+    since = "no turtle has looked at all of it yet" if age is None else f"it is {_long(age)} old"
+    if look["turtle"] is None:
+        yield f"the map around it can be out of date, since {since}, and no turtle with a Geo Scanner can look again now"
+        return
+    scan = f"turtles run {look['turtle']} scan_around {_written(look['scan_around'])} --wait"
+    yield f"the map around it can be out of date, since {since}, so before anything else, have a turtle look again:"
+    yield f"  `{scan}` does that, and then `turtles requests {request['id']}` prints this with what it saw"
 
 
 def _place_itself(place: list[int], around: dict[str, Any], request: dict[str, Any]) -> Iterator[str]:
@@ -948,6 +964,13 @@ def _values(values: list[Any]) -> str:
 
 def _shortened(text: str, longest: int) -> str:
     return text if len(text) <= longest else f"{text[:longest]}..."
+
+
+def _long(seconds: float) -> str:
+    minutes = round(seconds / 60)
+    if minutes < 120:
+        return f"{minutes} minutes"
+    return f"{minutes // 60} hours" if minutes < 48 * 60 else f"{minutes // (24 * 60)} days"
 
 
 def _time(seconds: float) -> str:

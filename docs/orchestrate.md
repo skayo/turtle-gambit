@@ -128,6 +128,7 @@ A person can select a block on the page's map and write what they want there.
 2. **Write each request into the ledger** with its number, since the page tells the person that you have read it.
    `uv run turtles requests 3` prints request 3 again, with what is known by then.
 3. **Find out what they mean** from what comes with it.
+   If it says that the map can be out of date, run the command it gives first, and print the request again.
    The selected block may only be close to what the text is about, or be one of several alike.
    `no turtle` beside a block means that no command on record placed it, so ask before you take it away, unless the request says so.
 4. **Make it a task of the plan**, with a done check that shows the wish is met.

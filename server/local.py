@@ -195,7 +195,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
 
     async def surroundings(request: web.Request) -> web.Response:
         x, y, z = (int(request.match_info[axis]) for axis in ("x", "y", "z"))
-        return _json(await surroundings_of((x, y, z), fleet, store, previews))
+        return _json(await surroundings_of((x, y, z), fleet, jobs, store, previews))
 
     async def stock(request: web.Request) -> web.Response:
         before = store.stock_at(float(request.query["since"])) if "since" in request.query else None

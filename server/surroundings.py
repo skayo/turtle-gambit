@@ -8,11 +8,13 @@ from msgspec import Struct
 
 from server import base
 from server.fleet import DIGS, PLACINGS, Fleet
+from server.jobs import Jobs
 from server.messages import Block, Box, Place, Position, is_in
 from server.plan import NOTHING
 from server.previews import Previews, without_lists
-from server.script import ScriptFailed
+from server.script import SURE_REACH, ScriptFailed
 from server.store import Goal, Job, Store
+from server.way import distance
 
 # How far around a place belongs to the same thing, such as a tower or a door, sideways and then up and down.
 CLOSE = 2, 3
@@ -79,10 +81,21 @@ class Mine(Struct, frozen=True):
     top: int
 
 
+class Look(Struct, frozen=True):
+    """How old the map is around the place, and how a turtle looks there again."""
+
+    last: float | None
+    """When turtles last looked at all of what `scan_around` shows, or None if they never have."""
+    scan_around: Place
+    turtle: int | None
+    """The one with a Geo Scanner that can do it first."""
+
+
 class Surroundings(Struct, frozen=True):
     reach: Box
     block: Block | None
     seen: float | None
+    look: Look
     placed_by: Standing
     alike: list[Kind]
     """The kinds nearest to the place come first."""
@@ -108,7 +121,7 @@ class _Deed(Struct, frozen=True):
     at: float
 
 
-async def surroundings_of(place: Place, fleet: Fleet, store: Store, previews: Previews) -> Surroundings:
+async def surroundings_of(place: Place, fleet: Fleet, jobs: Jobs, store: Store, previews: Previews) -> Surroundings:
     reach, close = _around(place, *REACH), _around(place, *CLOSE)
     # A turtle beside the border reaches over it.
     low, high = _around(place, *(far + 1 for far in REACH))
@@ -144,6 +157,7 @@ async def surroundings_of(place: Place, fleet: Fleet, store: Store, previews: Pr
         reach=reach,
         block=sight and sight[0],
         seen=sight and sight[1],
+        look=_look(place, fleet, jobs),
         placed_by=standing(place),
         alike=alike,
         work=work[:MOST_WORK],
@@ -160,6 +174,21 @@ async def surroundings_of(place: Place, fleet: Fleet, store: Store, previews: Pr
         ],
         base_problem=base_problem,
     )
+
+
+def _look(place: Place, fleet: Fleet, jobs: Jobs) -> Look:
+    x, y, z = place
+    top = fleet.map.highest_block((x, z), (x, z))
+    middle = place
+    if top is not None and y <= top < y + SURE_REACH:
+        middle = x, top + 1, z  # a turtle gets there even if the place is in a closed room
+    able = [
+        (jobs.current(turtle) is not None, distance(turtle.state.position.place, place), turtle.state.id)
+        for turtle in fleet
+        if turtle.online and turtle.carries("scanner") and not turtle.state.stopped and not turtle.state.parked
+        if turtle.state.position is not None
+    ]
+    return Look(fleet.map.last_look_around(middle, SURE_REACH), middle, min(able)[2] if able else None)
 
 
 def _deeds(commands: Iterable[tuple[int, str, float, Position]]) -> Iterator[_Deed]:
