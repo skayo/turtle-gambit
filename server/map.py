@@ -50,6 +50,10 @@ class Found(Struct, frozen=True):
     nearest: list[tuple[Place, Block]]
 
 
+# In seconds, for another write to end. On a busy computer, the 5 that SQLite waits by itself can be too few.
+LONGEST_WAIT = 30.0
+
+
 class Map:
     """The block at every place a turtle has seen, as it was when last seen."""
 
@@ -57,7 +61,7 @@ class Map:
         self._path = path
         self._feed = feed
         # Scripts read the map from their own threads, and the lock keeps two threads off one statement.
-        self._db = sqlite3.connect(path, autocommit=True, check_same_thread=False)
+        self._db = sqlite3.connect(path, timeout=LONGEST_WAIT, autocommit=True, check_same_thread=False)
         self._lock = threading.Lock()
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = NORMAL")
@@ -170,15 +174,21 @@ class Map:
     def see_all(self, blocks: Mapping[Place, Block]) -> None:
         """Takes in many places at once, which is a lot faster than one after the other."""
         now = time.time()
+        rows = [(*place, block.name, _encode(block.state), now) for place, block in blocks.items()]
         with self._lock:
-            self._db.execute("BEGIN")
             for block in blocks.values():
                 self._learn_tags(block.name, block.tags)
-            self._db.executemany(
-                "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)",
-                ((*place, block.name, _encode(block.state), now) for place, block in blocks.items()),
-            )
-            self._db.execute("COMMIT")
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.executemany(
+                    "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) VALUES (?, ?, ?, ?, ?, ?)", rows
+                )
+                self._db.execute("COMMIT")
+            except BaseException:
+                # A transaction that stays open makes every later write fail until the control server restarts.
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
         for place, block in blocks.items():
             self._feed.block_seen(place, block)
 
@@ -221,8 +231,8 @@ class Map:
     def _learn_tags(self, name: str, tags: dict[str, bool]) -> None:
         known = self._tags.get(name)
         if known is not tags and known != tags:
-            self._tags[name] = tags
             self._db.execute("INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (name, _encode(tags)))
+            self._tags[name] = tags
 
     def _find(self, place: Place) -> tuple[Block, float] | None:
         with self._lock:
