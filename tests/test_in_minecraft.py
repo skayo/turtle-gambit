@@ -18,6 +18,7 @@ import pytest
 
 from server.messages import Block, Place, written
 from server.plan import Plan, write_plan
+from server.script import SCAN_REACH
 from server.way import around
 from tests.conftest import ControlServer
 from tests.minecraft import FIELD, INSTALL, Minecraft
@@ -820,7 +821,8 @@ async def test_a_turtle_mines_from_a_door_and_opens_nothing_else_into_the_rooms(
     await goal_says(control_server, "1 job done, done at", seconds=240)
     assert minecraft.turtle_is_at(7, 6, -38, 4, "north")
     assert left("diamond") == in_the_walls
-    assert left("gold") <= shown
+    # Nobody has seen what is below the lowest layer that the scans show, or above the highest.
+    assert left("gold") <= shown | {place for place in rock if place[1] in (-50 - SCAN_REACH, -50 + SCAN_REACH)}
     dug = {place for place in rock if minecraft.is_block("minecraft:air", *place)} - rooms
     assert dug & shown == {(12, -50, 6)}
     held = await stored(control_server)
