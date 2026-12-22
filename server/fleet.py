@@ -536,6 +536,10 @@ class Turtle:
         here = self.state.position
         return here is None or self._rules.is_in_reach(place, here.place)
 
+    def is_near_player(self, place: Place) -> bool:
+        """The same without the way back, so it is no answer to whether a turtle that is farther out may go there."""
+        return self._rules.is_near_player(place)
+
     def why_not_dig(self, block: Block, place: Place | None) -> str | None:
         """What the dig rules have against digging such a block, or digging at a place, or None if they allow it."""
         rules = self._rules.now()

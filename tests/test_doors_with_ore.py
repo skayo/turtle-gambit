@@ -16,7 +16,7 @@ from server import base, config
 from server.base import Door, Mine
 from server.feed import Feed
 from server.fleet import Fleet
-from server.goals import NextJob
+from server.goals import NextJob, Waiting
 from server.map import Map
 from server.messages import AIR, WATER, Block, Equipment, Place, Position
 from server.script import Turtle, load
@@ -94,9 +94,12 @@ def turtle(tmp_path: Path, map: CountingMap) -> Turtle:
     return turtle_with(tmp_path, map, Equipment(left="minecraft:diamond_pickaxe"))
 
 
-def turtle_with(tmp_path: Path, map: CountingMap, equipment: Equipment) -> Turtle:
+def turtle_with(
+    tmp_path: Path, map: CountingMap, equipment: Equipment, rules: config.CurrentRules | None = None
+) -> Turtle:
     feed = Feed()
-    turtle = Fleet(Store(tmp_path / "turtles.db", feed), map, feed, config.CurrentRules(config.load())).admit(7)
+    rules = rules or config.CurrentRules(config.load())
+    turtle = Fleet(Store(tmp_path / "turtles.db", feed), map, feed, rules).admit(7)
     turtle.state.position = turtle.state.home = Position(0, 64, 0, "south")
     turtle.state.equipment = equipment
 
@@ -393,3 +396,43 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
             assert not flooded(blocks, holes := {place for place in dug if not blocks[place].is_open}) & holes
             with_ore += [door.place] if any(blocks[place] == DIAMOND for place in dug) else []
     assert named(turtle) == with_ore
+
+
+@pytest.fixture
+def rules(map: CountingMap) -> config.CurrentRules:
+    """Turtles stay in the player's own chunk, so with the player in the chunk 0 0, no farther than x 0 to 15."""
+    config.path().write_text(config.EXAMPLE + 'stay_near = { player = "some_player", chunks = 0 }')
+    return config.CurrentRules(config.load())
+
+
+def heard(turtle: Turtle) -> tuple[list[Place], str | None]:
+    """The doors that the goal names, and what it waits for after them."""
+    doors: list[Place] = []
+    try:
+        for job in load("goals", "mine_from_doors")(turtle, "hill"):
+            doors.append((job.arguments["x"], job.arguments["y"], job.arguments["z"]))
+    except Waiting as reason:
+        return doors, str(reason)
+    return doors, None
+
+
+def test_a_goal_waits_for_the_player_while_only_ore_past_the_edge_is_left(
+    map: CountingMap, tmp_path: Path, rules: config.CurrentRules
+):
+    base.path().write_text(ONE_DOOR.replace('-1, "north"', '1, "south"'))
+    turtle = turtle_with(tmp_path, map, Equipment(left="minecraft:diamond_pickaxe"), rules)
+    door, too_far = (0, 41, 1), "for the player to come closer to more ore"
+    map.see((-3, 44, 9), DIAMOND)
+    assert heard(turtle) == ([door], None)  # nobody knows where the player is
+    rules.player_is_in((0, 0))
+    assert heard(turtle) == ([], too_far)
+    map.see((3, 44, 9), DIAMOND)
+    assert heard(turtle) == ([door], None)
+    map.see((3, 44, 9), STONE)
+    rules.player_is_in((-1, 0))  # the ore is in reach, but not the door
+    assert heard(turtle) == ([], too_far)
+    rules.player_is_in(None)
+    assert heard(turtle) == ([door], None)
+    map.see((-3, 44, 9), STONE)
+    rules.player_is_in((0, 0))
+    assert heard(turtle) == ([], None)

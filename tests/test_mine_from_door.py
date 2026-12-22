@@ -36,6 +36,11 @@ BEHIND_THE_OTHER_DOOR: set[Place] = {(0, 41, 7)}
 @pytest.fixture(autouse=True)
 async def network(control_server: ControlServer, turtle: FakeTurtle) -> Network:
     """The storage at the turtle's home."""
+    return await live_above_the_mine(control_server, turtle)
+
+
+async def live_above_the_mine(control_server: ControlServer, turtle: FakeTurtle) -> Network:
+    """Puts the mine below the turtle's home, and returns the storage there."""
     control_server.write_base(BASE)
     rooms = GALLERY | SHAFT
     solid = {(x, y, z) for x in range(-14, 15) for y in range(28, 61) for z in range(-18, 19)} - rooms

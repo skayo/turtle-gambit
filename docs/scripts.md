@@ -75,6 +75,8 @@ With `digs`, both `go_to` and `go_beside` dig only the blocks that a script pick
 Underground, go to unseen places only with `dig=True`, as below, since otherwise the turtle tries every wall of the tunnel it is in.
 All of them go around the places that `leave_alone` in the config file names, and a script that finds its own way asks `turtle.may_enter(place)`.
 `turtle.is_in_reach(place)` tells whether the player is close enough for it right now, so that a script can take a near place first.
+For a turtle that is too far out already, that includes every place on its way back.
+`turtle.is_near_player(place)` leaves those out, so ask it before a turtle starts or goes on with work there.
 
 ## Refueling
 
@@ -217,6 +219,9 @@ Set it with `--spare` too, so that turtles do whatever else there is first.
   So a turtle digs there only if it could dig all of the gravel on top as well: the same goes for each block of it.
   What falls into the tunnel is dug away on the way in and out, and the map shows gravel in those holes until a turtle looks at them again.
 - After it was cut off, it first goes back to the door, and then carries on.
+- It digs only in chunks that are close enough to the player, and only if its home and the door are too.
+  If the player moves away meanwhile, it digs nothing more out there and comes home.
+  Once only ore that is too far away is left, the goal waits for the player to come closer.
 
 ## Keeping items and fetching them
 

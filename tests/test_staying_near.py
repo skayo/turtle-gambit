@@ -15,6 +15,10 @@ from server.config import CurrentRules, NearPlayer, Rules
 from server.fleet import PLAYER_DETECTOR
 from server.messages import Place, Position
 from tests.conftest import SCANNER, Command, ControlServer, FakeTurtle
+from tests.test_goals import goal_says
+from tests.test_mine_from_door import BEHIND_THE_OTHER_DOOR, DOOR, IN_THE_WALL, live_above_the_mine, see_the_rock
+from tests.test_mine_ore import DIAMOND, left
+from tests.test_storage import HOME
 
 STONE: dict[str, Any] = {"name": "minecraft:stone", "state": {}, "tags": {"minecraft:mineable/pickaxe": True}}
 PLAYER = "some_player"
@@ -50,11 +54,21 @@ class Detector(FakeTurtle):
     player: tuple[float, float] | None = 7.77123, 8.88456
     """The player's x and z, or None once they have logged out."""
     is_in_its_dimension = True
+    asked = 0
+    """How often the control server has asked for the place."""
+
+    async def move_player(self, x: float, z: float) -> None:
+        """Has the player go there, and returns once the control server knows, since it asks again only after that."""
+        self.player, asked = (x, z), self.asked
+        async with asyncio.timeout(10):
+            while self.asked < asked + 2:
+                await asyncio.sleep(0.01)
 
     def obey(self, command: Command) -> dict[str, Any] | None:
         match command["arguments"]:
             case ["right", "getPlayer", name]:
                 assert name == PLAYER
+                self.asked += 1
                 return {"returned": [{"x": self.player[0], "y": 64.0, "z": self.player[1]}] if self.player else []}
             case ["right", "isPlayerInRange", _, name]:
                 assert name == PLAYER
@@ -358,6 +372,64 @@ async def test_the_page_never_hears_who_the_player_is_or_where(
     # A time such as 1797917717.771492 has the same digits, but more in front of them.
     secret = re.compile(rf"{PLAYER}|(?<!\d)(7\.77|8\.88)")
     assert not any(map(secret.search, (told, log)))
+
+
+# In the chunk to the west of the door, where turtles may not go while the player is in the chunk 1 0.
+WEST: set[Place] = {(-7, 37, -5), (-10, 37, -5)}
+
+
+@pytest.fixture
+async def mine(control_server: ControlServer, turtle: FakeTurtle, detector: Detector) -> None:
+    """The mine of `tests/test_mine_from_door.py`, all of it on the map."""
+    await live_above_the_mine(control_server, turtle)
+    await control_server.turtles("home", 7)
+    turtle.blocks |= dict.fromkeys(WEST, DIAMOND)
+    await see_the_rock(control_server, turtle)
+
+
+async def test_a_turtle_leaves_the_ore_past_the_edge_and_takes_the_rest(
+    control_server: ControlServer, turtle: FakeTurtle, detector: Detector, mine: None
+):
+    await detector.move_player(24, 8)
+    before = set(turtle.blocks)
+    done = await control_server.turtles("run", 7, "mine_from_door", *DOOR, '["diamond"]', "--wait")
+    assert done.exit_code == 0, done.text
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | WEST
+    assert min(x for x, _, _ in before - set(turtle.blocks)) == 0
+    assert turtle.position == HOME
+
+    await detector.move_player(8, 8)
+    done = await control_server.turtles("run", 7, "mine_from_door", *DOOR, '["diamond"]', "--wait")
+    assert done.exit_code == 0, done.text
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
+
+
+@pytest.mark.parametrize("player", [(24, 8), (56, 8)], ids=["near the door", "far from all of it"])
+async def test_a_turtle_comes_home_by_itself_once_the_player_has_left_its_tunnel_behind(
+    control_server: ControlServer,
+    turtle: FakeTurtle,
+    detector: Detector,
+    mine: None,
+    player: tuple[float, float],
+):
+    turtle.seconds_per_command = 0.03
+    await control_server.turtles("goal", "mine_from_doors", "hill", '["diamond"]', "--turtles", 7)
+    async with asyncio.timeout(30):
+        while turtle.position is None or turtle.position.x > -2 or turtle.position.z > -3:
+            await asyncio.sleep(0.01)
+    detector.player = player
+    await goal_says(control_server, "waiting for the player to come closer to more ore", seconds=30)
+    await control_server.wait_for("turtle 7.*idle", seconds=30)
+    assert (-10, 37, -5) in left(turtle, DIAMOND)
+    assert turtle.position == HOME
+    jobs = (await control_server.turtles("jobs")).text
+    assert "cancelled" not in jobs
+    assert "failed" not in jobs
+
+    turtle.seconds_per_command = 0
+    detector.player = 8, 8
+    await goal_says(control_server, "done at", seconds=40)
+    assert left(turtle, DIAMOND) == IN_THE_WALL
 
 
 async def is_refused(control_server: ControlServer, action: str) -> bool:

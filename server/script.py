@@ -183,6 +183,11 @@ class Turtle:
         """Whether the turtle may go to a place now, by where the player is. A call that needs one that isn't waits."""
         return self._turtle.is_in_reach(place)
 
+    def is_near_player(self, place: Place) -> bool:
+        """Whether a place is close enough to the player to work there. A turtle that is farther out may come closer, but
+        not go back, so a script asks this about its home too."""
+        return self._turtle.is_near_player(place)
+
     def must_carry(self, tool: str) -> None:
         """Raises NoTool unless it carries such a tool, such as a "pickaxe". A goal that does gives it no job then."""
         if not self._turtle.carries(tool):

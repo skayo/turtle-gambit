@@ -132,12 +132,17 @@ class CurrentRules:
 
         One that is too far from the player may still go anywhere that is no farther, so that it gets back.
         """
+        if self.is_near_player(place) or (near := self._near) is None:
+            return True
+        return _apart(chunk_of(place), near[0]) <= _apart(chunk_of(here), near[0])
+
+    def is_near_player(self, place: Place) -> bool:
+        """Whether a place is in a chunk that turtles stay in, wherever a turtle stands."""
         self.now()
         if (near := self._near) is None:
             return True
         middle, chunks = near
-        away = _apart(chunk_of(place), middle)
-        return away <= chunks or away <= _apart(chunk_of(here), middle)
+        return _apart(chunk_of(place), middle) <= chunks
 
     def _near_now(self) -> tuple[Chunk, int] | None:
         if self._rules.stay_near is None or self._player is None:

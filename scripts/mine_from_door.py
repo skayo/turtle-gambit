@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from functools import cache
 from heapq import heappop, heappush
-from itertools import pairwise
+from itertools import pairwise, product
 from typing import NamedTuple
 
 from scripts.dig_step import DIG, dig_step
@@ -14,7 +14,8 @@ from scripts.turn_to import turn_to
 from server import base
 from server.base import Door, Mine
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
-from server.messages import AHEAD, Block, Box, Place, is_in, written
+from server.goals import Waiting
+from server.messages import AHEAD, Block, Box, Chunk, Place, chunk_of, is_in, written
 from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
 from server.way import Step, around, distance, what_could_run_in
 
@@ -26,12 +27,15 @@ UP_AND_DOWN = SCAN_REACH
 # So many places does a search for a way find from its start before it also goes on from its goal.
 MANY = 100
 
+# So many seconds later does a goal look again whether the player has come closer to ore that is too far away.
+LOOKS_AGAIN = 10.0
+
 # What a turtle without a pickaxe may not dig, which is all that turtles of one goal can differ in here.
 ROCK = Block("minecraft:stone", tags={"minecraft:mineable/pickaxe": True})
 
 # What `doors_with_ore` found out, for each other turtle that the same goal is asked about right after. The control
 # server loads a goal anew before it asks, and this file with it, so nothing in here gets old. It never says where to dig.
-_has_ore: dict[tuple[Mine, Door, tuple[str, ...], bool], bool] = {}
+_has_ore: dict[tuple[Mine, Door, tuple[str, ...], bool, frozenset[Chunk]], bool] = {}
 
 FALLING = ("#c:gravels", "#c:sands")
 # A block shows what is behind it if it can hold water, since only one that doesn't fill its place can. So do these.
@@ -52,10 +56,12 @@ SEEN_PAST = {
 def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...] = ()) -> str | None:
     """Digs these kinds of ore out of the rock behind a door of a mine, or all kinds that the map knows there. Its
     tunnels stay open. It leaves what is nearer to another door, and what shows in a room, and tells what else stays.
+    It goes only as far as it may from the player right now.
     """
     share = share_behind(turtle, (x, y, z))
     _come_out(turtle, share)
-    way = _way_past(share, set(filter(share.may_enter, _ores_of(turtle, share, ores))))
+    near = _within(share, _chunks_near_player(turtle, share.door))
+    way = _way_past(near, set(filter(near.may_enter, _ores_of(turtle, share, ores))))
     if way.turns:
         go_to(turtle, *share.door.place, look=False, dig=True)
         _dig(turtle, share.door, way)
@@ -63,20 +69,33 @@ def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...]
 
 
 def doors_with_ore(turtle: Turtle, mine: Mine, ores: tuple[str, ...] = ()) -> Iterator[Door]:
-    """The doors behind which the map shows any of these ores that a turtle could get to, its own doors first."""
+    """The doors behind which the map shows any of these ores that a turtle could get to, its own doors first.
+
+    After those, it raises Waiting if there are more that only the distance from the player keeps it from.
+    """
     xs, ys, zs = zip(*(corner for door in mine.doors for corner in _reach_of(door)), strict=True)
     ores_of: defaultdict[Door, list[Place]] = defaultdict(list)
     for ore in turtle.map.ores((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)), ores or None):
         ores_of[mine.door_of(ore)].append(ore)
     seen, lets_through = cache(turtle.map.at), dict[Place, bool | None]()
+
+    def has_ore(door: Door, chunks: frozenset[Chunk]) -> bool:
+        asked = mine, door, ores, turtle.may_dig(ROCK), chunks
+        if asked not in _has_ore:
+            share = _share_of(turtle, mine, door, seen, lets_through)
+            _has_ore[asked] = _can_get_to_any(_within(share, chunks), ores_of[door])
+        return _has_ore[asked]
+
+    has_more = False
     for door in mine.doors_of(turtle.home.place):
         if door not in ores_of:
             continue
-        asked = mine, door, ores, turtle.may_dig(ROCK)
-        if asked not in _has_ore:
-            _has_ore[asked] = _can_get_to_any(_share_of(turtle, mine, door, seen, lets_through), ores_of[door])
-        if _has_ore[asked]:
+        if has_ore(door, _chunks_near_player(turtle, door)):
             yield door
+        else:
+            has_more = has_more or has_ore(door, _chunks_around(door))
+    if has_more:
+        raise Waiting("for the player to come closer to more ore", seconds=LOOKS_AGAIN)
 
 
 class Share(NamedTuple):
@@ -202,6 +221,30 @@ def _reach_of(door: Door, margin: int = 0) -> Box:
 def _looked_at_from(door: Door) -> Box:
     """What lies right outside of its reach can run or fall in too, or be a room that something stands in."""
     return _reach_of(door, margin=2)
+
+
+def _chunks_around(door: Door) -> frozenset[Chunk]:
+    """Every chunk that a turtle digs in from a door."""
+    (x1, z1), (x2, z2) = map(chunk_of, _reach_of(door))
+    return frozenset(product(range(x1, x2 + 1), range(z1, z2 + 1)))
+
+
+def _chunks_near_player(turtle: Turtle, door: Door) -> frozenset[Chunk]:
+    """Those of them that are close enough to the player right now, or none if the door or the turtle's home isn't."""
+    if not (turtle.is_near_player(door.place) and turtle.is_near_player(turtle.home.place)):
+        return frozenset()
+    return frozenset((x, z) for x, z in _chunks_around(door) if turtle.is_near_player((16 * x, 0, 16 * z)))
+
+
+def _within(share: Share, chunks: frozenset[Chunk]) -> Share:
+    """The same share, where a turtle may only go in some chunks. What would run or fall in stays the same."""
+    if chunks == _chunks_around(share.door):
+        return share
+
+    def may_enter(place: Place) -> bool:
+        return chunk_of(place) in chunks and share.may_enter(place)
+
+    return share._replace(may_enter=may_enter)
 
 
 def _is_dug_from(mine: Mine, door: Door, place: Place) -> bool:
@@ -334,10 +377,13 @@ def _dig(turtle: Turtle, door: Door, way: Way) -> None:
             here = trail[-1]
             if left.get(here):
                 place = left[here].pop()
+                # The player can have moved since the way was found. Past the edge, the turtle only goes back.
+                if not turtle.is_near_player(place):
+                    continue
                 with suppress(CannotDig):
                     _go_into(turtle, place)
                     trail.append(place)
-                    for ore in way.beside.get(place, []):
+                    for ore in filter(turtle.is_near_player, way.beside.get(place, [])):
                         _dig_out(turtle, ore)
             elif len(trail) > 1:
                 _go_back(turtle, trail)
