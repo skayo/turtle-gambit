@@ -3,11 +3,20 @@
 One agent, the orchestrator, works through a plan in rounds, and gives each task to a subagent that commands only the turtles named in its brief.
 Goals and scripts do the work in between, so no agent runs while turtles are busy.
 
-A person starts the loop, with the place of the plan at the end of the line:
+## When to run it
 
-```
-/loop Read docs/orchestrate.md, and run one round of it for the plan at PLAN
-```
+This loop is the default for work in the game that takes more than one job, such as a building, a new group of turtles, or a list of things to make.
+Whoever asks for such work has asked for the loop, so write the plan and start it.
+What one goal or one command does, such as sending a turtle home, needs no loop, and `docs/jobs.md` is enough for it.
+
+1. **Look for a loop that runs already**, in the ledger and among the other sessions.
+   If there is one, hand it your tasks, since the fleet has one orchestrator and one ledger.
+2. **Write the plan**, or add your tasks to the one there is.
+3. **Start the loop** with this line, which a person can type too, and with the place of the plan at its end:
+
+   ```
+   /loop Read docs/orchestrate.md, and run one round of it for the plan at PLAN
+   ```
 
 ## The plan and the ledger
 
