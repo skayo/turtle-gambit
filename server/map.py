@@ -127,7 +127,18 @@ class Map:
         """
         (x1, y1, z1), (x2, y2, z2) = low, high
         places = product(range(x1, x2 + 1), range(y1, y2 + 1), range(z1, z2 + 1))
-        return {place: block for place in places if (block := self.at(place)) is not None}
+        # A job can keep all this for an hour, so places that hold the same share one block.
+        blocks: dict[int, Block] = {}
+        read: dict[Place, Block] = {}
+        for place in places:
+            if (found := self._seen.get(place)) is None:
+                continue
+            kind = found[0]
+            if id(kind) not in blocks:
+                name, state = kind
+                blocks[id(kind)] = Block(name, state.copy(), self._tags[name].copy())
+            read[place] = blocks[id(kind)]
+        return read
 
     def ores(self, low: Place, high: Place, kinds: Collection[str] | None = None) -> list[Place]:
         """Every place between two corners, themselves included, where a turtle last saw ore.

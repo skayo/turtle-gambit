@@ -117,6 +117,14 @@ def test_whoever_reads_the_map_cannot_change_it(map: Map):
     assert map.is_open((0, 0, 0)) is False
 
 
+def test_places_that_hold_the_same_share_one_block_when_read_together(map: Map):
+    stones = {(x, 0, 0): STONE for x in range(3)}
+    map.see_all({**stones, (3, 0, 0): DIRT})
+    read = map.between((0, 0, 0), (4, 0, 0))
+    assert read == {**stones, (3, 0, 0): DIRT}
+    assert len({id(block) for block in read.values()}) == 2
+
+
 def test_new_tags_hold_for_blocks_seen_before(map: Map, path: Path):
     map.see((0, 0, 0), STONE)
     map.learn_tags({STONE.name: {"minecraft:replaceable": True}})
