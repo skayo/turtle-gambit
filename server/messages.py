@@ -1,4 +1,4 @@
-from collections.abc import Container, Iterator
+from collections.abc import Collection, Iterator
 from itertools import product
 from typing import Any, Literal
 
@@ -102,7 +102,7 @@ class Block(Struct, frozen=True):
     @property
     def is_fluid(self) -> bool:
         """Whether it is a fluid. Those of mods have no tag that says so, but all keep their level and nothing else."""
-        return self.state.keys() == {"level"} and not self.is_listed(HAS_A_LEVEL)
+        return len(self.state) == 1 and "level" in self.state and not self.is_listed(HAS_A_LEVEL)
 
     @property
     def is_harmful_fluid(self) -> bool:
@@ -129,9 +129,10 @@ class Block(Struct, frozen=True):
     def is_ore(self) -> bool:
         return any(tag == "c:ores" or tag.startswith("c:ores/") for tag in self.tags)
 
-    def is_listed(self, names: Container[str]) -> bool:
+    def is_listed(self, names: Collection[str]) -> bool:
         """Whether the list has its name or one of its tags, which starts with # there."""
-        return self.name in names or any(f"#{tag}" in names for tag in self.tags)
+        # A list is short, and many a block has 30 tags.
+        return self.name in names or any(name[1:] in self.tags for name in names if name[0] == "#")
 
 
 AIR = Block("minecraft:air", tags={"minecraft:replaceable": True})
@@ -144,7 +145,9 @@ def chunk_of(place: Place) -> Chunk:
 
 
 def is_in(place: Place, box: Box) -> bool:
-    return all(min(corner, other) <= at <= max(corner, other) for at, corner, other in zip(place, *box, strict=True))
+    # Written out, since a search asks this for every place.
+    (x, y, z), ((x1, y1, z1), (x2, y2, z2)) = place, box
+    return (x1 <= x <= x2 or x2 <= x <= x1) and (y1 <= y <= y2 or y2 <= y <= y1) and (z1 <= z <= z2 or z2 <= z <= z1)
 
 
 def written(place: Place) -> str:

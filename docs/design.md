@@ -168,6 +168,9 @@ Each job's script has a thread of its own, so one that never returns holds up no
 
 - **State**: each turtle's position, facing, home, fuel, inventory, what it carries on its sides, what it has done in total, and its jobs.
 - **The map**: every block any turtle has seen, as it was when last seen, with its state, such as which way a furnace faces.
+  The control server also holds all of it in memory, since a search for a way asks about tens of thousands of places.
+  A million places take about 300 MB, and one or two more seconds at each start.
+  So a running control server doesn't notice when another program changes the map in the database.
   Where a turtle is, it holds what stays there once the turtle has moved on, which is water in the sea and open air elsewhere.
   What is in a Botany Pot stays in the pot's state when a later look or scan shows only the pot, until another block is there.
   A pot without `soil` and `seed` in its state is one that no turtle has looked into, and `null` there means that it has none.

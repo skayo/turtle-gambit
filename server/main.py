@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import signal
+import sys
 
 from aiohttp import web
 
@@ -18,9 +19,14 @@ from server.store import Store
 
 log = logging.getLogger(__name__)
 
+# So long does a thread wait for its turn while another one computes, in seconds. The event loop gives its turn away at
+# each row that it reads from the database, and with Python's 5 ms, every turtle would wait along.
+TURN = 0.0005
+
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    sys.setswitchinterval(TURN)
     asyncio.run(serve(config.load()))
 
 

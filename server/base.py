@@ -178,4 +178,5 @@ def mine_around(*places: Place) -> Mine:
 
 def _squared(one: Place, other: Place) -> int:
     """How far apart two places are in a straight line, squared."""
-    return sum((a - b) ** 2 for a, b in zip(one, other, strict=True))
+    (x1, y1, z1), (x2, y2, z2) = one, other
+    return (x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z2) ** 2

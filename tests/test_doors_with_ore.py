@@ -1,8 +1,6 @@
 """Which doors of a mine the goal `mine_from_doors` names, and how little of the map it reads to find out."""
 
-import contextlib
 import random
-import sqlite3
 from collections.abc import Callable, Collection, Mapping
 from itertools import count, takewhile
 from pathlib import Path
@@ -60,6 +58,10 @@ class CountingMap(Map):
         found = super().ores(low, high, kinds)
         self.read += len(found)
         return found
+
+    def forget(self, *places: Place) -> None:
+        for place in places:
+            del self._seen[place]
 
 
 @pytest.fixture
@@ -119,11 +121,6 @@ def flooded(blocks: Mapping[Place, Block], holes: set[Place]) -> set[Place]:
     return wet
 
 
-def forget(home: Path, *places: Place) -> None:
-    with contextlib.closing(sqlite3.connect(home / "turtles.db", autocommit=True)) as db:
-        db.executemany("DELETE FROM map WHERE x = ? AND y = ? AND z = ?", places)
-
-
 def gravel_above(blocks: Mapping[Place, Block], place: Place) -> set[Place]:
     x, y, z = place
     return set(takewhile(lambda above: blocks.get(above) == GRAVEL, ((x, up, z) for up in count(y + 1))))
@@ -175,7 +172,7 @@ def test_a_turtle_digs_nothing_beside_a_place_that_nobody_saw(
     map.see(ore, DIAMOND)
     assert named(turtle) == [(0, 41, -1)]
     x, y, z = (a + b for a, b in zip(ore, side, strict=True))
-    forget(tmp_path, (x, y, z))
+    map.forget((x, y, z))
     assert named(turtle) == []
     # A turtle that goes past can see it, and so can a scan.
     map.see((x, y, z), STONE)
@@ -193,7 +190,7 @@ def test_a_turtle_opens_no_cave_with_a_pool_several_blocks_away(
     pool = 10, 37, -8
     map.see(pool, fluid or STONE)
     if fluid is None:
-        forget(tmp_path, pool)
+        map.forget(pool)
     assert named(turtle) == []
 
 
@@ -247,7 +244,7 @@ def test_a_turtle_digs_ore_from_under_a_column(
     x, y, z = ore
     map.see_all({(x, y + up, z): falling for up in range(1, height + 1)} | {ore: DIAMOND})
     map.see_all({place: block for place, block in beside.items() if block})
-    forget(tmp_path, *(place for place, block in beside.items() if not block))
+    map.forget(*(place for place, block in beside.items() if not block))
     assert named(turtle) == ([(0, 41, -1)] if is_named else [])
     share = share_behind(turtle, (0, 41, -1))
     assert share.may_enter(ore) is is_named

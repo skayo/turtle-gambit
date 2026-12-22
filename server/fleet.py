@@ -28,7 +28,6 @@ from server.messages import (
     Side,
     chunk_of,
     failure_in,
-    is_in,
     written,
 )
 from server.permissions import Permissions
@@ -494,7 +493,7 @@ class Turtle:
 
     def leaves_alone(self, place: Place) -> bool:
         """Whether the config file says that no turtle touches anything there."""
-        return any(is_in(place, box) for box in self._rules.now().leave_alone)
+        return self._rules.leaves_alone(place)
 
     def may_enter(self, place: Place) -> bool:
         """Whether the turtle leaves no such place alone by going there, or stands in one already and has to get out."""

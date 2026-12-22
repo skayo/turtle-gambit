@@ -318,10 +318,14 @@ async def test_a_farm_goes_around_again_once_the_trees_had_time_to_grow(
     assert feller.blocks == {first: SAPLING, second: SAPLING}
 
     feller.blocks = {first: SAPLING} | birch(*second)
-    control_server.let_minutes_pass(9)
+    await feller.leave()
+    await control_server.restart_minutes_later(9)
+    await feller.connect()
     await asyncio.sleep(2)
     await goal_says(control_server, "1 job done, waiting for the trees to grow")
-    control_server.let_minutes_pass(1)
+    await feller.leave()
+    await control_server.restart_minutes_later(1)
+    await feller.connect()
     await goal_says(control_server, "2 jobs done, waiting for the trees to grow")
     assert feller.blocks == {first: SAPLING, second: SAPLING}
 

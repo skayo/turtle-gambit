@@ -421,7 +421,10 @@ async def test_no_script_pours_lava_where_a_wall_is_gone_since_the_last_look(
     turtle.slots[0] = {"name": "minecraft:lava_bucket", "count": 1}
     turtle.blocks = {**CLOSED}
     await look_from_inside()
-    control_server.let_minutes_pass(1)
+    await turtle.leave()
+    await control_server.restart_minutes_later(1)
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
     del turtle.blocks[1, 63, 0]
     refused = await pour()
     assert (0, 63, 0) not in turtle.blocks

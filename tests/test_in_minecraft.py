@@ -446,7 +446,7 @@ async def test_a_tree_farm_goes_on_whatever_cuts_it_off_and_stores_every_log(
 
     grow(20)  # the other one cannot grow as long as there are saplings to its north
     grown += logs()
-    control_server.let_minutes_pass(10)
+    await control_server.restart_minutes_later(10)
     await goal_says(control_server, "2 jobs done, waiting for the trees to grow", seconds=120)
     assert logs() == 0
     assert are_planted()

@@ -200,12 +200,10 @@ def _lets_through(block: Block) -> bool:
     return block.is_open or block.is_turtle or "minecraft:rails" in block.tags or block.name in WASHED_AWAY
 
 
-def around(place: Place) -> Iterator[Place]:
+def around(place: Place) -> tuple[Place, ...]:
+    """The places above, below, to the north, to the east, to the south, and to the west."""
     x, y, z = place
-    yield x, y + 1, z
-    yield x, y - 1, z
-    for ahead_x, _, ahead_z in AHEAD.values():
-        yield x + ahead_x, y, z + ahead_z
+    return (x, y + 1, z), (x, y - 1, z), (x, y, z - 1), (x + 1, y, z), (x, y, z + 1), (x - 1, y, z)
 
 
 def distance(a: Place, b: Place) -> int:

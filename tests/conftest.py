@@ -130,8 +130,17 @@ class ControlServer:
             page.everything = await page.read()
             yield page
 
+    async def restart_minutes_later(self, minutes: int) -> None:
+        """Turtles have to connect again after this."""
+        await self.stop()
+        self.let_minutes_pass(minutes)
+        await self.start()
+
     def let_minutes_pass(self, minutes: int) -> None:
-        """Makes what it remembers of the map, the jobs, and the storage that much older."""
+        """Makes what the database holds of the map, the jobs, and the storage that much older.
+
+        What a running server has in memory of the map stays as old as it was.
+        """
         with contextlib.closing(sqlite3.connect(self.home / "turtles.db", autocommit=True)) as db:
             db.execute("UPDATE map SET seen = seen - ?", (60 * minutes,))
             db.execute("UPDATE jobs SET started = started - ?1, ended = ended - ?1", (60 * minutes,))

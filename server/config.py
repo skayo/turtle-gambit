@@ -1,14 +1,20 @@
 import logging
 import os
+import time
 import tomllib
+from functools import cache, partial
+from math import inf
 from pathlib import Path
 from typing import Annotated
 
 from msgspec import Meta, Struct, ValidationError, convert
 
-from server.messages import Area, Box
+from server.messages import Area, Box, Chunk, Place, chunk_of, is_in
 
 log = logging.getLogger(__name__)
+
+# So soon does a change to the config file count, in seconds.
+LOOK_LASTS = 0.01
 
 EXAMPLE = """\
 address = "https://turtles.example.com"
@@ -66,19 +72,39 @@ class CurrentRules:
 
     def __init__(self, rules: Rules):
         self._rules = rules
+        self._left_alone = cache(partial(_boxes_in, rules.leave_alone))
+        """The places to leave alone that reach into a chunk."""
         self._read: int | None = None
         """When the file had last been changed as it was read."""
+        self._looked = -inf
 
     def now(self) -> Rules:
-        # A look at the time costs less than a microsecond, and a search for a way asks thousands of times.
-        changed = _last_change()
-        if changed != self._read:
-            self._read = changed
-            try:
-                self._rules = load()
-            except ConfigWrong as wrong:
-                log.warning("%s", wrong)
+        # A search for a way asks tens of thousands of times, and at every look Python lets the other threads run.
+        if time.monotonic() - self._looked > LOOK_LASTS:
+            self._looked = time.monotonic()
+            changed = _last_change()
+            if changed != self._read:
+                self._read = changed
+                try:
+                    self._rules = load()
+                except ConfigWrong as wrong:
+                    log.warning("%s", wrong)
+                self._left_alone = cache(partial(_boxes_in, self._rules.leave_alone))
         return self._rules
+
+    def leaves_alone(self, place: Place) -> bool:
+        """Whether a place is one that no turtle touches anything at."""
+        self.now()
+        return any(is_in(place, box) for box in self._left_alone(chunk_of(place)))
+
+
+def _boxes_in(boxes: tuple[Box, ...], chunk: Chunk) -> list[Box]:
+    west, north = 16 * chunk[0], 16 * chunk[1]
+    return [
+        ((x1, y1, z1), (x2, y2, z2))
+        for (x1, y1, z1), (x2, y2, z2) in boxes
+        if min(x1, x2) <= west + 15 and west <= max(x1, x2) and min(z1, z2) <= north + 15 and north <= max(z1, z2)
+    ]
 
 
 def _last_change() -> int:

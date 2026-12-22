@@ -2,7 +2,9 @@ import sqlite3
 import threading
 import time
 from collections.abc import Collection, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from itertools import product
 from math import prod
 from pathlib import Path
 from typing import Any
@@ -57,8 +59,16 @@ IN_A_POT = ("soil", "seed", "grown")
 LONGEST_WAIT = 30.0
 
 
+type _Kind = tuple[str, dict[str, Any]]
+"""The name of a block and its state, which all the places share that hold the same."""
+
+
 class Map:
-    """The block at every place a turtle has seen, as it was when last seen."""
+    """The block at every place a turtle has seen, as it was when last seen.
+
+    The database keeps it, and all of it is in memory too. A search for a way asks about tens of thousands of places, and
+    with a query for each, Python would let every other busy thread run in between.
+    """
 
     def __init__(self, path: Path, feed: Feed):
         self._path = path
@@ -72,6 +82,15 @@ class Map:
         self._tags: dict[str, dict[str, bool]] = {
             name: msgspec.json.decode(tags) for name, tags in self._db.execute("SELECT name, tags FROM blocks")
         }
+        # A job can be interrupted anywhere, even between a change to the database and the same one in memory. Nothing
+        # interrupts this thread, so it does all the writing.
+        self._writer = ThreadPoolExecutor(1, "map")
+        self._kinds: dict[tuple[str, str], _Kind] = {}
+        """By the name, and the state in JSON."""
+        self._seen: dict[Place, tuple[_Kind, float]] = {
+            (x, y, z): (self._kind(name, state), seen)
+            for x, y, z, name, state, seen in self._db.execute("SELECT x, y, z, block, state, seen FROM map")
+        }
         self._looked_into: dict[Place, float] = {}
 
     def at(self, place: Place, since: float = 0) -> Block | None:
@@ -81,14 +100,11 @@ class Map:
 
     def sight(self, place: Place) -> tuple[Block, float] | None:
         """The block there with the time when a turtle last saw it, or None where none has looked."""
-        with self._lock:
-            row = self._db.execute(
-                "SELECT block, state, seen FROM map WHERE x = ? AND y = ? AND z = ?", place
-            ).fetchone()
-        if row is None:
+        found = self._seen.get(place)
+        if found is None:
             return None
-        name, state, seen = row
-        return Block(name, msgspec.json.decode(state), self._tags[name]), seen
+        (name, state), seen = found
+        return Block(name, state.copy(), self._tags[name].copy()), seen
 
     def is_open(self, place: Place, blocks_since: float = 0) -> bool | None:
         """Whether a turtle can move there, or None where no turtle has looked.
@@ -105,15 +121,9 @@ class Map:
 
     def between(self, low: Place, high: Place) -> dict[Place, Block]:
         """The block at every place between two corners, themselves included, where a turtle has looked."""
-        with self._lock:
-            # All rows at once, since a goal that takes too long is interrupted anywhere. A read that stops halfway stays
-            # open, and SQLite then refuses every write of this connection as "locked" once another one has written.
-            rows = self._db.execute(
-                f"SELECT x, y, z, block, state FROM map WHERE {BETWEEN}", _bounds(low, high)
-            ).fetchall()
-            return {
-                (x, y, z): Block(name, msgspec.json.decode(state), self._tags[name]) for x, y, z, name, state in rows
-            }
+        (x1, y1, z1), (x2, y2, z2) = low, high
+        places = product(range(x1, x2 + 1), range(y1, y2 + 1), range(z1, z2 + 1))
+        return {place: block for place in places if (block := self.at(place)) is not None}
 
     def ores(self, low: Place, high: Place, kinds: Collection[str] | None = None) -> list[Place]:
         """Every place between two corners, themselves included, where a turtle last saw ore.
@@ -122,10 +132,13 @@ class Map:
         """
         with self._lock:
             names = [name for name, tags in self._tags.items() if _is_ore(Block(name, tags=tags), kinds)]
-            return self._db.execute(
-                f"SELECT x, y, z FROM map WHERE {BETWEEN} AND block IN ({', '.join('?' * len(names))})",
+            # In one row, since Python lets the other threads run before each.
+            [(places,)] = self._db.execute(
+                "SELECT json_group_array(json_array(x, y, z)) FROM map "
+                f"WHERE {BETWEEN} AND block IN ({', '.join('?' * len(names))})",
                 (*_bounds(low, high), *names),
-            ).fetchall()
+            )
+        return msgspec.json.decode(places, type=list[Place])
 
     def kinds_of_ore(self) -> set[str]:
         """Every kind that turtles have met, such as "diamond", which is the same in stone and in deepslate."""
@@ -196,13 +209,12 @@ class Map:
 
     def tags_of(self, name: str) -> dict[str, bool] | None:
         """The tags of every block with this name, or None if no turtle has met one."""
-        return self._tags.get(name)
+        tags = self._tags.get(name)
+        return None if tags is None else tags.copy()
 
     def learn_tags(self, tags: Mapping[str, dict[str, bool]]) -> None:
         """Keeps the tags that every block with each of these names has."""
-        with self._lock:
-            for name, its_tags in tags.items():
-                self._learn_tags(name, its_tags)
+        self._writer.submit(self._write, {}, tags).result()
 
     def see(self, place: Place, block: Block) -> None:
         self.see_all({place: block})
@@ -214,17 +226,7 @@ class Map:
             place: self._with_what_was_in_it(place, block, now) if block.is_botany_pot else block
             for place, block in blocks.items()
         }
-        rows = [(*place, block.name, _encode(block.state), now) for place, block in blocks.items()]
-        with self._lock:
-            for block in blocks.values():
-                self._learn_tags(block.name, block.tags)
-            # One statement for all rows. With one for each, Python lets the other threads run in between, and while
-            # they are busy, a scan keeps everyone else from writing for more than a minute.
-            self._db.execute(
-                "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) "
-                "SELECT value->>0, value->>1, value->>2, value->>3, value->>4, value->>5 FROM json_each(?)",
-                (_encode(rows),),
-            )
+        self._writer.submit(self._write, blocks, {block.name: block.tags for block in blocks.values()}, now).result()
         for place, block in blocks.items():
             self._feed.block_seen(place, block)
 
@@ -275,11 +277,32 @@ class Map:
         known = {key: before.state[key] for key in IN_A_POT if key in before.state}
         return msgspec.structs.replace(pot, state=pot.state | known)
 
-    def _learn_tags(self, name: str, tags: dict[str, bool]) -> None:
-        known = self._tags.get(name)
-        if known is not tags and known != tags:
-            self._db.execute("INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (name, _encode(tags)))
-            self._tags[name] = tags
+    def _write(self, blocks: Mapping[Place, Block], tags: Mapping[str, dict[str, bool]], now: float = 0) -> None:
+        """Changes the database and then the memory. What the database refuses changes neither."""
+        rows = [(*place, block.name, _encode(block.state), now) for place, block in blocks.items()]
+        seen = {(x, y, z): (self._kind(name, state), now) for x, y, z, name, state, _ in rows}
+        with self._lock:
+            for name, its_tags in tags.items():
+                if self._tags.get(name) != its_tags:
+                    self._db.execute(
+                        "INSERT OR REPLACE INTO blocks (name, tags) VALUES (?, ?)", (name, _encode(its_tags))
+                    )
+                    self._tags[name] = its_tags.copy()
+            if not rows:
+                return
+            # One statement for all rows. With one for each, Python lets the other threads run in between, and while
+            # they are busy, a scan keeps everyone else from writing for more than a minute.
+            self._db.execute(
+                "INSERT OR REPLACE INTO map (x, y, z, block, state, seen) "
+                "SELECT value->>0, value->>1, value->>2, value->>3, value->>4, value->>5 FROM json_each(?)",
+                (_encode(rows),),
+            )
+            self._seen |= seen
+
+    def _kind(self, name: str, state: str) -> _Kind:
+        if (name, state) not in self._kinds:
+            self._kinds[name, state] = name, msgspec.json.decode(state)
+        return self._kinds[name, state]
 
 
 def _bounds(low: Place, high: Place) -> tuple[int, ...]:
