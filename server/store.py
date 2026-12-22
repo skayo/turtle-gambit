@@ -65,6 +65,17 @@ CREATE TABLE IF NOT EXISTS stocks (
     turtle INTEGER NOT NULL,
     counted REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    preview TEXT NOT NULL,
+    name TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    turtle INTEGER,
+    verdict TEXT,
+    note TEXT NOT NULL,
+    given REAL NOT NULL,
+    heard INTEGER NOT NULL DEFAULT 0
+);
 """
 
 # In seconds. Of all the counts of the storage in such a span, the last one is kept.
@@ -196,8 +207,30 @@ class Stock(Struct):
     counted: float
 
 
+type Verdict = Literal["accept", "decline", "retry"]
+
+
+class Answer(Struct):
+    """What a person said on the page about a job or a goal that is only shown."""
+
+    id: int
+    preview: str
+    """The ID of what the map showed."""
+    name: str
+    """The script or the goal."""
+    arguments: dict[str, Any]
+    turtle: int | None
+    """The one that would do the job, or None for a goal."""
+    verdict: Verdict | None
+    """None for a note alone, which leaves the verdict open."""
+    note: str
+    given: float
+    heard: bool = False
+    """Whether `turtles answers` has printed it."""
+
+
 class Store:
-    """The state of every turtle, its jobs, the goals, the storage, and the log of every command and its result."""
+    """The state of every turtle, its jobs, the goals, the storage, the answers, and the log of every command."""
 
     def __init__(self, path: Path, feed: Feed):
         self._feed = feed
@@ -369,6 +402,43 @@ class Store:
     def stock_at(self, time: float) -> Stock | None:
         """The last count before that time, or the first one ever if there was none yet."""
         return self._stock("WHERE counted <= ? ORDER BY counted DESC", time) or self._stock("ORDER BY counted")
+
+    def add_answer(self, answer: Answer) -> None:
+        """Keeps an answer, and gives it its ID."""
+        cursor = self._db.execute(
+            "INSERT INTO answers (preview, name, arguments, turtle, verdict, note, given) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                answer.preview,
+                answer.name,
+                _encode(answer.arguments),
+                answer.turtle,
+                answer.verdict,
+                answer.note,
+                answer.given,
+            ),
+        )
+        assert cursor.lastrowid is not None
+        answer.id = cursor.lastrowid
+        self._feed.previews_changed()
+
+    def mark_heard(self, answer: int) -> None:
+        self._db.execute("UPDATE answers SET heard = 1 WHERE id = ?", (answer,))
+        self._feed.previews_changed()
+
+    def unheard_answers(self) -> list[Answer]:
+        return self._answers("WHERE NOT heard ORDER BY id")
+
+    def answers_to(self, previews: list[str]) -> list[Answer]:
+        return self._answers(f"WHERE preview IN ({', '.join('?' * len(previews))}) ORDER BY id", *previews)
+
+    def _answers(self, which: str, *values: str) -> list[Answer]:
+        rows = self._db.execute(
+            f"SELECT id, preview, name, arguments, turtle, verdict, note, given, heard FROM answers {which}", values
+        )
+        return [
+            Answer(id, preview, name, msgspec.json.decode(arguments), *rest, heard=bool(heard))
+            for id, preview, name, arguments, *rest, heard in rows
+        ]
 
     def _stock(self, which: str, *values: float) -> Stock | None:
         rows = self._db.execute(f"SELECT counts, room, turtle, counted FROM stocks {which} LIMIT 1", values)

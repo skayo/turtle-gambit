@@ -183,18 +183,18 @@ async def test_a_job_is_shown_without_starting_until_it_is_started(control_serve
         shown = await control_server.turtles("run", 7, "renovate", 4, "--preview")
         assert shown.text == (
             "the map shows what renovate would do on turtle 7, between 1 1 -2 and 7 9 9\n"
-            "The same line without --preview starts it, and `turtles hide 7` takes it off the map."
+            "The same line without --preview starts it, and `turtles hide 7` takes it off the map.\n"
+            "`turtles answers 7 --wait` waits until a person answers it on the page."
         )
-        assert await page.wait_for_previews("not started") == [
-            {"id": "not started 1", "name": "renovate", "arguments": {"x": 4}, "turtle": 7, "stage": "not started"}
-            | RENOVATED
-        ]
+        [not_started] = await page.wait_for_previews("not started")
+        about = {"name": "renovate", "arguments": {"x": 4}, "turtle": 7, "stage": "not started"}
+        assert not_started == {"id": not_started["id"]} | about | RENOVATED
         assert len(turtle.seen) == commands
         assert (await control_server.turtles("jobs")).text == ""
 
         # Other work leaves it there.
         await control_server.turtles("run", 7, "level", 60, "--wait")
-        assert [preview["id"] for preview in await page.wait_for_previews("not started")] == ["not started 1"]
+        assert await page.wait_for_previews("not started") == [not_started]
 
         await control_server.turtles("run", 7, "renovate", 3)
         [started] = await page.wait_for_previews("under way")
@@ -206,7 +206,7 @@ async def test_a_turtle_has_one_job_at_a_time_that_is_only_shown(control_server:
         await control_server.turtles("run", 7, "renovate", x, "--preview")
     async with control_server.open_page() as page:
         [shown] = page.previews
-        assert (shown["id"], shown["digs"]) == ("not started 2", [[[1, 5, -2], [2, 9, 3]]])
+        assert shown["digs"] == [[[1, 5, -2], [2, 9, 3]]]
 
 
 async def test_a_job_that_is_only_shown_can_be_taken_off_the_map(control_server: ControlServer, turtle: FakeTurtle):
@@ -296,7 +296,8 @@ async def test_a_goal_is_shown_without_being_set_until_it_is_set(control_server:
         shown = await control_server.turtles("goal", "levels", "[70,60]", "--preview")
         assert shown.text == (
             "the map shows what the goal levels would have the turtles do, between 0 60 -2 and 3 70 -1\n"
-            "The same line without --preview sets it, and `turtles hide levels` takes it off the map."
+            "The same line without --preview sets it, and `turtles hide levels` takes it off the map.\n"
+            "`turtles answers levels --wait` waits until a person answers it on the page."
         )
         [not_started] = await page.wait_for_previews("not started")
         assert (not_started["name"], not_started["turtle"]) == ("levels", None)

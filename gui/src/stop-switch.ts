@@ -1,7 +1,7 @@
 import type { Control, Turtle } from "./turtle.ts";
 import { effectOf, failureOf, labelOf } from "./words.ts";
 
-const IN_A_HURRY_MS = 500;
+export const IN_A_HURRY_MS = 500;
 
 /** The button that stops a turtle, and resumes it once it waits for a person. */
 export class StopSwitch {

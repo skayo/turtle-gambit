@@ -13,6 +13,8 @@ So there is nothing to simulate or rehearse first, and this page is all you need
 3. **Start it** for the turtles that should do it, as in `uv run turtles goal quarry hill "[26,22]" --turtles 7 8`.
    It says at once if something is wrong, such as a mine that does not exist.
    With `--preview` at the end of that line, the GUI's map only shows what would be dug, so that a person can check the place first.
+   They accept or decline it there, or ask for another try, and `uv run turtles answers --wait` waits for that and prints it.
+   "Asking a person with a preview" in `docs/orchestrate.md` says what to do about each answer.
 4. **Watch until every turtle has brought its first load home**, with `uv run turtles goals` and `uv run turtles show 7`.
    A turtle that needs help comes home first, and `turtles goals` says why.
 

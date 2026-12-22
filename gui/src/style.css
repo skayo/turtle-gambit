@@ -753,8 +753,13 @@ body {
   list-style: none;
 }
 
+/* Each one takes several lines, and the news below need some room too. */
 #planned {
   grid-template-columns: auto 1fr;
+  row-gap: calc(3 * var(--px));
+  max-height: 60vh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
 }
 
 :is(#turtles, #planned):empty {
@@ -824,6 +829,94 @@ body {
   background: #000;
   color: var(--bad);
   text-shadow: none;
+}
+
+#planned > li {
+  row-gap: var(--px);
+}
+
+/* Inside, since the list cuts off what's around it. */
+#planned :focus-visible {
+  outline-offset: calc(-1 * var(--px));
+}
+
+.note-line,
+.verdicts,
+.said,
+.notes {
+  grid-column: 1 / -1;
+}
+
+.note-line,
+.verdicts:not([hidden]) {
+  display: flex;
+  gap: var(--px);
+}
+
+.answer-button {
+  height: calc(11 * var(--px));
+  padding: 0 calc(3 * var(--px));
+  border: 0;
+  background: rgb(255 255 255 / 16%);
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.answer-button:hover {
+  background: rgb(255 255 255 / 34%);
+}
+
+.verdicts > * {
+  flex: 1;
+}
+
+.note {
+  flex: 1;
+  min-width: 0;
+  height: calc(11 * var(--px));
+  padding: 0 calc(2 * var(--px));
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+}
+
+.note::placeholder {
+  color: #aaa;
+}
+
+/* No wider than the list is without them, so that no button moves sideways. */
+.said,
+.notes {
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 0 calc(2 * var(--px));
+}
+
+.said {
+  color: #ffff55;
+}
+
+.notes {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #aaa;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+#lost-answer {
+  margin-bottom: calc(2 * var(--px));
+}
+
+:is(.said, .notes, #lost-answer):empty {
+  display: none;
 }
 
 /* A chest's screen, wide enough for a few hundred kinds of items. */

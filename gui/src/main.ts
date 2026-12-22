@@ -5,7 +5,7 @@ import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { keyList } from "./key-list.ts";
-import { askStorage, follow, send } from "./live.ts";
+import { askStorage, follow, send, sendAnswer } from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
 import { SeenWorld } from "./seen-world.ts";
@@ -77,7 +77,9 @@ const list = new TurtleList(
 );
 const planned = new PlannedList(
   document.getElementById("planned") as HTMLElement,
+  document.getElementById("lost-answer") as HTMLElement,
   (preview) => map.goToWork(preview),
+  sendAnswer,
 );
 const panel = new TurtlePanel(
   document.getElementById("panel") as HTMLElement,
@@ -147,6 +149,10 @@ function receive(update: Update): void {
       planned.show(work.notStarted);
       tooltip.refresh(); // the pointer can be on one that's gone
       showList();
+      break;
+    case "answers":
+      planned.hear(update.answers);
+      tooltip.refresh();
       break;
     case "turtle":
       map.turtleChanged(update.turtle);

@@ -1,4 +1,4 @@
-"""What a browser on this computer reaches: the GUI, everything it shows as it changes, and its stop button."""
+"""What a browser on this computer reaches: the GUI, everything it shows as it changes, and its buttons."""
 
 import asyncio
 import contextlib
@@ -12,6 +12,7 @@ from typing import Any
 import msgspec
 from aiohttp import web
 from aiohttp.typedefs import Handler
+from msgspec import Struct
 
 from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
@@ -19,8 +20,8 @@ from server.jobs import Jobs
 from server.messages import Block, Place
 from server.plan import checked
 from server.previews import Previews, Shown, without_lists
-from server.script import lacking
-from server.store import Choice, Goal, Job, LoggedCommand, Stock, Store
+from server.script import JobRefused, lacking
+from server.store import Answer, Choice, Goal, Job, LoggedCommand, Stock, Store, Verdict
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
@@ -32,6 +33,12 @@ COMMANDS_AT_FIRST = 5000  # what a mining turtle does in about 45 minutes
 NEWS_GOES_BACK = 24 * 3600.0
 SMALL_STEP = 60.0  # agents do most things in many jobs that take less than this
 LONGEST_REPORT = 200
+
+
+class GivenAnswer(Struct):
+    preview: str
+    verdict: Verdict | None = None
+    note: str = ""
 
 
 def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previews) -> web.Application:
@@ -71,14 +78,21 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
 
     async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
         shown: list[str] | None = None
+        answered: list[Answer] | None = None
 
         async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]], ended: dict[str, Any]) -> None:
-            nonlocal shown
+            nonlocal shown, answered
             news: dict[str, Any] = {"turtles": turtles, "blocks": blocks, "ended": ended}
             to_show = previews.all()
             if (ids := [preview.id for preview in to_show]) != shown:
                 shown = ids
                 news["previews"] = [preview.told() for preview in to_show]
+            if (answers := previews.answers()) != answered:
+                answered = answers
+                news["answers"] = [
+                    {"preview": answer.preview, "verdict": answer.verdict, "note": answer.note, "heard": answer.heard}
+                    for answer in answers
+                ]
             await socket.send_str(msgspec.json.encode(news).decode())
 
         # The page is gone once sending fails.
@@ -113,6 +127,16 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             "to_gather": lacking(needed, stock.counts if stock else {}),
         }
 
+    async def answer(request: web.Request) -> web.Response:
+        try:
+            given = msgspec.json.decode(await request.read(), type=GivenAnswer)
+            previews.answer(given.preview, given.verdict, given.note.strip())
+        except msgspec.DecodeError as problem:
+            return web.Response(text=str(problem), status=400)
+        except JobRefused as refusal:
+            return web.Response(text=str(refusal), status=409)
+        return web.Response(status=204)
+
     def named(request: web.Request) -> Turtle:
         turtle = fleet.get(int(request.match_info["id"]))
         if turtle is None:
@@ -137,6 +161,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             web.get("/", index),
             web.get("/live", live),
             web.get("/storage", storage),
+            web.post("/answers", answer),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),
             web.post(r"/turtles/{id:-?\d+}/resume", resume),
         ]
@@ -181,7 +206,8 @@ async def _refuse_other_websites(request: web.Request, handler: Handler) -> web.
     # A website can make its own address lead here, and would then read where the turtles are.
     if request.host.partition(":")[0] not in ("localhost", "127.0.0.1"):
         raise web.HTTPForbidden
-    # It can also stop a turtle or open a WebSocket here from its own page, and the browser then says whose page it is.
+    # It can also stop a turtle, answer a preview, or open a WebSocket here from its own page, and the browser then says
+    # whose page it is.
     own = f"http://{request.host}"
     if request.headers.get("Origin", own) != own:
         raise web.HTTPForbidden

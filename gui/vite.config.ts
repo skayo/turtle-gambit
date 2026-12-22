@@ -10,6 +10,7 @@ export default defineConfig({
     proxy: {
       "/live": { ...controlServer, ws: true },
       "/turtles": controlServer,
+      "/answers": controlServer,
     },
   },
 });

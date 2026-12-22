@@ -1,3 +1,4 @@
+import type { Answer, Verdict } from "./answer.ts";
 import type { Fleet } from "./fleet.ts";
 import { nameFromId } from "./names.ts";
 import type { Control, Job, Totals, Turtle } from "./turtle.ts";
@@ -62,6 +63,41 @@ export function titleOf(fleet: Known, now: Date): string {
 /** Whose work it is that hasn't started, beside what it is. */
 export function plannedName({ turtle }: Pick<Preview, "turtle">): string {
   return turtle === null ? "Goal" : nameOf({ id: turtle });
+}
+
+/** What each button for an answer says, and what comes of it. */
+export const VERDICTS: Record<Verdict, readonly [says: string, then: string]> =
+  {
+    accept: ["Accept", "The agent starts it once it can"],
+    decline: ["Decline", "It goes off the map"],
+    retry: ["Retry", "The agent changes it and shows it again"],
+  };
+
+const SAID: Record<Verdict, string> = {
+  accept: "Accepted",
+  decline: "Declined",
+  retry: "Retry sent",
+};
+
+/** For work that has taken the place of what the page showed before. */
+export const REPLACED = "New, in place of the last one";
+
+/** What has been answered about some work so far, or nothing. */
+export function saidOf(answers: readonly Answer[]): string {
+  if (answers.length === 0) return "";
+  const verdict = answers.find(({ verdict }) => verdict)?.verdict;
+  const said = verdict ? SAID[verdict] : "Note sent";
+  const isHeard = answers.every(({ heard }) => heard);
+  return `${said}, ${isHeard ? "the agent has read it" : "waiting for the agent"}`;
+}
+
+/** What to do about an answer that got lost on its way, or why it was refused. */
+export function lostAnswer(
+  preview: Pick<Preview, "turtle">,
+  refusal?: string,
+): string {
+  const why = refusal ?? "the answer didn't get through. Try again";
+  return `${plannedName(preview)}: ${why}`;
 }
 
 /**

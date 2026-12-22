@@ -42,11 +42,14 @@ class Page:
     def __init__(self, socket: aiohttp.ClientWebSocketResponse):
         self.previews: list[dict[str, Any]] = []
         """What the map shows of the work ahead."""
+        self.answers: list[dict[str, Any]] = []
+        """What a person has said about it."""
         self._socket = socket
 
     async def read(self) -> News:
         news = await self._socket.receive_json()
         self.previews = news.get("previews", self.previews)
+        self.answers = news.get("answers", self.answers)
         return news
 
     async def wait_for(self, **state: Any) -> News:
@@ -100,14 +103,19 @@ class ControlServer:
         self._process.kill()
         await self._process.wait()
 
-    async def turtles(self, *arguments: object) -> Answer:
-        process = await asyncio.create_subprocess_exec(
+    async def begin_turtles(self, *arguments: object) -> asyncio.subprocess.Process:
+        return await asyncio.create_subprocess_exec(
             PROGRAMS / "turtles",
             *map(str, arguments),
             env=self._environment,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
         )
+
+    async def turtles(self, *arguments: object) -> Answer:
+        return await self.end_of(await self.begin_turtles(*arguments))
+
+    async def end_of(self, process: asyncio.subprocess.Process) -> Answer:
         output, _ = await process.communicate()
         assert process.returncode is not None
         return Answer(output.decode().strip(), process.returncode)

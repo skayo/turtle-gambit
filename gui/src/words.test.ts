@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Answer } from "./answer.ts";
 import type { Job, Turtle } from "./turtle.ts";
 import {
   aboutOf,
@@ -9,10 +10,12 @@ import {
   failureOf,
   fuelOf,
   inWords,
+  lostAnswer,
   needsFuel,
   nextAfter,
   noticesOf,
   plannedName,
+  saidOf,
   statusOf,
   titleOf,
 } from "./words.ts";
@@ -139,6 +142,39 @@ test("an idle turtle says since when", () => {
 test("work that hasn't started says whose it is", () => {
   assert.equal(plannedName({ turtle: 7 }), "Turtle 7");
   assert.equal(plannedName({ turtle: null }), "Goal");
+});
+
+test("work that hasn't started says what has been answered, and if it was read", () => {
+  const said = (...answers: Partial<Answer>[]) =>
+    saidOf(
+      answers.map((answer) => ({
+        preview: "not started a",
+        verdict: null,
+        note: "",
+        heard: false,
+        ...answer,
+      })),
+    );
+
+  assert.equal(said(), "");
+  assert.equal(said({ verdict: "accept" }), "Accepted, waiting for the agent");
+  assert.equal(
+    said({ verdict: "retry", heard: true }),
+    "Retry sent, the agent has read it",
+  );
+  assert.equal(said({ note: "why?" }), "Note sent, waiting for the agent");
+  assert.equal(
+    said({ verdict: "accept", heard: true }, { note: "with oak" }),
+    "Accepted, waiting for the agent",
+  );
+});
+
+test("an answer that didn't count says whose it was and why", () => {
+  assert.equal(lostAnswer({ turtle: 7 }, "too late"), "Turtle 7: too late");
+  assert.equal(
+    lostAnswer({ turtle: null }),
+    "Goal: the answer didn't get through. Try again",
+  );
 });
 
 test("a turtle that goals skip says so while it has nothing to do", () => {

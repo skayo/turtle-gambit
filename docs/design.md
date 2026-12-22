@@ -38,9 +38,10 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - **The command line tool** (`cli/`, Python) is how people and agents command the turtles.
   It sends one command, starts a job, sets a goal, reads a turtle's state, or stops a turtle.
   It can also show a job or a goal on the GUI's map without starting it.
-- **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles.
+- **The GUI** (`gui/`, TypeScript) is a web page the control server serves, for watching, stopping, and resuming turtles, and for answering what an agent suggests.
   It has a port of its own that only the same computer can reach, since everything on the turtles' port is public.
   Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
+  It can't tell the GUI from another program on that computer, so an answer or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
   Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
@@ -61,6 +62,13 @@ Each module has its own folder at the top of the repo, and a small interface tha
   A line goes around the bounds of each job, and a thinner one around what its goal has left after that.
   A job or a goal that has not started has a dashed line, and a row of its own under the list.
   A click on that row brings all of it into view.
+  Under it, a person accepts the job, declines it, or asks for another try, and sends a note with any of these or by itself.
+  That starts nothing, since an agent has to check the materials first.
+  The control server keeps the answer until an agent reads it with `turtles answers`, and the row says whether one has.
+  What is declined goes off the map at once, and what is to be tried again stays until the agent shows another one.
+  The agent can replace what is shown at any moment, and nobody should accept what they haven't seen.
+  So an answer names exactly what was on the page, and the control server refuses it once the map shows something else.
+  The buttons also do nothing for half a second after they moved or came to be about something else.
   Pointing at a block names it, and pointing at such a wall says that the place is not seen yet.
   A planned block has a name too, and a note that it is not placed yet.
   A double click on any of them goes there.
@@ -119,11 +127,13 @@ Each job's script has a thread of its own, so one that never returns holds up no
   Where a turtle is, it holds what stays there once the turtle has moved on, which is water in the sea and open air elsewhere.
   It does not say which dimension a block is in, so all turtles have to work in the same one.
 - **The log**: every command and its result.
+- **The answers**: what a person said on the page about each job or goal that was only shown, and whether an agent has read it.
+  What is only shown is not kept, so after a restart an agent has to show it again.
 - **The recipes**: every one of the pack for the crafting grid and the furnace, if someone has written them down as `docs/storage.md` says.
 - **The base**: where turtles can live, and where the mines and their shafts are.
   People and agents write it down in `base.toml`, as `docs/jobs.md` says, and the control server only reads it.
 
-The command line tool reads all of these, and the GUI reads the first three.
+The command line tool reads all of these, and the GUI reads the first four.
 After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.

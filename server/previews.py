@@ -2,10 +2,12 @@
 
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from itertools import count, islice
 from typing import Any, Literal
+from uuid import uuid4
 
 import msgspec
 from msgspec import Struct
@@ -28,7 +30,7 @@ from server.script import (
     preview_of,
     where_it_broke,
 )
-from server.store import Goal
+from server.store import Answer, Goal, Store, Verdict
 from server.threads import in_a_thread
 
 log = logging.getLogger(__name__)
@@ -96,12 +98,16 @@ class Shown(Struct, frozen=True):
 
 
 class Previews:
-    """Knows what the jobs under way are going to do, what their goals have left, and what a person asked to see."""
+    """Knows what the jobs under way are going to do, what their goals have left, and what a person asked to see.
 
-    def __init__(self, fleet: Fleet, jobs: Jobs, goals: Goals, feed: Feed):
+    It also takes the answers to that last kind, which wait in the store for an agent.
+    """
+
+    def __init__(self, fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, feed: Feed):
         self._fleet = fleet
         self._jobs = jobs
         self._goals = goals
+        self._store = store
         self._feed = feed
         self._numbers = count(1)
         self._later: dict[int, tuple[list[int], Shown | None]] = {}
@@ -158,6 +164,24 @@ class Previews:
             raise JobRefused(f"the map shows no {whose} that has not started")
         self._feed.previews_changed()
 
+    def answer(self, id: str, verdict: Verdict | None, note: str) -> None:
+        """Keeps what a person says about just this preview. One takes a single verdict, and any number of notes."""
+        what = next((what for what, shown in self._not_started.items() if shown.id == id), None)
+        if what is None:
+            raise JobRefused("the map no longer shows what this answer is for, so it did not count")
+        if verdict is None and not note:
+            raise JobRefused("an answer takes a verdict or a note")
+        if verdict is not None and any(answer.verdict for answer in self._store.answers_to([id])):
+            raise JobRefused("it has an answer already")
+        shown = self._not_started[what]
+        self._store.add_answer(Answer(0, id, shown.name, shown.arguments, shown.turtle, verdict, note, time.time()))
+        if verdict == "decline":
+            self.hide(what)
+
+    def answers(self) -> list[Answer]:
+        """Those to what the map shows now."""
+        return self._store.answers_to([shown.id for shown in self._not_started.values()])
+
     def started(self, what: int | str, name: str) -> None:
         """Takes what was shown off the map once a person has started it."""
         shown = self._not_started.get(what)
@@ -167,7 +191,8 @@ class Previews:
     def _show(
         self, what: int | str, name: str, arguments: dict[str, Any], turtle: int | None, previews: list[Preview]
     ) -> Shown:
-        shown = Shown(f"not started {next(self._numbers)}", name, arguments, turtle, "not started", previews)
+        # A number would start over with the control server, and an open page could then answer what it never showed.
+        shown = Shown(f"not started {uuid4()}", name, arguments, turtle, "not started", previews)
         if shown.bounds is None:
             raise JobRefused(f"{name} tells of nothing that it would dig or place, so there is nothing to show")
         self._not_started[what] = shown

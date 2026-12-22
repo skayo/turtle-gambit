@@ -1,3 +1,4 @@
+import type { Answer, SendAnswer } from "./answer.ts";
 import {
   type EndedGoal,
   type EndedJob,
@@ -49,6 +50,8 @@ export type Told = {
     digs: readonly ToldBox[];
     blocks: ToldBlocks;
   })[];
+  /** Left out unless they changed. */
+  answers?: readonly Answer[];
 };
 
 type ToldTurtle = {
@@ -102,6 +105,17 @@ export async function send(control: Control, id: number): Promise<void> {
   if (!answer.ok) throw new Error(`The answer was ${answer.status}`);
 }
 
+export const sendAnswer: SendAnswer = async (answer) => {
+  const told = await fetch("/answers", {
+    method: "POST",
+    body: JSON.stringify(answer),
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  if (told.status === 409) return told.text();
+  if (!told.ok) throw new Error(`The answer was ${told.status}`);
+  return undefined;
+};
+
 type ToldStock = Omit<Stock, "counted"> & { counted: number };
 
 type ToldStorage = {
@@ -141,7 +155,7 @@ export async function askStorage(since: Date): Promise<Storage> {
 
 /** The first time, what ended isn't new, since it's all of a day. */
 export function* updatesFrom(
-  { turtles, blocks, ended, previews }: Told,
+  { turtles, blocks, ended, previews, answers }: Told,
   isFirst = false,
 ): Generator<Update> {
   for (const { name, state, places } of blocks) {
@@ -184,6 +198,7 @@ export function* updatesFrom(
       })),
     };
   }
+  if (answers) yield { kind: "answers", answers };
 }
 
 function regionFrom([low, high]: ToldBox): Region {

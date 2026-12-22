@@ -4,7 +4,7 @@ import socket
 import sys
 import time
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime, timedelta
 from http.client import HTTPConnection
 from typing import Any
@@ -25,6 +25,7 @@ MOST_DRAWN = 20_000  # places of the map
 NEAREST = 20
 A_STACK = 64
 UNDER_WAY = ("waiting", "running")
+SAID = {"accept": "accepted", "decline": "declined", "retry": "asked for another try"}
 
 
 class NotRunning(Exception):
@@ -160,6 +161,17 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("hide", help="take what --preview shows off the page's map")
     command.add_argument("what", metavar="ID|GOAL", help="the turtle whose job it shows, or the name of the goal")
     command.set_defaults(run=_hide)
+
+    command = commands.add_parser(
+        "answers",
+        help="print what a person answered on the page to what --preview shows",
+        description="Each answer is printed once. If this ends before an answer is printed, the next one prints it.",
+    )
+    command.add_argument(
+        "about", nargs="*", metavar="ID|GOAL", help="only answers about these turtles' jobs, or goals with these names"
+    )
+    command.add_argument("--wait", action="store_true", help="wait until there is an answer")
+    command.set_defaults(run=_answers)
 
     command = commands.add_parser("goals", help="show the last goals, and how far they are")
     command.set_defaults(run=_goals)
@@ -331,6 +343,7 @@ def _run(asked: argparse.Namespace) -> int:
         shown = _request("PUT", f"/turtles/{asked.id}/preview", body)
         print(f"the map shows what {asked.script} would do on turtle {asked.id}, {_between(shown['bounds'])}")
         print(f"The same line without --preview starts it, and `turtles hide {asked.id}` takes it off the map.")
+        print(f"`turtles answers {asked.id} --wait` waits until a person answers it on the page.")
         return 0
     job = _request("POST", f"/turtles/{asked.id}/jobs", body)
     print(_job(job))
@@ -342,24 +355,30 @@ def _run(asked: argparse.Namespace) -> int:
 def _tell_end_of(ids: list[int]) -> int:
     """Waits until these jobs are over, and prints how each ended and what it told. One can carry on after a restart."""
     all_done = True
-    last_answer = time.monotonic()
-    while ids:
-        try:
-            jobs = _chosen_jobs(ids=ids)
-        except NotRunning:
-            if time.monotonic() - last_answer > LONGEST_RESTART:
-                raise
-            jobs = []
-        else:
-            last_answer = time.monotonic()
+    for jobs in _again_and_again(lambda: _chosen_jobs(ids=ids) if ids else []):
         for job in sorted(jobs, key=lambda job: job["ended"] or 0):
             if job["state"] not in UNDER_WAY:
                 _tell(job)
                 ids.remove(job["id"])
                 all_done &= job["state"] == "done"
-        if ids:
-            time.sleep(BETWEEN_LOOKS)
+        if not ids:
+            break
     return 0 if all_done else 1
+
+
+def _again_and_again[T](ask: Callable[[], T]) -> Iterator[T]:
+    """Asks the control server until the caller has heard enough, also while it restarts."""
+    last_answer = time.monotonic()
+    while True:
+        try:
+            answer = ask()
+        except NotRunning:
+            if time.monotonic() - last_answer > LONGEST_RESTART:
+                raise
+        else:
+            last_answer = time.monotonic()
+            yield answer
+        time.sleep(BETWEEN_LOOKS)
 
 
 def _tell(job: dict[str, Any]) -> None:
@@ -440,6 +459,7 @@ def _set_goal(asked: argparse.Namespace) -> int:
         shown = _request("PUT", "/goals/preview", body)
         print(f"the map shows what the goal {asked.goal} would have the turtles do, {_between(shown['bounds'])}")
         print(f"The same line without --preview sets it, and `turtles hide {asked.goal}` takes it off the map.")
+        print(f"`turtles answers {asked.goal} --wait` waits until a person answers it on the page.")
         return 0
     goal = _request("POST", "/goals", body)
     print(f"{_goal_itself(goal)}, is set")
@@ -457,6 +477,26 @@ def _hide(asked: argparse.Namespace) -> int:
     )
     print("the map no longer shows it")
     return 0
+
+
+def _answers(asked: argparse.Namespace) -> int:
+    def ask() -> list[dict[str, Any]]:
+        return [answer for answer in _request("GET", "/answers") if _is_about(answer, asked.about)]
+
+    for answers in _again_and_again(ask) if asked.wait else [ask()]:
+        for answer in answers:
+            print(_answer(answer), flush=True)
+            # Only now, since whoever ends this command before then has not read the answer.
+            _request("POST", f"/answers/{answer['id']}/heard")
+        if answers:
+            return 0
+    print("there is no new answer")
+    return 0
+
+
+def _is_about(answer: dict[str, Any], about: list[str]) -> bool:
+    """Whether it is for one of these turtles or goals, or there are none to pick by."""
+    return not about or str(answer["name"] if answer["turtle"] is None else answer["turtle"]) in about
 
 
 def _goals(asked: argparse.Namespace) -> int:
@@ -634,6 +674,16 @@ def _goal(goal: dict[str, Any]) -> str:
     else:
         parts.append(f"waiting {goal['waiting'] or 'for an idle turtle'}")
     return ", ".join(parts)
+
+
+def _answer(answer: dict[str, Any]) -> str:
+    whose = "goal " if answer["turtle"] is None else f"turtle {answer['turtle']}, "
+    note = f"the person's note {json.dumps(answer['note'], ensure_ascii=False)}" if answer["note"] else ""
+    said = " with ".join(filter(None, [SAID.get(answer["verdict"]), note]))
+    # Someone could take it for an answer to whatever is there instead.
+    is_gone = not answer["shown"] and answer["verdict"] != "decline"
+    gone = ", but the map no longer shows it" if is_gone else ""
+    return f"{_time(answer['given'])}  {whose}{_call(answer['name'], answer['arguments'], whole=True)}: {said}{gone}"
 
 
 def _goal_itself(goal: dict[str, Any]) -> str:

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askStorage, send, type Told, updatesFrom } from "./live.ts";
+import {
+  askStorage,
+  send,
+  sendAnswer,
+  type Told,
+  updatesFrom,
+} from "./live.ts";
 
 type ToldTurtle = Told["turtles"][number];
 
@@ -173,6 +179,20 @@ test("the work ahead comes last, and only when it changed", () => {
   assert.deepEqual(heardFrom({}), []);
 });
 
+test("the answers come after the work that they're about", () => {
+  const answers: Told["answers"] = [
+    { preview: "not started a", verdict: null, note: "how long?", heard: true },
+  ];
+
+  assert.deepEqual(heardFrom({ answers, previews: [] }), [
+    { kind: "previews", previews: [] },
+    { kind: "answers", answers },
+  ]);
+  assert.deepEqual(heardFrom({ answers: [] }), [
+    { kind: "answers", answers: [] },
+  ]);
+});
+
 test("a command tells what came of it, however it failed", () => {
   const command = { id: 1, action: "select", arguments: [99], sent: 0 };
   const commands = [
@@ -249,6 +269,27 @@ test("what the control server refuses fails", async ({ mock }) => {
   const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
   assert.deepEqual([address, options?.method], ["/turtles/5/stop", "POST"]);
   await assert.rejects(send("resume", 5), /403/);
+});
+
+test("an answer is kept, refused with a reason, or lost", async ({ mock }) => {
+  const told = [
+    new Response(null, { status: 204 }),
+    new Response("too late", { status: 409 }),
+    new Response(null, { status: 500 }),
+  ];
+  const fetch = mock.method(globalThis, "fetch", async () => told.shift());
+  const answer = {
+    preview: "not started a",
+    verdict: "accept",
+    note: "with oak",
+  } as const;
+
+  assert.equal(await sendAnswer(answer), undefined);
+  const [address, options] = fetch.mock.calls[0]?.arguments ?? [];
+  assert.deepEqual([address, options?.method], ["/answers", "POST"]);
+  assert.deepEqual(JSON.parse(`${options?.body}`), answer);
+  assert.equal(await sendAnswer(answer), "too late");
+  await assert.rejects(sendAnswer(answer), /500/);
 });
 
 test("what a build takes comes with the storage, by the name of its plan", async ({

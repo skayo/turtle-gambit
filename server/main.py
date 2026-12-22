@@ -35,7 +35,7 @@ async def serve(settings: config.Config) -> None:
     fleet, jobs = Fleet(store, map, feed, config.CurrentRules(settings)), Jobs(store, map, feed)
     public = web.AppRunner(public_app(fleet, settings), access_log=None)
     goals = Goals(store, fleet, jobs)
-    previews = Previews(fleet, jobs, goals, feed)
+    previews = Previews(fleet, jobs, goals, store, feed)
     local = web.AppRunner(local_app(fleet, jobs, goals, store, previews), access_log=None)
     # A page in a tab that sleeps doesn't hear that it's over, and would hold up the end for a minute.
     page = web.AppRunner(page_app(fleet, jobs, store, feed, previews), access_log=None, shutdown_timeout=1)

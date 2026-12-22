@@ -1,3 +1,4 @@
+import type { Answer } from "./answer.ts";
 import type { News } from "./news.ts";
 import type { Preview } from "./work-left.ts";
 import type { Block, Facing, Position } from "./world.ts";
@@ -67,4 +68,6 @@ export type Update =
   /** What ended, with the earliest first. After a start, that's all of a day. */
   | { kind: "news"; news: readonly News[]; areNew: boolean }
   /** All the work ahead that there is to show, in place of what there was. */
-  | { kind: "previews"; previews: readonly Preview[] };
+  | { kind: "previews"; previews: readonly Preview[] }
+  /** Every answer to the work that's shown, the earliest first. */
+  | { kind: "answers"; answers: readonly Answer[] };

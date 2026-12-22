@@ -28,6 +28,7 @@ That holds after the subagent has ended, while a goal still runs.
 
 1. **Read the state.**
    Run `uv run turtles list`, `uv run turtles goals`, and `uv run turtles jobs --failed --since` with the time of the last round, and read the ledger.
+   If no command of yours waits for answers to previews, `uv run turtles answers` prints those that came in since.
    You are done when you can say for every turtle whether it works, is idle, is stopped, needs help, or is offline, and which task holds it.
    If the control server isn't running, starting it is a person's step: write that down, and go to "When the loop ends".
 2. **Settle what is finished.**
@@ -45,7 +46,7 @@ That holds after the subagent has ended, while a goal still runs.
    You are done when every idle turtle has a task, or no task left can start.
 5. **Write down the round** in the ledger, and tell the person only what they have to do, what failed, and which part of the plan got done.
 6. **Set the next round.**
-   A subagent that ends starts one by itself.
+   A subagent that ends starts one by itself, and so does a command that waits for an answer.
    Otherwise wake up when the next goal should be done, and after an hour at the latest.
 
 ### Which tasks can run side by side
@@ -63,6 +64,7 @@ That holds after the subagent has ended, while a goal still runs.
 Put these on the person's list, and work on something else in the meantime:
 
 - Digging or building in a place, or to a design, that the plan doesn't name as accepted.
+  Ask for that with a preview, as below.
 - Resuming a turtle that `turtles list` calls "stopped", since a person stopped it.
 - Starting or restarting the control server, and any change to `config.toml`.
 - Putting a change to this repo on main.
@@ -70,11 +72,42 @@ Put these on the person's list, and work on something else in the meantime:
 
 Before you add a step in the game to that list, look for a way that turtles can do it, even one that costs more material.
 
+### Asking a person with a preview
+
+1. **Show it** with the line that would start it and `--preview` at its end, as in `uv run turtles run 7 build house 120 64 -40 --preview`.
+   The map shows one job for each turtle and each goal once, so another one for the same turtle takes the place of the first.
+2. **Wait for the answer in the background**, with `uv run turtles answers --wait` and no time limit, and work on something else.
+   It ends once a person has answered on the page, which starts your next round, and until then it costs no tokens.
+   Each answer goes to whoever reads it first, so keep only one such command running.
+   If another agent shows something too, each one waits for its own turtles and goals, as in `uv run turtles answers 7 8 quarry --wait`.
+3. **Write each answer into the ledger**, since it is printed only once:
+
+   ```
+   14:32:05  turtle 7, build plan="house" x=120 y=64 z=-40: accepted with the person's note "use spruce for the roof"
+   ```
+
+4. **Do what it says**, and wait for the next one if anything shown is still open:
+   - `accepted`: check the materials, and start just that job, with the same line without `--preview`.
+     Nothing has started by itself.
+     If the note asks for a change, make it first, and start without showing it again, since a person who wants to see it asks for another try.
+   - `declined`: it is off the map already, so drop it.
+   - `asked for another try`: change it, and show it again.
+     The old one stays on the map until then.
+   - Only a note: it is not accepted yet.
+     Show it again if the note asks for a change, and otherwise reply in the chat, since the page shows no replies.
+   - `but the map no longer shows it` at the end: it was replaced or taken off, or the control server restarted.
+     The answer is not about what the map shows now, so show the job again before you start it.
+
+A yes is for the job as the map showed it, with what the note asks for.
+After any other change to its plan or its script, show it again.
+The control server forgets what it shows when it restarts, so show again what nobody has answered.
+
 ### When the loop ends
 
 End the loop, and don't set another round, when no goal, job, or subagent is running and every task left waits on a person.
 Tell them the list in one message.
 A loop that only waits would spend tokens on nothing.
+If one of those tasks waits for an answer on the page, leave the command that waits for it running, since its end starts the loop again.
 
 ## The brief
 

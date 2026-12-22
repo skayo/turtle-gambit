@@ -14,6 +14,7 @@ A turtle with an axe goes around its trees, cuts down those that have grown, pla
 Another builds a house or a floor from a plan, with blocks from the storage.
 One at the storage crafts and smelts what the others need, up to a whole new turtle.
 A web page shows every turtle on a 3D map of what they have seen and what they are going to dig and build, and can stop and resume each of them.
+There a person also accepts or declines what an agent suggests, before any turtle starts on it.
 A fleet that grows by itself is still to be built.
 
 ## Running it
@@ -42,7 +43,7 @@ It needs Python 3.15, [uv](https://docs.astral.sh/uv/), and a public address tha
 5. Send it somewhere with `uv run turtles run ID go_to X Y Z`, and bring it back with `uv run turtles run ID go_home`.
 6. Give the turtles a storage at home, as [`docs/storage.md`](docs/storage.md) says, and write down where they mine, as [`docs/jobs.md`](docs/jobs.md) says.
 7. Have them mine ore at heights 26 and 20 of a mine called hill with `uv run turtles goal strip_mine hill "[26,20]"`, or dig out all its stone with `uv run turtles goal quarry hill`.
-   With `--preview` at the end, the page only shows on its map what that would dig.
+   With `--preview` at the end, the page only shows on its map what that would dig, and `uv run turtles answers` prints what someone answered there.
    Turtles with a Geo Scanner dig only its diamonds with `uv run turtles goal mine_ore hill '["diamond"]'`.
 8. Add a turtle with `uv run turtles run ID add_turtle X Y Z`.
    [`docs/replication.md`](docs/replication.md) says what the first turtle has to carry for that.

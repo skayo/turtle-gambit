@@ -123,6 +123,16 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             raise JobRefused(f"there is no job {id}")
         return _json(found)
 
+    async def answers(request: web.Request) -> web.Response:
+        """Those that nobody has read yet. Whoever reads one says so with `heard`, or gets it again."""
+        shown = {preview.id for preview in previews.all()}
+        unheard = store.unheard_answers()
+        return _json([msgspec.structs.asdict(answer) | {"shown": answer.preview in shown} for answer in unheard])
+
+    async def heard(request: web.Request) -> web.Response:
+        store.mark_heard(int(request.match_info["id"]))
+        return _json(None)
+
     async def stock(request: web.Request) -> web.Response:
         before = store.stock_at(float(request.query["since"])) if "since" in request.query else None
         return _json({"now": store.stock(), "before": before})
@@ -243,6 +253,8 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
             web.get("/base", whole_base),
             web.get("/jobs", chosen_jobs),
             web.get(r"/jobs/{id:\d+}", job),
+            web.get("/answers", answers),
+            web.post(r"/answers/{id:\d+}/heard", heard),
             web.get("/stock", stock),
             web.get("/making/{item}", making),
             web.get("/goals", last_goals),

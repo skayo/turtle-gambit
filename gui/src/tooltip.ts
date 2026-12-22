@@ -4,7 +4,8 @@ const FROM_THING_PX = 12;
 /**
  * Names what's under the pointer, as the game does over a slot. It's to the
  * right of the pointer, unless it doesn't fit there or the thing asks for left.
- * A thing that should stay readable asks to have it beside itself.
+ * A thing that should stay readable asks to have it beside itself, or beside the
+ * row that it's in.
  */
 export class Tooltip {
   private readonly element: HTMLElement;
@@ -36,7 +37,8 @@ export class Tooltip {
     const side = named.dataset.tooltipSide;
     const right =
       side === "beside"
-        ? named.getBoundingClientRect().right + FROM_THING_PX
+        ? (named.closest("li") ?? named).getBoundingClientRect().right +
+          FROM_THING_PX
         : pointer.x + FROM_POINTER_PX;
     const left = pointer.x - FROM_POINTER_PX - width;
     const fitsRight = right + width < window.innerWidth;
