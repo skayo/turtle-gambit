@@ -14,6 +14,5 @@ def mine_from_doors(turtle: Turtle, mine: str, ores: tuple[str, ...] = ()) -> It
     place = base.load().mine(mine)
     if not place.doors:
         raise ScriptFailed(f"the mine {mine} has no doors in {base.path()}")
-    for door in place.doors_of(turtle.home.place):
-        if not script.is_done(turtle, *door.place, ores):
-            yield job(script.mine_from_door, *door.place, ores)
+    for door in script.doors_with_ore(turtle, place, ores):
+        yield job(script.mine_from_door, *door.place, ores)

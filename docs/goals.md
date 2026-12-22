@@ -46,6 +46,8 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   Without that, a mine would also send the turtle that cuts trees, which is refused to dig stone and then waits for a person.
 - It only names jobs, so a call that commands the turtle, such as `turtle.forward()`, fails.
 - It has 20 seconds to name a job, and after a longer one it rests for a minute.
+  Beside busy threads of the control server, each place that a goal reads from the map can take a hundred times as long, since they get a turn in between.
+  So first ask the map one question that rules out most of the work, as `mine_from_doors` does with the ores of the whole mine, and then read only around what is left.
 - Of several goals, the one that was set first gives out its jobs first.
 - While it is under way, the GUI outlines on its map what it has left.
   To find that out, the control server runs the function to its end whenever one of its jobs starts or ends.

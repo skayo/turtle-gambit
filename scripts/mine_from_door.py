@@ -1,7 +1,8 @@
 from collections import defaultdict, deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from functools import cache
+from heapq import heappop, heappush
 from itertools import pairwise
 from typing import NamedTuple
 
@@ -12,9 +13,9 @@ from scripts.turn_to import turn_to
 from server import base
 from server.base import Door, Mine
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
-from server.messages import AHEAD, Block, Place, written
+from server.messages import AHEAD, Block, Box, Place, is_in, written
 from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
-from server.way import Step, around
+from server.way import Step, around, distance
 
 # How far from its door a turtle digs. Up and down, this is as far as a Geo Scanner sees from there.
 SIDEWAYS = 12
@@ -37,10 +38,15 @@ def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...]
     _dig(turtle, share.door, way)
 
 
-def is_done(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...] = ()) -> bool:
-    """Whether the map shows none of these ores behind the door that a turtle could get to."""
-    share = share_behind(turtle, (x, y, z))
-    return _nearest(share, {share.door.place}, _ores_of(turtle, share, ores)) is None
+def doors_with_ore(turtle: Turtle, mine: Mine, ores: tuple[str, ...] = ()) -> Iterator[Door]:
+    """The doors behind which the map shows any of these ores that a turtle could get to, its own doors first."""
+    xs, ys, zs = zip(*(corner for door in mine.doors for corner in _reach_of(door)), strict=True)
+    ores_of: defaultdict[Door, list[Place]] = defaultdict(list)
+    for ore in turtle.map.ores((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)), ores or None):
+        ores_of[mine.door_of(ore)].append(ore)
+    for door in mine.doors_of(turtle.home.place):
+        if door in ores_of and _can_get_to_any(share_behind(turtle, door.place, reads_all=False), ores_of[door]):
+            yield door
 
 
 class Share(NamedTuple):
@@ -61,35 +67,60 @@ class Way(NamedTuple):
     """The ores that the turtle digs from a place without going there."""
 
 
-def share_behind(turtle: Turtle, place: Place) -> Share:
+def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
+    """Reads all the rock in reach from the map at once, or else each place when it is asked for, which suits a few."""
     mine = base.mine_around(place)
     door = next((door for door in mine.doors if door.place == place), None)
     if door is None:
         raise ScriptFailed(f"{base.path()} names no door at {written(place)}")
-    x, y, z = place
-    low = x - SIDEWAYS, y - UP_AND_DOWN, z - SIDEWAYS
-    high = x + SIDEWAYS, y + UP_AND_DOWN, z + SIDEWAYS
-    seen = turtle.map.between(low, high)
+    reach = _reach_of(door)
     # The tunnels behind the doors stay open, and are no rooms.
     behind_doors = {door.behind for door in mine.doors}
-    rooms = _open_from(place, lambda beside: beside not in behind_doors and beside in seen and seen[beside].is_open)
+
+    @cache
+    def seen_now(place: Place) -> Block | None:
+        return turtle.map.at(place) if is_in(place, reach) else None
+
+    seen = turtle.map.between(*reach).get if reads_all else seen_now
+
+    def is_open(place: Place) -> bool:
+        there = seen(place)
+        return place == door.place or (place not in behind_doors and there is not None and there.is_open)
+
+    leads_to_door = _leads_to(door.place, is_open)
+
+    def is_in_a_room(place: Place) -> bool:
+        return is_open(place) and leads_to_door(place)
+
+    @cache
+    def is_its_own(place: Place) -> bool:
+        return _is_dug_from(mine, door, place) and seen(place) is not None
 
     @cache
     def is_in_it(place: Place) -> bool:
         return (
-            place in seen
-            and _is_dug_from(mine, door, place)
-            and place not in rooms
-            and (place == door.behind or not any(beside in rooms for beside in around(place)))
+            is_its_own(place)
+            and not is_in_a_room(place)
+            and (place == door.behind or not any(map(is_in_a_room, around(place))))
         )
+
+    def seen_around(place: Place) -> dict[Place, Block]:
+        return {beside: there for beside in around(place) if (there := seen(beside))}
 
     @cache
     def may_enter(place: Place) -> bool:
-        return is_in_it(place) and (
-            seen[place].is_open or (turtle.has_to_dig(place) and not _lets_something_in(seen, place))
-        )
+        if not is_its_own(place) or (there := seen(place)) is None:
+            return False
+        opens_safely = there.is_open or (turtle.has_to_dig(place) and not _lets_something_in(seen_around(place), place))
+        # Whether it is in a room comes last, since that can take a search through a whole cave.
+        return opens_safely and is_in_it(place)
 
     return Share(door, is_in_it, may_enter)
+
+
+def _reach_of(door: Door) -> Box:
+    x, y, z = door.place
+    return (x - SIDEWAYS, y - UP_AND_DOWN, z - SIDEWAYS), (x + SIDEWAYS, y + UP_AND_DOWN, z + SIDEWAYS)
 
 
 def _is_dug_from(mine: Mine, door: Door, place: Place) -> bool:
@@ -103,6 +134,40 @@ def _lets_something_in(seen: Mapping[Place, Block], place: Place) -> bool:
     if above and above.is_listed(FALLING):
         return True
     return any(beside in seen and seen[beside].spills for beside in around(place) if beside != (x, y - 1, z))
+
+
+def _can_get_to_any(share: Share, ores: Iterable[Place]) -> bool:
+    behind = share.door.behind
+    leads_out = _leads_to(behind, share.may_enter)
+    return share.may_enter(behind) and any(share.may_enter(ore) and leads_out(ore) for ore in ores)
+
+
+def _leads_to(goal: Place, may_enter: Callable[[Place], bool]) -> Callable[[Place], bool]:
+    """Tells of any place that may be entered whether a way leads from there to the goal.
+
+    It searches from that place and not from the goal, since what is closed off is mostly small. So it looks at few
+    places, and at none twice.
+    """
+    known = {goal: True}
+
+    def leads(start: Place) -> bool:
+        if start in known:
+            return known[start]
+        found = {start}
+        ahead = [(distance(start, goal), start)]
+        is_there = False
+        while ahead and not is_there:
+            _, here = heappop(ahead)
+            is_there = known.get(here, False)
+            for place in around(here):
+                if place not in found and may_enter(place):
+                    found.add(place)
+                    heappush(ahead, (distance(place, goal), place))
+        # Ways lead from each of these places to every other, so what holds for one holds for all.
+        known.update(dict.fromkeys(found, is_there))
+        return is_there
+
+    return leads
 
 
 def _open_from(start: Place, is_open: Callable[[Place], bool]) -> dict[Place, Place | None]:
@@ -119,10 +184,7 @@ def _open_from(start: Place, is_open: Callable[[Place], bool]) -> dict[Place, Pl
 
 
 def _ores_of(turtle: Turtle, share: Share, kinds: tuple[str, ...]) -> set[Place]:
-    x, y, z = share.door.place
-    low = x - SIDEWAYS, y - UP_AND_DOWN, z - SIDEWAYS
-    high = x + SIDEWAYS, y + UP_AND_DOWN, z + SIDEWAYS
-    return {place for place in turtle.map.ores(low, high, kinds or None) if share.may_enter(place)}
+    return {place for place in turtle.map.ores(*_reach_of(share.door), kinds or None) if share.may_enter(place)}
 
 
 def _way_past(share: Share, ores: set[Place]) -> Way:
