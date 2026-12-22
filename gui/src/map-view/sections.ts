@@ -21,6 +21,8 @@ export type Pass = {
   readonly materials: ShaderMaterial[];
   /** When its turn comes, from `draw-order.ts`. Nearer sections come later in it. */
   readonly order: number;
+  /** Whether it shows how bright each place is. */
+  readonly isLit?: true;
 };
 
 type Section = {
@@ -39,13 +41,24 @@ export class Sections {
   readonly object = new Group();
 
   private readonly facesIn: (origin: Position) => Faces;
+  private readonly lightIn: (origin: Position) => number[];
   private readonly passes: readonly Pass[];
   private readonly sections = new Map<string, Section>();
   private readonly outdated = new Set<Section>();
+  /** Those whose light changed. */
+  private readonly relit = new Set<Section>();
 
-  /** A section's faces are measured from its origin, the lowest corner. */
-  constructor(facesIn: (origin: Position) => Faces, passes: readonly Pass[]) {
+  /**
+   * A section's faces are measured from its origin, the lowest corner. `lightIn`
+   * tells the new `light` of the faces that were made there last.
+   */
+  constructor(
+    facesIn: (origin: Position) => Faces,
+    passes: readonly Pass[],
+    lightIn: (origin: Position) => number[] = () => [],
+  ) {
     this.facesIn = facesIn;
+    this.lightIn = lightIn;
     this.passes = passes;
   }
 
@@ -59,16 +72,15 @@ export class Sections {
         }
   }
 
-  /** A block changes the faces and the corners' light of all that touch it. */
+  /** A block changes the faces and the soft corners of all that touch it. */
   changed(position: Position): void {
-    const ends = [-1, 1];
-    for (const x of ends)
-      for (const y of ends)
-        for (const z of ends) {
-          const origin = originOf(plus(position, { x, y, z }));
-          const section = this.sections.get(keyOf(origin));
-          if (section) this.outdated.add(section);
-        }
+    const around = { low: position, high: position };
+    for (const section of this.near(around, 1)) this.outdated.add(section);
+  }
+
+  /** The light in a place shows on faces up to two blocks away. */
+  lightChanged(within: Region): void {
+    for (const section of this.near(within, 2)) this.relit.add(section);
   }
 
   /**
@@ -86,7 +98,14 @@ export class Sections {
       section.moving = faces.moving;
       section.clear = new ClearFaces(faces);
     }
+    for (const section of this.relit) {
+      const light = section.meshes[0]?.geometry.getAttribute("light");
+      if (this.outdated.has(section) || !light) continue;
+      (light.array as Float32Array).set(this.lightIn(section.origin));
+      light.needsUpdate = true;
+    }
     this.outdated.clear();
+    this.relit.clear();
     if (eye)
       for (const section of this.sections.values()) this.sort(section, eye);
   }
@@ -107,6 +126,18 @@ export class Sections {
     for (const { meshes } of this.sections.values()) {
       for (const { geometry } of meshes) geometry.dispose();
     }
+  }
+
+  /** The sections with anything in a region or so many blocks beside it. */
+  private *near({ low, high }: Region, room: number): Generator<Section> {
+    const first = originOf(plus(low, { x: -room, y: -room, z: -room }));
+    const last = plus(high, { x: room, y: room, z: room });
+    for (let { x } = first; x <= last.x; x += SECTION)
+      for (let { y } = first; y <= last.y; y += SECTION)
+        for (let { z } = first; z <= last.z; z += SECTION) {
+          const section = this.sections.get(keyOf({ x, y, z }));
+          if (section) yield section;
+        }
   }
 
   private sort({ origin, meshes, clear }: Section, eye: Vector3): void {
@@ -150,12 +181,14 @@ export function originOf({ x, y, z }: Position): Position {
   return { x: floor(x), y: floor(y), z: floor(z) };
 }
 
-function geometryOf({ position, uv, tile, color, triangles }: Faces) {
+function geometryOf(faces: Faces) {
+  const { position, uv, tile, color, light, triangles } = faces;
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   geometry.setAttribute("tile", new Float32BufferAttribute(tile, 4));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
+  geometry.setAttribute("light", new Float32BufferAttribute(light, 3));
   geometry.setIndex(KINDS.flatMap((kind) => triangles[kind]));
   let start = 0;
   KINDS.forEach((kind, material) => {

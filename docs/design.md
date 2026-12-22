@@ -54,6 +54,11 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Outdoors there is no such wall, since no turtle can see the sky and there is likely more open air, and blocks show all their sides.
   A place counts as outdoors at sea level or higher, unless something solid was seen right above it.
   Under the horizon the background is dark at any height, so that no daylight shows through rock that no turtle has seen.
+  Blocks are lit by the game's own rules: a lamp's light loses a level with each block, and daylight falls straight down and then spreads the same way.
+  Water, leaves, slabs, and stairs stop as much of it as in the game, and each corner of a block takes the average of the places around it.
+  A turtle can't measure light, so all of it is worked out from the blocks on the map, and a place outdoors that no turtle has looked at counts as open sky.
+  Two things differ from the game: a place without light is only a little darker, so that every ore in a tunnel still shows, and lamps also light what is around them by day, in a warm color.
+  How much light a block gives comes from the game's code, and for a block of a mod from its state, or from its name if that says it is a lantern or a torch.
   A turtle behind blocks shows faintly through them.
   If it can't be seen at all otherwise, it also has a white line around it, like a player who glows in the game.
   Its name says how high it is, such as `y 32`, since a mine's levels look alike.

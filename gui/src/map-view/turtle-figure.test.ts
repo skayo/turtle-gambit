@@ -79,3 +79,21 @@ test("a turtle whose next move may bring it into view counts as near", () => {
   // From 10 blocks away, the view ends 10 blocks to each side.
   assert.deepEqual([0, 10, 12, 14].map(isNearFrom), [true, true, true, false]);
 });
+
+test("a turtle on its way takes some of the light of both places", () => {
+  const turtle = figure();
+  const lightAt = ({ x }: { x: number }) =>
+    x === 5 ? { lamps: 15, sky: 0, water: 2 } : { lamps: 0, sky: 15, water: 0 };
+  const light = () => {
+    turtle.takeLight(lightAt);
+    return turtle.light.toArray();
+  };
+  turtle.moveTo(at(5), 0);
+  assert.deepEqual(light(), [1, 0, 2]);
+
+  turtle.moveTo(at(6), 1000);
+  turtle.advance(1100);
+  assert.deepEqual(light(), [0.75, 0.25, 1.5]);
+  turtle.advance(1400);
+  assert.deepEqual(light(), [0, 1, 0]);
+});

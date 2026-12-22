@@ -2,6 +2,8 @@ import { type Frustum, Group, type Vector3 } from "three";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
 import { heightOf, nameOf, statusOf } from "../words.ts";
+import type { Position } from "../world.ts";
+import type { Light } from "./seen-light.ts";
 import type { SheetPictures } from "./sheet-picture.ts";
 import { TurtleFigure } from "./turtle-figure.ts";
 import { TurtleTag } from "./turtle-tag.ts";
@@ -49,6 +51,11 @@ export class ShownTurtles {
   /** Returns those that are still on their way. */
   advance(now: number): readonly ShownTurtle[] {
     return this.all.filter(({ figure }) => figure.advance(now));
+  }
+
+  /** Lights each one like the blocks around it. */
+  takeLight(lightAt: (place: Position) => Light): void {
+    for (const { figure } of this.all) figure.takeLight(lightAt);
   }
 
   /** Has only those glow that the view can't see. */

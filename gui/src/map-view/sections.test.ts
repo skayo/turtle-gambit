@@ -10,6 +10,7 @@ const NO_FACES: Faces = {
   uv: [],
   tile: [],
   color: [],
+  light: [],
   triangles: { solid: [], clear: [] },
   moving: new Set(),
 };
@@ -43,6 +44,45 @@ test("every section that a region reaches into is drawn", () => {
   );
   assert.deepEqual(refresh(), origins.toSorted());
   assert.deepEqual(refresh(), []);
+});
+
+test("where only the light changed, a section keeps its faces", () => {
+  const lit: string[] = [];
+  const faces = { ...NO_FACES, light: [0, 1, 0] };
+  const sections = new Sections(
+    () => faces,
+    [{ materials: [new ShaderMaterial()], order: 0 }],
+    (origin) => {
+      lit.push(keyOf(origin));
+      return [1, 0, 0];
+    },
+  );
+  sections.cover({ low: at(0, 0, 0), high: at(47, 15, 15) });
+  sections.refresh();
+  const lightOf = () =>
+    (sections.object.children as Mesh[]).map(({ geometry }) => [
+      ...geometry.getAttribute("light").array,
+    ]);
+  const before = (sections.object.children as Mesh[]).map((m) => m.geometry);
+
+  // It shows two blocks away, and what's made anew has its light already.
+  sections.lightChanged({ low: at(17), high: at(29) });
+  sections.changed(at(24));
+  sections.refresh();
+  assert.deepEqual(lit, ["0,0,0"]);
+  assert.deepEqual(lightOf(), [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 1, 0],
+  ]);
+  const after = (sections.object.children as Mesh[]).map((m) => m.geometry);
+  assert.deepEqual(
+    after.map((geometry, i) => geometry === before[i]),
+    [true, false, true],
+  );
+
+  sections.refresh();
+  assert.equal(lit.length, 1);
 });
 
 test("a change makes the sections again that its place touches", () => {

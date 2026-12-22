@@ -4,9 +4,12 @@ import type { SeenWorld, Sight } from "../seen-world.ts";
 import { CLEAR, type Quad } from "../shape.ts";
 import { keyOf, type Position } from "../world.ts";
 import { ORDER } from "./draw-order.ts";
-import { FaceBuilder } from "./faces.ts";
+import { FaceBuilder, type Shown } from "./faces.ts";
+import { placeOf } from "./light-sections.ts";
+import { LIGHTING, LIT } from "./lighting.ts";
 import { cellsAlong, distanceAlong } from "./ray.ts";
 import { originOf, type Pass, SECTION, Sections } from "./sections.ts";
+import { type Light, SeenLight } from "./seen-light.ts";
 import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
 
 // A face's light depends on the place in front of it, and on what's over that.
@@ -17,14 +20,17 @@ const REACH = 512;
 export const vertexShader = /* glsl */ `
   attribute vec4 tile;
   attribute vec3 color;
+  attribute vec3 light;
   flat varying vec4 vTile;
   varying vec3 vColor;
+  varying vec3 vLight;
   // Read inside the face, or the edge of a chest shows what's beside its piece.
   centroid varying vec2 vAt;
 
   void main() {
     vTile = tile;
     vColor = color;
+    vLight = light;
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -33,27 +39,31 @@ export const vertexShader = /* glsl */ `
 const solidShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
+  varying vec3 vLight;
   centroid varying vec2 vAt;
 
   ${PICTURE}
+  ${LIT}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    gl_FragColor = vec4(shown.rgb * vColor, 1.0);
+    gl_FragColor = vec4(lit(shown.rgb * vColor, vLight), 1.0);
   }
 `;
 
 const clearShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
+  varying vec3 vLight;
   centroid varying vec2 vAt;
 
   ${PICTURE}
+  ${LIT}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
-    gl_FragColor = vec4(shown.rgb * vColor, shown.a);
+    gl_FragColor = vec4(lit(shown.rgb * vColor, vLight), shown.a);
   }
 `;
 
@@ -61,7 +71,7 @@ const clearShader = /* glsl */ `
 class SightsAround {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly origin: Position;
-  private readonly sights: Sight[] = [];
+  private readonly sights = new Array<Sight>(ACROSS ** 3);
   private readonly isLookedUp = new Uint8Array(ACROSS ** 3);
 
   constructor(seen: Pick<SeenWorld, "blockAt">, origin: Position) {
@@ -84,7 +94,7 @@ class SightsAround {
 
 /** How the blocks look that turtles have seen. */
 export function asSeen({ uniforms }: SheetPictures): Pass {
-  const picture = { uniforms, vertexShader };
+  const picture = { uniforms: { ...uniforms, ...LIGHTING }, vertexShader };
   const solid = new ShaderMaterial({ ...picture, fragmentShader: solidShader });
   const clear = new ShaderMaterial({
     ...picture,
@@ -92,7 +102,7 @@ export function asSeen({ uniforms }: SheetPictures): Pass {
     transparent: true,
     depthWrite: false,
   });
-  return { materials: [solid, clear], order: ORDER.clearBlocks };
+  return { materials: [solid, clear], order: ORDER.clearBlocks, isLit: true };
 }
 
 /** The blocks on the map as spectator mode draws them. */
@@ -100,8 +110,12 @@ export class BlockFaces {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly shapes: BlockShapes;
   private readonly sections: Sections;
+  /** Only if a pass shows it. */
+  private readonly light: SeenLight | undefined;
   /** The places to draw in each section. */
-  private readonly cells = new Map<string, Map<string, Position>>();
+  private readonly cells = new Map<string, Map<number, Position>>();
+  /** The faces in each section. */
+  private readonly shown = new Map<string, readonly Shown[]>();
 
   constructor(
     seen: Pick<SeenWorld, "blockAt">,
@@ -110,11 +124,22 @@ export class BlockFaces {
   ) {
     this.seen = seen;
     this.shapes = shapes;
-    this.sections = new Sections((origin) => {
-      const around = new SightsAround(seen, origin);
-      const cells = this.cells.get(keyOf(origin))?.values() ?? [];
-      return new FaceBuilder(around, shapes).facesOf(cells, origin);
-    }, passes);
+    const isLit = passes.some((pass) => pass.isLit);
+    this.light = isLit ? new SeenLight(seen, shapes) : undefined;
+    this.sections = new Sections(
+      (origin) => {
+        const builder = this.builderAt(origin);
+        const cells = this.cells.get(keyOf(origin))?.values() ?? [];
+        const shown = builder.shownOf(cells);
+        if (this.light) this.shown.set(keyOf(origin), shown);
+        return builder.meshOf(shown, origin);
+      },
+      passes,
+      (origin) => {
+        const shown = this.shown.get(keyOf(origin)) ?? [];
+        return this.builderAt(origin).lightOf(shown);
+      },
+    );
   }
 
   get object(): Group {
@@ -123,10 +148,16 @@ export class BlockFaces {
 
   changed(position: Position): void {
     const section = keyOf(originOf(position));
-    const cells = this.cells.get(section) ?? new Map<string, Position>();
-    this.cells.set(section, cells.set(keyOf(position), position));
+    const cells = this.cells.get(section) ?? new Map<number, Position>();
+    this.cells.set(section, cells.set(placeOf(position), position));
     this.sections.cover({ low: position, high: position });
     this.sections.changed(position);
+    this.light?.changed(position);
+  }
+
+  /** The light in a place, once `refresh` has brought it up to date. */
+  lightAt(position: Position): Light {
+    return this.light?.at(position) ?? { lamps: 0, sky: 15, water: 0 };
   }
 
   /**
@@ -134,6 +165,9 @@ export class BlockFaces {
    * see through in order for an eye, if there's one to do it for.
    */
   refresh(eye?: Vector3): void {
+    for (const region of this.light?.settle() ?? []) {
+      this.sections.lightChanged(region);
+    }
     this.sections.refresh(eye);
   }
 
@@ -163,6 +197,12 @@ export class BlockFaces {
   /** All the faces of what's at a position, hidden ones too. */
   wholeAt(position: Position): readonly Quad[] {
     return new FaceBuilder(this.seen, this.shapes).wholeAt(position);
+  }
+
+  private builderAt(origin: Position): FaceBuilder {
+    const light = this.light?.around(origin);
+    const sights = light ?? new SightsAround(this.seen, origin);
+    return new FaceBuilder(sights, this.shapes, light);
   }
 
   private firstAlong(

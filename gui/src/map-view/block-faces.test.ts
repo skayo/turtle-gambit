@@ -12,7 +12,7 @@ import { SheetPictures } from "./sheet-picture.ts";
 
 const PACK: PackIndex = {
   ...NO_PACK,
-  blocks: { glass: [0, 0] },
+  blocks: { glass: [0, 0], "minecraft:lantern": [0, 0] },
   rules: [{ variants: [{ state: "", choices: [{ model: 0 }] }] }],
   models: [[0, 0]],
   shapes: [[plainBox(...WHOLE_BLOCK)]],
@@ -21,6 +21,7 @@ const PACK: PackIndex = {
 
 const STONE = { name: "stone", state: {} };
 const GLASS = { name: "glass", state: {} };
+const LANTERN = { name: "minecraft:lantern", state: {} };
 const FLOOR: Position = { x: 900, y: -54, z: 40 };
 const CEILING: Position = { x: 900, y: -52, z: 40 };
 const TUNNEL: Position = { x: 900, y: -53, z: 40 };
@@ -61,6 +62,43 @@ test("a mesh holds the faces of its own blocks, also beside other meshes", () =>
     const { array } = geometry.getAttribute("color");
     assert.deepEqual(array, new Float32Array(color));
   }
+});
+
+test("a lamp lights the meshes around it as if it had always been there", () => {
+  const cells: Position[] = [];
+  for (let x = 0; x < 40; x++)
+    for (let z = 14; z < 18; z++) {
+      cells.push({ x, y: -2, z }, { x, y: -1, z }, { x, y: 0, z });
+    }
+  const map = (lamp: boolean) => {
+    const { seen, faces } = emptyMap();
+    const see = (cell: Position, sight: typeof STONE | null) => {
+      seen.see(cell, sight);
+      faces.changed(cell);
+    };
+    for (const cell of cells) see(cell, cell.y === -2 ? STONE : null);
+    const place = { x: 17, y: -1, z: 15 };
+    if (lamp) see(place, LANTERN);
+    faces.refresh();
+    const lights = () =>
+      (faces.object.children as Mesh[]).map(({ geometry, position }) => [
+        position.toArray().join(),
+        [...geometry.getAttribute("light").array],
+      ]);
+    return { faces, see, lights, place };
+  };
+  const later = map(false);
+  const dark = later.lights();
+  assert.deepEqual(later.faces.lightAt(later.place).lamps, 0);
+
+  later.see(later.place, LANTERN);
+  later.faces.refresh();
+  assert.deepEqual(later.lights(), map(true).lights());
+  assert.equal(later.faces.lightAt(later.place).lamps, 15);
+
+  later.see(later.place, null);
+  later.faces.refresh();
+  assert.deepEqual(later.lights(), dark);
 });
 
 test("the pointer looks through a tunnel's ceiling and finds its floor", () => {

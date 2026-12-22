@@ -420,6 +420,7 @@ export class MapView {
     turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
     this.backdrop.surround(camera.position);
     this.faces.refresh(camera.position);
+    turtles.takeLight((place) => this.faces.lightAt(place));
     this.work.refresh();
     this.borders.around(view.middle);
     this.nameWhatIsPointedAt();

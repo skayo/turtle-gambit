@@ -14,9 +14,12 @@ import {
 import { type Quad, sideOf } from "../shape.ts";
 import type { Textures } from "../textures.ts";
 import type { Turtle } from "../turtle.ts";
-import type { Facing } from "../world.ts";
+import type { Facing, Position } from "../world.ts";
 import { ORDER } from "./draw-order.ts";
+import { MOST_LIGHT } from "./light-kinds.ts";
+import { LIGHTING, LIT } from "./lighting.ts";
 import { progressOf } from "./motion.ts";
+import type { Light } from "./seen-light.ts";
 import { PICTURE, type SheetPictures, tileAsVec4 } from "./sheet-picture.ts";
 import { AROUND_HIDDEN, MARKS_HIDDEN, MARKS_IN_SIGHT } from "./turtle-mark.ts";
 
@@ -55,16 +58,18 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
+  uniform vec3 light;
   flat varying vec4 vTile;
   varying vec3 vColor;
   centroid varying vec2 vAt;
 
   ${PICTURE}
+  ${LIT}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    gl_FragColor = vec4(shown.rgb * vColor, OPACITY);
+    gl_FragColor = vec4(lit(shown.rgb * vColor, light), OPACITY);
   }
 `;
 
@@ -108,8 +113,11 @@ export class TurtleFigure {
   private readonly layers: readonly Mesh<BufferGeometry, ShaderMaterial>[];
   private look = "";
   private moving: readonly number[] = [];
+  /** As the corner of a block has it in `Faces`. */
+  readonly light = new Vector3(0, 1, 0);
   private readonly start = new Vector3();
   private readonly end = new Vector3();
+  private progress = 1;
   private facing: Facing | undefined;
   private startYaw = 0;
   private turnBy = 0;
@@ -117,7 +125,11 @@ export class TurtleFigure {
 
   constructor(textures: Textures, { uniforms }: SheetPictures) {
     this.textures = textures;
-    const picture = { uniforms, vertexShader, fragmentShader };
+    const picture = {
+      uniforms: { ...uniforms, ...LIGHTING, light: { value: this.light } },
+      vertexShader,
+      fragmentShader,
+    };
     const size = { value: new Vector2() };
     const inSight = layerOf({
       ...picture,
@@ -167,9 +179,19 @@ export class TurtleFigure {
   /** Returns whether the turtle is still on its way. */
   advance(now: number): boolean {
     const progress = progressOf(this.startedAt, MOVE_MS, now);
+    this.progress = progress;
     this.object.position.lerpVectors(this.start, this.end, progress);
     this.object.rotation.y = this.startYaw + this.turnBy * progress;
     return progress < 1;
+  }
+
+  /** Takes the light of where it stands, or some of both places on its way. */
+  takeLight(lightAt: (place: Position) => Light): void {
+    const [from, to] = [this.start, this.end].map((place) => {
+      const { lamps, sky, water } = lightAt(place);
+      return new Vector3(lamps / MOST_LIGHT, sky / MOST_LIGHT, water);
+    }) as [Vector3, Vector3];
+    this.light.lerpVectors(from, to, this.progress);
   }
 
   /** Whether it's in view, or may come into view with the move it's making. */

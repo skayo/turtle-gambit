@@ -1,4 +1,4 @@
-import { across, type BlockShapes, isFlush } from "../block-shapes.ts";
+import { type BlockShapes, isFlush } from "../block-shapes.ts";
 import { liquidFaces } from "../liquids.ts";
 import type { SeenWorld } from "../seen-world.ts";
 import {
@@ -14,7 +14,18 @@ import {
   WHOLE_BLOCK,
 } from "../shape.ts";
 import { type Block, type Position, plus, SEA_LEVEL, UP } from "../world.ts";
+import type { LightAround } from "./seen-light.ts";
 import { tileAsVec4 } from "./sheet-picture.ts";
+import {
+  atCorners,
+  axesOf,
+  beside,
+  type CornerLight,
+  evenLight,
+  IN_DAYLIGHT,
+  overSide,
+  smoothLight,
+} from "./smooth-light.ts";
 
 /** The kinds of face, in the order they're drawn. */
 export const KINDS = ["solid", "clear"] as const;
@@ -25,7 +36,13 @@ export type Faces = {
   position: number[];
   uv: number[];
   tile: number[];
+  /** The tint, darker on some sides and in corners. */
   color: number[];
+  /**
+   * How bright it is by the light of blocks and by daylight, each from 0 to 1, and
+   * how many blocks of water stand over the place in front.
+   */
+  light: number[];
   /** The corners of every triangle. */
   triangles: Record<Kind, number[]>;
   /** The animations among the pictures. */
@@ -43,16 +60,13 @@ export const SHADE: Record<Direction, number> = {
 };
 const LIGHT_PAST_A_BLOCK = 0.2;
 
-const [X, Y, Z] = [
-  { x: 1, y: 0, z: 0 },
-  { x: 0, y: 1, z: 0 },
-  { x: 0, y: 0, z: 1 },
-];
-
 const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
   ...quad,
   color: [0.19, 0.21, 0.25] as const,
 }));
+
+/** A face that shows, and the cell that it's a face of. */
+export type Shown = readonly [Quad, Position];
 
 /**
  * The faces that spectator mode shows. A block shows a face unless the block
@@ -63,10 +77,17 @@ const UNSEEN = quadsOf([plainBox(...WHOLE_BLOCK)], [WHITE]).map((quad) => ({
 export class FaceBuilder {
   private readonly seen: Pick<SeenWorld, "blockAt">;
   private readonly shapes: BlockShapes;
+  private readonly light: LightAround | undefined;
 
-  constructor(seen: Pick<SeenWorld, "blockAt">, shapes: BlockShapes) {
+  /** Without any light to go by, every face is in full daylight. */
+  constructor(
+    seen: Pick<SeenWorld, "blockAt">,
+    shapes: BlockShapes,
+    light?: LightAround,
+  ) {
     this.seen = seen;
     this.shapes = shapes;
+    this.light = light;
   }
 
   /** The faces that show of the block in a cell. */
@@ -117,24 +138,46 @@ export class FaceBuilder {
 
   /** A mesh of some cells, measured from an origin. */
   facesOf(cells: Iterable<Position>, origin: Position): Faces {
+    return this.meshOf(this.shownOf(cells), origin);
+  }
+
+  /** The faces that show in some cells, and the dark walls around those. */
+  shownOf(cells: Iterable<Position>): Shown[] {
+    const shown: Shown[] = [];
+    for (const cell of cells) {
+      for (const quad of this.facesAt(cell)) shown.push([quad, cell]);
+      shown.push(...this.unseenWallsOf(cell));
+    }
+    return shown;
+  }
+
+  meshOf(shown: readonly Shown[], origin: Position): Faces {
     const faces: Faces = {
       position: [],
       uv: [],
       tile: [],
       color: [],
+      light: this.lightOf(shown),
       triangles: { solid: [], clear: [] },
       moving: new Set(),
     };
-    for (const cell of cells) {
-      for (const quad of this.facesAt(cell)) {
-        const kind = quad.tile[3] === CLEAR ? "clear" : "solid";
-        faces.triangles[kind].push(...this.add(faces, quad, cell, origin));
-      }
-      for (const [quad, next] of this.unseenWallsOf(cell)) {
-        faces.triangles.solid.push(...this.add(faces, quad, next, origin));
-      }
+    for (const [quad, cell] of shown) {
+      const kind = quad.tile[3] === CLEAR ? "clear" : "solid";
+      faces.triangles[kind].push(...this.add(faces, quad, cell, origin));
     }
     return faces;
+  }
+
+  /** The `light` of a mesh, which can change without any of its faces. */
+  lightOf(shown: readonly Shown[]): number[] {
+    const list: number[] = [];
+    for (const [quad, cell] of shown) {
+      const glows = this.light?.glowsAt(cell);
+      for (const [lamps, sky, water] of this.lightOn(quad, cell)) {
+        list.push(glows ? 1 : lamps, sky, water);
+      }
+    }
+    return list;
   }
 
   private armsOf(block: Block, cell: Position): readonly Quad[] {
@@ -156,10 +199,10 @@ export class FaceBuilder {
   }
 
   /** A dark wall wherever you could look past a cell into rock nobody has seen. */
-  unseenWallsOf(cell: Position): [Quad, Position][] {
+  unseenWallsOf(cell: Position): Shown[] {
     const block = this.seen.blockAt(cell);
     if (block === undefined || this.isOutdoors(cell)) return [];
-    return DIRECTIONS.flatMap((side): [Quad, Position][] => {
+    return DIRECTIONS.flatMap((side): Shown[] => {
       const next = plus(cell, sideOf(side));
       if (this.seen.blockAt(next) !== undefined) return [];
       if (block && this.shapes.at(block, cell).closes(side)) return [];
@@ -178,9 +221,9 @@ export class FaceBuilder {
     const first = faces.position.length / 3;
     const [, , , , moving] = quad.tile;
     if (moving !== undefined) faces.moving.add(moving);
-    const light = this.lightOn(quad, cell);
+    const shades = this.shadesOn(quad, cell);
     quad.corners.forEach(([x, y, z], i) => {
-      const bright = light[i] ?? 1;
+      const shade = shades[i] ?? 1;
       faces.position.push(
         cell.x - origin.x + x - 0.5,
         cell.y - origin.y + y - 0.5,
@@ -188,50 +231,51 @@ export class FaceBuilder {
       );
       faces.uv.push(...(quad.uv[i] ?? []));
       faces.tile.push(...tileAsVec4(quad.tile));
-      faces.color.push(...quad.color.map((channel) => channel * bright));
+      faces.color.push(...quad.color.map((channel) => channel * shade));
     });
 
     // Cut along the brighter diagonal, so a dark corner shades evenly.
-    const [a = 0, b = 0, c = 0, d = 0] = light;
+    const [a = 0, b = 0, c = 0, d = 0] = shades;
     const cut = a + c >= b + d ? [0, 1, 2, 0, 2, 3] : [1, 2, 3, 1, 3, 0];
     return cut.map((corner) => first + corner);
   }
 
-  // The game's smooth lighting: the corner of a cell is as bright as the average
-  // of the four cells that meet there in front of the face. One of them is open.
-  // A face smaller than a whole side takes its light from between the corners.
-  private lightOn(quad: Quad, cell: Position): number[] {
+  private lightOn(quad: Quad, cell: Position): readonly CornerLight[] {
+    if (!this.light) return quad.corners.map(() => IN_DAYLIGHT);
+    if (!this.isEven(quad, cell)) return smoothLight(quad, cell, this.light);
+    const light = evenLight(quad, cell, this.light);
+    return quad.corners.map(() => light);
+  }
+
+  /** Whether no corner of a face is darker, as on what gives light itself. */
+  private isEven(quad: Quad, cell: Position): boolean {
+    return Boolean(quad.staysBright || this.light?.glowsAt(cell));
+  }
+
+  // The game's soft corners: that of a cell is as bright as the average of the
+  // four cells that meet there in front of the face. One of them is open.
+  // A face smaller than a whole side takes its shade from between the corners.
+  private shadesOn(quad: Quad, cell: Position): number[] {
     const { direction, corners } = quad;
     const shade = quad.isEvenlyLit ? 1 : SHADE[direction];
-    if (quad.staysBright) return corners.map(() => shade);
+    if (this.isEven(quad, cell)) return corners.map(() => shade);
 
-    const toward = sideOf(direction);
-    const front = isFlush(quad) ? plus(cell, toward) : cell;
+    const front = isFlush(quad) ? plus(cell, sideOf(direction)) : cell;
     const isShownUnseen = this.seen.blockAt(front) === undefined;
     const isOutdoors = isShownUnseen || this.isOutdoors(front);
-    const [one, other] = toward.x ? [Z, Y] : toward.y ? [X, Z] : [X, Y];
-    const lightAt = (a: number, b: number) => {
-      const isSolid = (p: number, q: number) => {
-        const next = {
-          x: front.x + one.x * p + other.x * q,
-          y: front.y + one.y * p + other.y * q,
-          z: front.z + one.z * p + other.z * q,
-        };
-        return this.isSolid(next, isOutdoors);
-      };
-      const [beside, above] = [isSolid(a, 0), isSolid(0, b)];
-      const isCornerSolid = (beside && above) || isSolid(a, b);
-      const solid = Number(beside) + Number(above) + Number(isCornerSolid);
+    const axes = axesOf(direction);
+    const isSolid = (a: number, b: number) =>
+      this.isSolid(beside(front, axes, a, b), isOutdoors);
+    const [left, right] = [isSolid(-1, 0), isSolid(1, 0)];
+    const [low, high] = [isSolid(0, -1), isSolid(0, 1)];
+    const shades = atCorners((a, b) => {
+      const one = a < 0 ? left : right;
+      const other = b < 0 ? low : high;
+      const isCornerSolid = (one && other) || isSolid(a, b);
+      const solid = Number(one) + Number(other) + Number(isCornerSolid);
       return shade * (1 - (solid * (1 - LIGHT_PAST_A_BLOCK)) / 4);
-    };
-    const [low, high] = [
-      [lightAt(-1, -1), lightAt(1, -1)],
-      [lightAt(-1, 1), lightAt(1, 1)],
-    ] as const;
-    return corners.map((corner) => {
-      const [u, v] = across(direction, corner);
-      return mix(mix(...low, u), mix(...high, u), v);
     });
+    return overSide(quad, shades);
   }
 
   /** Where no turtle has looked is rock, unless it's beside a place outdoors. */
@@ -249,8 +293,4 @@ export class FaceBuilder {
     const isOpen = !this.isSolid(cell, false);
     return cell.y >= SEA_LEVEL && isOpen && !this.isSolid(plus(cell, UP), true);
   }
-}
-
-function mix(from: number, to: number, share: number): number {
-  return from + (to - from) * Math.min(Math.max(share, 0), 1);
 }
