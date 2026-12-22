@@ -54,6 +54,8 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - A goal's job that fails gets one more try, and if it fails again, its turtle gets no job from a goal until someone resumes it, while one that lost its connection carries on by itself.
 - Every failed job stays on record, even when its second try works.
 - For now the GUI only watches, stops, and resumes turtles, and passes a person's answers on to an agent, so that the command line tool is the one way to command them.
+- A request from the page only informs an agent, and never starts a turtle.
+- What is known about a place is looked up when a request is read, not when it is sent, so that it is not out of date.
 - One button in the GUI both stops and resumes a turtle, so that a stop is undone with a second click in the same place.
 - The GUI follows the control server through a WebSocket, so that the stop button works however many tabs are open, since a browser allows one address six requests at a time and an event stream would hold one for each tab.
 - The map draws blocks with the game's own textures, so that a player knows each one at a glance, and looks the way Minecraft's spectator mode does to match.

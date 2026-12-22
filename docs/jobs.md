@@ -3,6 +3,7 @@
 A job made only of goals and scripts that are on main starts right away on the live control server.
 Its parts are tested, every dig and move passes the check that `docs/design.md` describes, and `turtles stop` halts it at once.
 So there is nothing to simulate or rehearse first, and this page is all you need to read.
+The one exception is a step that nobody can undo, which "Steps that nobody can undo" below covers.
 
 1. **See what there is.**
    `uv run turtles base` shows which homes are free, where the mines are, what is dug there, and who is in them.
@@ -19,6 +20,21 @@ So there is nothing to simulate or rehearse first, and this page is all you need
    A turtle that needs help comes home first, and `turtles goals` says why.
 
 `uv run turtles drop 3` ends goal 3, and its turtles finish the part that they are on.
+
+## Steps that nobody can undo
+
+These are steps with lava, water on a deck or in a building, fire, or explosives, and steps that take away or change what belongs to a person.
+The check stops a dig or a bucket that would let lava run out by the map, and nothing else on this list.
+
+1. **Rehearse the whole of it**, from the first job to the last, with a real turtle on a private Minecraft server that has the same blocks in the same places, as `docs/testing.md` says.
+   A script that has worked elsewhere counts as new when it is used for something else.
+2. **Tell the person what will happen and where**, and start only once they say go.
+3. **Run one job at a time**, and queue none behind it, since a queue goes on whatever the job before it really did.
+4. **Look after each job**, with a scan or with `turtles send 7 inspectDown`, and start the next one only if the world is as it should be.
+   What a script reports is no proof of that.
+   If anything is different, stop there and tell the person.
+
+For example, a turtle takes down a tower of lava like this: a job empties the lava into a bucket, a look shows air where the lava was and a full bucket in the turtle, and only then does the next job dig the trapdoors around it.
 
 ## Looking things up
 

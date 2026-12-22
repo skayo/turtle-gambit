@@ -71,6 +71,8 @@ Put these on the person's list, and work on something else in the meantime:
 - Starting or restarting the control server, and any change to `config.toml`.
 - Putting a change to this repo on main.
 - Spending something that the plan says to keep.
+- Any step that nobody can undo, such as one with lava, fire, or a person's own things.
+  "Steps that nobody can undo" in `docs/jobs.md` lists them, and says how to rehearse such a step and run it.
 
 Before you add a step in the game to that list, look for a way that turtles can do it, even one that costs more material.
 
@@ -157,6 +159,7 @@ Give a turtle a brief of its own when it does something the others don't.
   Put it in `~/.turtle-gambit/scripts/`, where the control server finds it at once, and name it in your report, so that the orchestrator can propose it for this repo.
 - **Stay in your place, and take only your materials.**
   Craft right before you build, since others use the same storage.
+- **Queue no job behind a step that nobody can undo**, and look at what it did before you start the next, as `docs/jobs.md` says.
 - **Look at the queue before you cancel**, with `uv run turtles jobs --running --turtles 7`, since cancelling a job drops all that wait behind it.
 - **Leave to the orchestrator** the ledger, the plan, `base.toml`, commits, and starting other agents.
   The control server, `config.toml`, and turtles that a person stopped are the person's.
