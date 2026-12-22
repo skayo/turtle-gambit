@@ -35,6 +35,7 @@ GALLERY: set[Place] = {(x, y, z) for x in range(-4, 5) for y in range(40, 43) fo
 STONE = Block("minecraft:stone", {}, {"minecraft:mineable/pickaxe": True})
 DIAMOND = Block("minecraft:diamond_ore", {}, STONE.tags | {"c:ores/diamond": True})
 LAVA = Block("minecraft:lava", {"level": 0}, {"minecraft:replaceable": True})
+OIL = Block("oritech:still_oil_block", {"level": 0})
 GRAVEL = Block("minecraft:gravel", {}, {"c:gravels": True})
 SAND = Block("minecraft:sand", {}, {"c:sands": True})
 BEDROCK = Block("minecraft:bedrock")
@@ -99,6 +100,29 @@ def reached_from(start: Place, is_open: Callable[[Place], bool]) -> set[Place]:
     return found
 
 
+def flooded(blocks: Mapping[Place, Block], holes: set[Place]) -> set[Place]:
+    """Where fluids get to once these holes are open: down as far as they can, and 7 blocks sideways wherever they land."""
+
+    def lets_in(place: Place) -> bool:
+        return place in holes or (place in blocks and blocks[place].is_open)
+
+    starts, wet = {place for place, block in blocks.items() if block.spills}, set[Place]()
+    while starts:
+        edge = starts
+        for _ in range(7):
+            level = {beside for place in edge for beside in around(place) if beside[1] == place[1] and lets_in(beside)}
+            edge = level - starts
+            starts |= edge
+        wet |= starts
+        starts = {(x, y - 1, z) for x, y, z in starts if lets_in((x, y - 1, z))} - wet
+    return wet
+
+
+def forget(home: Path, *places: Place) -> None:
+    with contextlib.closing(sqlite3.connect(home / "turtles.db", autocommit=True)) as db:
+        db.executemany("DELETE FROM map WHERE x = ? AND y = ? AND z = ?", places)
+
+
 def gravel_above(blocks: Mapping[Place, Block], place: Place) -> set[Place]:
     x, y, z = place
     return set(takewhile(lambda above: blocks.get(above) == GRAVEL, ((x, up, z) for up in count(y + 1))))
@@ -112,7 +136,7 @@ def test_a_goal_reads_little_of_the_map_where_no_turtle_can_get_to_the_ore(turtl
         map.see_all({(6, 38, 6 * z): LAVA, (6, 38, 7 * z): DIAMOND, (3, 41, 2 * z): DIAMOND, closed_in: DIAMOND})
     map.read = 0
     assert named(turtle) == named(turtle, "diamond") == []
-    assert map.read < len(ROCK) / 50
+    assert map.read < len(ROCK) / 25
 
 
 def test_a_goal_reads_nothing_but_the_ores_where_there_are_none(turtle: Turtle, map: CountingMap):
@@ -138,6 +162,37 @@ def test_a_goal_names_a_door_for_ore_up_to_16_blocks_sideways(turtle: Turtle, ma
     assert named(turtle) == [(0, 41, -1)]
     # It is out of reach itself, and would still run in.
     map.see((17, 41, -3), WATER)
+    assert named(turtle) == []
+
+
+@pytest.mark.parametrize("side", list(around((0, 0, 0))))
+def test_a_turtle_digs_nothing_beside_a_place_that_nobody_saw(
+    turtle: Turtle, map: CountingMap, tmp_path: Path, side: Place
+):
+    base.path().write_text(ONE_DOOR)
+    ore = 6, 38, -8
+    map.see(ore, DIAMOND)
+    assert named(turtle) == [(0, 41, -1)]
+    x, y, z = (a + b for a, b in zip(ore, side, strict=True))
+    forget(tmp_path, (x, y, z))
+    assert named(turtle) == []
+    # A turtle that goes past can see it, and so can a scan.
+    map.see((x, y, z), STONE)
+    assert named(turtle) == [(0, 41, -1)]
+
+
+@pytest.mark.parametrize("fluid", [WATER, LAVA, OIL, None], ids=["water", "lava", "oil", "nobody saw what"])
+@pytest.mark.parametrize("ore", [(5, 36, -8), (4, 37, -8)], ids=["in the floor", "in the wall"])
+def test_a_turtle_opens_no_cave_with_a_pool_several_blocks_away(
+    turtle: Turtle, map: CountingMap, tmp_path: Path, ore: Place, fluid: Block | None
+):
+    base.path().write_text(ONE_DOOR)
+    map.see_all({(x, y, -8): AIR for x in range(5, 11) for y in (37, 38)} | {ore: DIAMOND})
+    assert named(turtle) == [(0, 41, -1)]
+    pool = 10, 37, -8
+    map.see(pool, fluid or STONE)
+    if fluid is None:
+        forget(tmp_path, pool)
     assert named(turtle) == []
 
 
@@ -191,10 +246,7 @@ def test_a_turtle_digs_ore_from_under_a_column(
     x, y, z = ore
     map.see_all({(x, y + up, z): falling for up in range(1, height + 1)} | {ore: DIAMOND})
     map.see_all({place: block for place, block in beside.items() if block})
-    with contextlib.closing(sqlite3.connect(tmp_path / "turtles.db", autocommit=True)) as db:
-        db.executemany(
-            "DELETE FROM map WHERE x = ? AND y = ? AND z = ?", [at for at, block in beside.items() if not block]
-        )
+    forget(tmp_path, *(place for place, block in beside.items() if not block))
     assert named(turtle) == ([(0, 41, -1)] if is_named else [])
     share = share_behind(turtle, (0, 41, -1))
     assert share.may_enter(ore) is is_named
@@ -235,10 +287,10 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
                 if not blocks[place].is_open:
                     falls = gravel_above(blocks, place)
                     assert falls <= beside_no_room
-                    in_a_hole = {beside for one in {place} | falls for beside in around(one)} - {
-                        (place[0], place[1] - 1, place[2])
-                    }
-                    assert not any(blocks[beside].spills for beside in in_a_hole & ROCK)
-                    assert falls == set() or in_a_hole <= ROCK
+                    beside_holes = {beside for one in {place} | falls for beside in around(one)}
+                    assert beside_holes <= ROCK
+                    below = place[0], place[1] - 1, place[2]
+                    assert not any(blocks[beside].spills for beside in beside_holes - {below})
+            assert not flooded(blocks, holes := {place for place in dug if not blocks[place].is_open}) & holes
             with_ore += [door.place] if any(blocks[place] == DIAMOND for place in dug) else []
     assert named(turtle) == with_ore

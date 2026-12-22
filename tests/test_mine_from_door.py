@@ -28,7 +28,7 @@ LAVA = block("minecraft:lava", "minecraft:replaceable") | {"state": {"level": 0}
 GRAVEL = block("minecraft:gravel", "c:gravels")
 BRICKS = block("minecraft:stone_bricks", "minecraft:mineable/pickaxe")
 
-IN_REACH: set[Place] = {(0, 41, -7), (1, 41, -7), (1, 42, -7), (5, 45, -9), (-7, 37, -5)}
+IN_REACH: set[Place] = {(0, 41, -7), (1, 41, -7), (1, 42, -7), (5, 45, -8), (-7, 37, -5)}
 IN_THE_WALL: set[Place] = {(-2, 41, -2), (2, 43, -1)}
 BEHIND_THE_OTHER_DOOR: set[Place] = {(0, 41, 7)}
 
@@ -186,16 +186,29 @@ async def test_a_turtle_that_was_cut_off_digs_its_way_out_through_gravel_that_it
 
 
 async def test_a_turtle_leaves_ore_where_water_or_lava_would_run_in(control_server: ControlServer, turtle: FakeTurtle):
-    beside_lava, below_gravel_and_water, below_gravel_at_the_edge = (-7, 37, -5), (1, 42, -7), (5, 45, -9)
+    beside_lava, below_gravel_and_water = (-7, 37, -5), (1, 42, -7)
     # Lava below a hole stays where it is, so the diamond above this one is dug.
     turtle.blocks |= {(-7, 37, -6): LAVA, (1, 40, -7): LAVA}
     turtle.blocks |= {(1, 43, -7): GRAVEL, (1, 44, -7): GRAVEL, (1, 45, -7): WATER}
-    # The scans show this gravel, and not what is behind it.
-    turtle.blocks |= {(5, 46, -9): GRAVEL}
     await see_the_rock(control_server, turtle)
     await mine(control_server)
-    stays = {beside_lava, below_gravel_and_water, below_gravel_at_the_edge}
+    stays = {beside_lava, below_gravel_and_water}
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | stays
+
+
+async def test_a_turtle_leaves_ore_at_the_edge_of_what_was_scanned_until_a_scan_shows_what_is_behind_it(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    beside_water, beside_stone = (5, 43, -9), (-5, 43, -9)
+    turtle.blocks |= {beside_water: DIAMOND, beside_stone: DIAMOND, (5, 43, -10): WATER}
+    await see_the_rock(control_server, turtle)
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | {beside_water, beside_stone}
+
+    done = await control_server.turtles("run", 7, "scan_from", "[[0, 41, -4]]", "--wait")
+    assert done.exit_code == 0, done.text
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | {beside_water}
 
 
 async def test_after_it_was_cut_off_a_turtle_carries_on_from_inside_its_tunnel(

@@ -15,7 +15,7 @@ from server.base import Door, Mine
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.messages import AHEAD, Block, Box, Place, is_in, written
 from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
-from server.way import Step, around, distance
+from server.way import Step, around, distance, what_could_run_in
 
 # How far from its door a turtle digs. Up and down, this is as far as a Geo Scanner sees from there.
 SIDEWAYS = 16
@@ -79,15 +79,15 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
     # The tunnels behind the doors stay open, and are no rooms.
     behind_doors = {door.behind for door in mine.doors}
 
-    @cache
-    def seen_now(place: Place) -> Block | None:
-        return turtle.map.at(place) if is_in(place, looked_at) else None
+    read = turtle.map.between(*looked_at) if reads_all else None
 
-    seen = turtle.map.between(*looked_at).get if reads_all else seen_now
+    @cache
+    def seen(place: Place) -> Block | None:
+        return turtle.map.at(place) if read is None or not is_in(place, looked_at) else read.get(place)
 
     def is_open(place: Place) -> bool:
-        there = seen(place)
-        return place == door.place or (place not in behind_doors and there is not None and there.is_open)
+        there = seen(place) if is_in(place, looked_at) and place not in behind_doors else None
+        return place == door.place or (there is not None and there.is_open)
 
     leads_to_door = _leads_to(door.place, is_open)
 
@@ -106,22 +106,20 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
             and (place == door.behind or not any(map(is_in_a_room, around(place))))
         )
 
-    def seen_around(place: Place) -> dict[Place, Block]:
-        return {beside: there for beside in around(place) if (there := seen(beside))}
+    def opens_safely(place: Place) -> bool:
+        beside = {beside: seen(beside) for beside in around(place)}
+        known = {beside: there for beside, there in beside.items() if there is not None}
+        # What nobody has seen can be water, or a cave below. Gravel on top may fall if a turtle could dig it too.
+        if len(known) < len(beside) or _lets_something_in(known, place, may_fall=may_enter):
+            return False
+        return next(what_could_run_in(place, seen), None) is None
 
     @cache
     def may_enter(place: Place) -> bool:
         if not is_its_own(place) or (there := seen(place)) is None:
             return False
-        opens_safely = there.is_open or (
-            turtle.has_to_dig(place) and not _lets_something_in(seen_around(place), place, may_fall)
-        )
         # Whether it is in a room comes last, since that can take a search through a whole cave.
-        return opens_safely and is_in_it(place)
-
-    def may_fall(place: Place) -> bool:
-        """Whether gravel there, and what falls after it, leaves only holes that a turtle could dig itself."""
-        return may_enter(place) and all(seen(beside) is not None for beside in around(place))
+        return (there.is_open or (turtle.has_to_dig(place) and opens_safely(place))) and is_in_it(place)
 
     return Share(door, is_in_it, may_enter)
 

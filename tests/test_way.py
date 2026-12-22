@@ -1,8 +1,10 @@
 import random
 from collections import deque
 
-from server.messages import Facing, Move, Place, Position
-from server.way import Step, fewest_moves, find_way, find_way_to_face
+import pytest
+
+from server.messages import AIR, WATER, Block, Facing, Move, Place, Position
+from server.way import Step, fewest_moves, find_way, find_way_to_face, what_could_run_in
 
 START = Position(0, 64, 0, "north")
 
@@ -129,3 +131,45 @@ def steps_by_trying_everything(start: Position, goal: Place, world: dict[Place, 
                 steps[following] = steps[position] + 1
                 waiting.append(following)
     return None
+
+
+STONE = Block("minecraft:stone")
+RAIL = Block("minecraft:rail", {}, {"minecraft:rails": True})
+
+
+@pytest.mark.parametrize(
+    ("cave", "runs_in"),
+    [
+        # Each is a cave seen from the side, with a hole in its floor or wall, and ~ for water and ? for the unseen.
+        (["#~....#", "#####O#"], True),
+        (["O....~#", "#######"], True),
+        (["O......~#", "#########"], True),
+        (["O.......~#", "##########"], False),
+        (["~#######", ".......#", "######.#", "#O.....#"], True),
+        (["#~.....#", "######.#", "#O.....#"], True),
+        (["O...?#", "######"], True),
+        (["O..#~#", "######"], False),
+        (["O..#?#", "######"], False),
+        (["O..==~#", "#######"], True),
+        (["#O#", "#.#", "#~#"], False),
+        (["#O#", "~..", "###"], False),
+    ],
+)
+def test_what_could_run_into_a_hole(cave: list[str], runs_in: bool):
+    kinds = {"#": STONE, ".": AIR, "~": WATER, "O": STONE, "=": RAIL}
+    seen = {(x, -y, z): STONE for y in range(-1, 6) for x in range(-1, 12) for z in (-1, 0, 1)}
+    seen |= {(x, -y, 0): kinds[kind] for y, row in enumerate(cave) for x, kind in enumerate(row) if kind != "?"}
+    for y, row in enumerate(cave):
+        if "?" in row:
+            del seen[row.index("?"), -y, 0]
+    [hole] = [(row.index("O"), -y, 0) for y, row in enumerate(cave) if "O" in row]
+    found = list(what_could_run_in(hole, seen.get))
+    assert bool(found) is runs_in
+    assert all(place not in seen or seen[place] == WATER for place in found)
+
+
+def test_a_fluid_is_looked_for_only_so_far_up():
+    seen = {(x, y, z): STONE for x in (-1, 0, 1) for y in range(-1, 12) for z in (-1, 0, 1)}
+    seen |= {(0, y, 0): AIR for y in range(1, 9)} | {(0, 9, 0): WATER}
+    assert list(what_could_run_in((0, 0, 0), seen.get, up=8)) == [(0, 9, 0)]
+    assert list(what_could_run_in((0, 0, 0), seen.get, up=7)) == []

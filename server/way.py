@@ -6,7 +6,7 @@ from functools import cache
 from itertools import count
 from typing import Literal
 
-from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Facing, Move, Place, Position
+from server.messages import AHEAD, LEFT_OF, RIGHT_OF, Block, Facing, Move, Place, Position
 
 type Step = Literal["forward", "up", "down", "turnLeft", "turnRight"]
 type IsOpen = Callable[[Place], bool | None]
@@ -17,6 +17,8 @@ type Goal = tuple[int, int | None, int]
 
 MOST_SEARCHED = 200_000
 LARGEST_ROOM = 2_000
+# A fluid takes these along where it runs, besides rails, grass, and the like.
+WASHED_AWAY = {"minecraft:torch", "minecraft:wall_torch", "minecraft:cobweb"}
 FAR_MORE_THAN_A_TURN = 1_000_000
 
 
@@ -155,6 +157,42 @@ def _is_walled_off(goal: Place, start: Place, may_enter: Callable[[Place], bool]
                 found.add(place)
                 edge.append(place)
     return start not in found
+
+
+def what_could_run_in(
+    hole: Place, seen: Callable[[Place], Block | None], sideways: int = 7, up: int = 8
+) -> Iterator[Place]:
+    """The fluids near enough to run into a new hole, and the places where nobody has looked and there could be one.
+
+    It follows open places the way that a fluid would come, only backward: sideways and up, and never down. No fluid
+    runs more than 7 blocks sideways from its source, but it starts anew wherever it falls, so each level counts again.
+    What has a way down takes it at once. So a new hole draws only what stands level with it or right above, and going
+    farther up is for a map that is out of date.
+    """
+    level = {hole}
+    for _ in range(up + 1):
+        reached, edge = set(level), level
+        above: set[Place] = set()
+        for step in range(sideways + 1):
+            further: set[Place] = set()
+            for here in edge:
+                higher, _, *beside = around(here)
+                for place in (higher, *beside) if step < sideways else (higher,):
+                    if place in reached:
+                        continue
+                    reached.add(place)
+                    there = seen(place)
+                    if there is None or there.spills:
+                        yield place
+                    elif _lets_through(there):
+                        (above if place == higher else further).add(place)
+            edge = further
+        level = above
+
+
+def _lets_through(block: Block) -> bool:
+    """Whether a fluid can run through there. A turtle that is in its way goes on some time."""
+    return block.is_open or block.is_turtle or "minecraft:rails" in block.tags or block.name in WASHED_AWAY
 
 
 def around(place: Place) -> Iterator[Place]:
