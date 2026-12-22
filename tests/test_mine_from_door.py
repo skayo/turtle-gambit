@@ -8,7 +8,7 @@ import pytest
 from server.messages import Place
 from server.way import around
 from tests.conftest import SCANNER, WATER, Command, ControlServer, FakeTurtle
-from tests.test_digging import STONE, block
+from tests.test_digging import PLANKS, STONE, block
 from tests.test_goals import goal_says
 from tests.test_mine_ore import COAL, DIAMOND, GOLD, carry, left
 from tests.test_storage import HOME, Network, chest, stack
@@ -88,6 +88,23 @@ async def test_a_turtle_takes_the_ore_behind_its_door_and_fills_nothing_in(
     fuel = turtle.fuel
     await mine(control_server)
     assert turtle.fuel == fuel
+
+
+async def test_a_turtle_digs_nothing_that_shows_behind_what_stands_in_a_room(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    dry = {"state": {"waterlogged": False}}
+    rail, lantern, girder = (block(f"some_mod:{name}") | dry for name in ("rail", "lantern", "girder"))
+    # A rail on the floor, a lantern below the ceiling, a torch on a wall, and a girder on another in a corner.
+    stands = {(-3, 40, -1): rail, (3, 42, -1): lantern, (4, 41, 0): block("minecraft:wall_torch")}
+    stands |= {(-4, 40, 0): girder, (-4, 39, 0): girder}
+    shows = {(-3, 39, -1), (3, 43, -1), (5, 41, 0), (-4, 38, 0)}
+    # Nobody sees what is behind bricks or a post.
+    hidden = {(-1, 41, -3), (4, 39, -1)}
+    turtle.blocks |= stands | {(4, 40, -1): PLANKS} | dict.fromkeys(shows | hidden, DIAMOND)
+    await see_the_rock(control_server, turtle)
+    await mine(control_server)
+    assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | shows
 
 
 async def test_a_turtle_that_is_full_goes_home_and_carries_on(

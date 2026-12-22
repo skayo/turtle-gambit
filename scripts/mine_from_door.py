@@ -24,6 +24,18 @@ SIDEWAYS = 48
 UP_AND_DOWN = SCAN_REACH
 
 FALLING = ("#c:gravels", "#c:sands")
+# A block shows what is behind it if it can hold water, since only one that doesn't fill its place can. So do these.
+SEEN_PAST = {
+    "#c:glass_blocks",
+    "#minecraft:beds",
+    "#minecraft:doors",
+    "#minecraft:fence_gates",
+    "#minecraft:wall_post_override",  # torches and pressure plates
+    "#minecraft:wool_carpets",
+    "minecraft:wall_torch",
+    "minecraft:soul_wall_torch",
+    "minecraft:redstone_wall_torch",
+}
 
 
 @in_trips
@@ -58,6 +70,8 @@ class Share(NamedTuple):
     is_in_it: Callable[[Place], bool]
     """Whether a place is nearer to this door than to any other, and in no room and beside none."""
     may_enter: Callable[[Place], bool]
+    """Whether a turtle may go there too, through what is open or by digging. It digs nothing that shows behind what
+    stands in a room, such as the floor under a rail."""
 
 
 class Way(NamedTuple):
@@ -76,8 +90,8 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
     if door is None:
         raise ScriptFailed(f"{base.path()} names no door at {written(place)}")
     reach = _reach_of(door)
-    # What lies right outside of its reach can run or fall in too.
-    looked_at = _reach_of(door, margin=1)
+    # What lies right outside of its reach can run or fall in too, or be a room that something stands in.
+    looked_at = _reach_of(door, margin=2)
     # The tunnels behind the doors stay open, and are no rooms.
     behind_doors = {door.behind for door in mine.doors}
 
@@ -95,6 +109,24 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
 
     def is_in_a_room(place: Place) -> bool:
         return is_open(place) and leads_to_door(place)
+
+    def is_seen_past(place: Place) -> bool:
+        there = seen(place) if is_in(place, looked_at) and place not in behind_doors else None
+        return there is not None and ("waterlogged" in there.state or there.is_listed(SEEN_PAST))
+
+    @cache
+    def stands_in_a_room(place: Place) -> bool:
+        """Whether something there shows what is behind it to the room that it is in, such as a rail on the floor."""
+        found = {place} if is_seen_past(place) else set[Place]()
+        ahead = deque(found)
+        while ahead:
+            beside = [*around(ahead.popleft())]
+            if any(map(is_in_a_room, beside)):
+                return True
+            more = {place for place in beside if place not in found and is_seen_past(place)}
+            found |= more
+            ahead.extend(more)
+        return False
 
     @cache
     def is_its_own(place: Place) -> bool:
@@ -121,7 +153,14 @@ def share_behind(turtle: Turtle, place: Place, reads_all: bool = True) -> Share:
         if not is_its_own(place) or (there := seen(place)) is None:
             return False
         # Whether it is in a room comes last, since that can take a search through a whole cave.
-        return (there.is_open or (turtle.has_to_dig(place) and opens_safely(place))) and is_in_it(place)
+        if there.is_open:
+            return is_in_it(place)
+        return (
+            turtle.has_to_dig(place)
+            and opens_safely(place)
+            and is_in_it(place)
+            and (place == door.behind or not any(map(stands_in_a_room, around(place))))
+        )
 
     return Share(door, is_in_it, may_enter)
 

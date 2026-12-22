@@ -198,6 +198,7 @@ With `'["diamond", "gold"]'` at the end, they take only those kinds.
 - A turtle digs the shortest tunnel that comes past all the ore it can get to, and goes back the same way.
   The tunnel stays open.
 - It never digs a block beside a room, such as a gallery, a shaft, or a cave, so ore that shows in a wall stays there.
+  The same goes for a block that shows behind what stands in a room, such as the floor under a rail or a girder.
 - Nor does it dig where water or lava would run in, also from several blocks away through a cave, or beside a place that nobody has looked at, since there could be water or a cave.
   `what_could_run_in` in `server/way.py` says how far that goes.
   So a turtle leaves the ore at the edge of a scan until another scan shows what is behind it.

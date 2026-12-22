@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from goals.mine_from_doors import mine_from_doors
-from scripts.mine_from_door import share_behind
+from scripts.mine_from_door import SIDEWAYS, share_behind
 from server import base, config
 from server.feed import Feed
 from server.fleet import Fleet
@@ -39,6 +39,7 @@ OIL = Block("oritech:still_oil_block", {"level": 0})
 GRAVEL = Block("minecraft:gravel", {}, {"c:gravels": True})
 SAND = Block("minecraft:sand", {}, {"c:sands": True})
 BEDROCK = Block("minecraft:bedrock")
+FENCE = Block("minecraft:oak_fence", {"waterlogged": False})
 
 
 class CountingMap(Map):
@@ -153,15 +154,15 @@ def test_a_goal_names_the_one_door_of_a_mine(turtle: Turtle, map: CountingMap):
     assert named(turtle, "gold") == []
 
 
-def test_a_goal_names_a_door_for_ore_up_to_16_blocks_sideways(turtle: Turtle, map: CountingMap):
-    base.path().write_text(ONE_DOOR.replace("[[-14, -16], [14, 16]]", "[[-20, -20], [20, 20]]"))
-    map.see_all({(x, y, z): STONE for x in range(13, 20) for y in range(38, 45) for z in range(-6, 0)})
-    map.see((17, 41, -3), DIAMOND)
+def test_a_goal_names_a_door_for_ore_as_far_sideways_as_a_turtle_digs(turtle: Turtle, map: CountingMap):
+    base.path().write_text(ONE_DOOR.replace("[[-14, -16], [14, 16]]", "[[-60, -20], [60, 20]]"))
+    map.see_all({(x, y, z): STONE for x in range(13, SIDEWAYS + 4) for y in range(38, 45) for z in range(-6, 0)})
+    map.see((SIDEWAYS + 1, 41, -3), DIAMOND)
     assert named(turtle) == []
-    map.see((16, 41, -3), DIAMOND)
+    map.see((SIDEWAYS, 41, -3), DIAMOND)
     assert named(turtle) == [(0, 41, -1)]
     # It is out of reach itself, and would still run in.
-    map.see((17, 41, -3), WATER)
+    map.see((SIDEWAYS + 1, 41, -3), WATER)
     assert named(turtle) == []
 
 
@@ -257,7 +258,14 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
     chance = random.Random(seed)
     blocks = dict.fromkeys(ROCK, STONE) | dict.fromkeys(GALLERY, AIR)
     # Few enough ores that some doors have none in reach, and enough of the rest to close some in.
-    for block, blobs, size in ((AIR, 12, 4), (GRAVEL, 40, 3), (LAVA, 12, 2), (BEDROCK, 60, 4), (DIAMOND, 2, 1)):
+    for block, blobs, size in (
+        (AIR, 12, 4),
+        (GRAVEL, 40, 3),
+        (LAVA, 12, 2),
+        (BEDROCK, 60, 4),
+        (FENCE, 30, 3),
+        (DIAMOND, 2, 1),
+    ):
         for x, y, z in chance.sample(sorted(ROCK - GALLERY), blobs):
             ends = [chance.randint(1, size) for _ in range(3)]
             blob = {(x + a, y + b, z + c) for a in range(ends[0]) for b in range(ends[1]) for c in range(ends[2])}
@@ -271,7 +279,9 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
         share, share_for_the_goal = share_behind(turtle, door.place), share_behind(turtle, door.place, reads_all=False)
         x, y, z = door.place
         reach = {
-            place for place in ROCK if abs(place[0] - x) <= 16 and abs(place[1] - y) <= 8 and abs(place[2] - z) <= 16
+            (px, py, pz)
+            for px, py, pz in ROCK
+            if abs(px - x) <= SIDEWAYS and abs(py - y) <= 8 and abs(pz - z) <= SIDEWAYS
         }
         looked_at = reach | {beside for place in reach for beside in around(place)} & ROCK
         open_there = {place for place in looked_at - behind_doors if blocks[place].is_open}
@@ -281,8 +291,13 @@ def test_a_goal_names_just_the_doors_that_a_way_leads_from_to_an_ore(turtle: Tur
         assert {place for place in ROCK if share.is_in_it(place)} == beside_no_room
         assert {place for place in ROCK if share_for_the_goal.is_in_it(place)} == beside_no_room
         assert all(share.may_enter(place) == share_for_the_goal.may_enter(place) for place in ROCK)
+        fences = {place for place in ROCK - behind_doors if blocks[place] == FENCE}
+        in_rooms = {place for place in fences if not rooms.isdisjoint(around(place))}
+        in_rooms = {place for start in in_rooms for place in reached_from(start, fences.__contains__)}
         if share.may_enter(door.behind):
             dug = reached_from(door.behind, share.may_enter)
+            holes = {place for place in dug - {door.behind} if not blocks[place].is_open}
+            assert in_rooms.isdisjoint(beside for place in holes for beside in around(place))
             for place in dug:
                 if not blocks[place].is_open:
                     falls = gravel_above(blocks, place)
