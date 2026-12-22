@@ -125,23 +125,27 @@ def test_new_tags_hold_for_blocks_seen_before(map: Map, path: Path):
 
 
 def test_the_map_is_read_while_another_thread_makes_it_larger(map: Map, path: Path):
-    is_over = threading.Event()
+    layers = 150
+    written = 0
 
     def grow() -> None:
-        for x in range(150):
+        nonlocal written
+        for x in range(layers):
             map.see_all({(x, y, z): COAL for y in range(17) for z in range(17)})
-        is_over.set()
+            written += 1
 
     writer = threading.Thread(target=grow)
     writer.start()
     corners = (0, 0, 0), (149, 16, 16)
-    while not is_over.is_set():
-        assert len(map.between(*corners)) % 17**2 == 0
+    while writer.is_alive():
+        before = written
+        # What is written in the meantime can be in it in part.
+        assert sum(x < before for x, _, _ in map.between(*corners)) == before * 17**2
         assert len(map.ores(*corners)) % 17**2 == 0
         assert map.find("coal", (0, 0, 0), most=5).kinds[:1] == [] or map.at((0, 0, 0)) == COAL
         map.everything()
     writer.join()
-    assert len(map.between(*corners)) == len(map.ores(*corners)) == 150 * 17**2
+    assert len(map.between(*corners)) == len(map.ores(*corners)) == layers * 17**2
     assert_is_as_in_the_file(map, path)
 
 

@@ -120,7 +120,11 @@ class Map:
         return False if seen >= blocks_since else None
 
     def between(self, low: Place, high: Place) -> dict[Place, Block]:
-        """The block at every place between two corners, themselves included, where a turtle has looked."""
+        """The block at every place between two corners, themselves included, where a turtle has looked.
+
+        It reads one place after the other. So a scan that comes in meanwhile can be in it only in part, and a place that
+        is new then counts as one where nobody has looked.
+        """
         (x1, y1, z1), (x2, y2, z2) = low, high
         places = product(range(x1, x2 + 1), range(y1, y2 + 1), range(z1, z2 + 1))
         return {place: block for place in places if (block := self.at(place)) is not None}
