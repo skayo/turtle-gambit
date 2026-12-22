@@ -34,6 +34,11 @@ class Follower:
         news, self.news = self.news, News()
         return news
 
+    def leave_out(self, commands: set[int]) -> None:
+        """Forgets that these commands ended, since the reader knows them already."""
+        for turtle, ended in self.news.turtles.items():
+            self.news.turtles[turtle] = [command for command in ended if command not in commands]
+
 
 class Feed:
     """Hears of every change from the store, the map, and the fleet, and passes it on to whoever follows."""

@@ -43,6 +43,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   Any website open on that computer could send requests to this port too, so the control server refuses every page but the GUI.
   It can't tell the GUI from another program on that computer, so an answer, a request, or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
+  The start comes in three messages, so that the map shows before all of it is there: the turtles with the blocks around the one that the view starts at, the rest of the map, and then the last commands of each turtle, which are the most.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode with a shader pack.
   Pipes and cables reach toward others of their kind.
   Those of Refined Storage, Applied Energistics 2, and Integrated Dynamics also reach toward their own mod's machines, and XNet's toward whatever their state names.
@@ -145,7 +146,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It can also show only what came and what went since someone was at the page last, or what each build on the map still takes, in stacks.
   For a build, what is left to gather comes first, after what the storage holds and what turtles make out of it.
   T shows the news of the last day.
-  Until the first message has come, which holds the whole map, the page says in the middle that the map is loading.
+  Until the control server's first message has come, the page says in the middle that the map is loading.
   The buttons for these windows stand right under the list of turtles, above the rows and notices that come and go.
   In a low window those rows get shorter and scroll, so that the news always have a few lines.
   Whoever comes back to the page after 10 minutes sees how much got done in the meantime, and which turtles need help now, if any.
@@ -177,6 +178,7 @@ Each job's script has a thread of its own, so one that never returns holds up no
   The control server also holds all of it in memory, since a search for a way asks about tens of thousands of places.
   A million places take about 300 MB, and one or two more seconds at each start.
   So a running control server doesn't notice when another program changes the map in the database.
+  A page that opens still gets the map from the database, since SQLite writes it as one JSON text while the other threads go on.
   Where a turtle is, it holds what stays there once the turtle has moved on, which is water in the sea and open air elsewhere.
   What is in a Botany Pot stays in the pot's state when a later look or scan shows only the pot, until another block is there.
   A pot without `soil` and `seed` in its state is one that no turtle has looked into, and `null` there means that it has none.

@@ -265,6 +265,12 @@ def climb(turtle):
 """
 
 
+def add_turtle_with_commands(db: sqlite3.Connection, id: int, count: int) -> None:
+    db.execute("INSERT INTO turtles (id, stopped) VALUES (?, 0)", (id,))
+    rows = [(id, "up", "[]", number, '{"id": 1, "fuel": 9, "returned": [true]}') for number in range(count)]
+    db.executemany("INSERT INTO commands (turtle, action, arguments, sent, result) VALUES (?, ?, ?, ?, ?)", rows)
+
+
 async def test_a_page_that_opens_holds_up_no_turtle(control_server: ControlServer, turtle: FakeTurtle):
     many = 5000
     await turtle.leave()
@@ -272,11 +278,7 @@ async def test_a_page_that_opens_holds_up_no_turtle(control_server: ControlServe
     with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
         db.execute("BEGIN")
         for id in range(100, 110):
-            db.execute("INSERT INTO turtles (id, stopped) VALUES (?, 0)", (id,))
-            rows = [(id, "up", "[]", number, '{"id": 1, "fuel": 9, "returned": [true]}') for number in range(many)]
-            db.executemany(
-                "INSERT INTO commands (turtle, action, arguments, sent, result) VALUES (?, ?, ?, ?, ?)", rows
-            )
+            add_turtle_with_commands(db, id, many)
         db.execute("INSERT INTO commands (turtle, action, arguments, sent) VALUES (100, 'down', '[]', 1)")
         db.execute("COMMIT")
     await control_server.start()
@@ -296,7 +298,9 @@ async def test_a_page_that_opens_holds_up_no_turtle(control_server: ControlServe
     turtle.answers = obey
     await control_server.turtles("run", 8, "busy")
     await control_server.turtles("run", 7, "climb")
+    opens = time.monotonic()
     async with control_server.open_page() as page:
+        took = time.monotonic() - opens
         told_of = {known["id"]: known["commands"] for known in page.everything["turtles"]}
     await control_server.turtles("cancel", 8)
     await control_server.turtles("cancel", 7)
@@ -305,3 +309,100 @@ async def test_a_page_that_opens_holds_up_no_turtle(control_server: ControlServe
     assert [command["sent"] for command in told_of[100]] == list(range(1, many))
     assert [command["sent"] for command in told_of[109]] == list(range(many))
     assert max(after - before for before, after in pairwise(came)) < 1
+    # Read one by one, each of the 50,000 commands would wait for the busy turtle, for half a minute in all.
+    assert took < 5
+
+
+async def test_a_page_hears_commands_as_they_are_in_the_log(control_server: ControlServer, turtle: FakeTurtle):
+    odd: list[tuple[str, list[Any], dict[str, Any] | None, str | None]] = [
+        (
+            "callPeripheral",
+            ["left", 'say "hi"', "Tür\\\n\t'", None, 1.5, {"ä": [None, ""]}],
+            {"returned": [None, 'a "b"']},
+            None,
+        ),
+        ("inspect", [], {"returned": [True, {"name": "a:b", "state": {"grün": "☃ 🐢", "text": "\u0000"}}]}, None),
+        ("dig", [None], {"error": 'it\'s "broken"\\'}, None),
+        ("up", [], None, 'no "answer" für 5 s'),
+        ("down", [2**53 + 1, 0.1, 1e300, -0.0], {"returned": []}, None),
+        ("forward", [], None, None),
+    ]
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
+        for number, (action, arguments, result, failure) in enumerate(odd):
+            answer = result and json.dumps({"id": 1, "fuel": 9} | result, ensure_ascii=number % 2 == 0)
+            db.execute(
+                "INSERT INTO commands (turtle, action, arguments, sent, result, failure) VALUES (7, ?, ?, ?, ?, ?)",
+                (
+                    action,
+                    json.dumps(arguments, ensure_ascii=number % 2 == 0),
+                    1797916471.966123 + number,
+                    answer,
+                    failure,
+                ),
+            )
+        logged = db.execute(
+            "SELECT id, action, arguments, sent, result, failure FROM commands "
+            "WHERE turtle = 7 AND (result IS NOT NULL OR failure IS NOT NULL) ORDER BY id"
+        ).fetchall()
+
+    async with control_server.open_page() as page:
+        [known] = page.everything["turtles"]
+    heard: list[tuple[Any, ...]] = [
+        (one["id"], one["action"], one["arguments"], one["sent"], *(one["result"] or {}).items(), one["failure"])
+        for one in known["commands"]
+    ]
+    assert heard == [
+        (id, action, json.loads(arguments), sent, *json.loads(result or "{}").items(), failure)
+        for id, action, arguments, sent, result, failure in logged
+    ]
+    assert len(heard) >= len(odd) - 1
+
+
+async def test_a_page_misses_nothing_that_happens_while_it_opens(control_server: ControlServer, turtle: FakeTurtle):
+    """The map says that there is stone everywhere, and the turtle finds open space wherever it goes."""
+    await turtle.leave()
+    await control_server.stop()
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
+        db.execute("BEGIN")
+        for id in range(1, 7):  # theirs are read first, and in the meantime turtle 7 goes on
+            add_turtle_with_commands(db, id, 5000)
+        db.execute("INSERT INTO blocks (name, tags) VALUES ('minecraft:stone', '{}')")
+        db.execute(
+            "WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 499999) INSERT INTO map "
+            "SELECT i % 100 - 50, 40 + i / 100 % 50, 50 - i / 5000, 'minecraft:stone', '{}', 0 FROM n"
+        )
+        db.execute("COMMIT")
+    await control_server.start()
+    turtle.fuel = 100_000
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    await control_server.turtles("position", 7, 0, 64, 40, "north")
+    control_server.write_script("walk", "def walk(turtle):\n    while True:\n        turtle.forward()\n")
+    held: dict[tuple[int, ...], tuple[str, Any]] = {}
+    commands: list[int] = []
+
+    def hear(news: News) -> None:
+        for block in news["blocks"]:
+            held.update({tuple(place): (block["name"], block["state"]) for place in block["places"]})
+        commands.extend(command["id"] for known in news["turtles"] if known["id"] == 7 for command in known["commands"])
+
+    await control_server.turtles("run", 7, "walk")
+    async with control_server.open_page() as page:
+        hear(page.everything)
+        at_first = len(commands)
+        await control_server.turtles("cancel", 7)
+        await control_server.turtles("send", 7, "turnRight")
+        actions: list[str] = []
+        async with asyncio.timeout(10):
+            while "turnRight" not in actions:
+                news = await page.read()
+                hear(news)
+                actions += [command["action"] for known in news["turtles"] for command in known["commands"]]
+
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db")) as db:
+        rows = db.execute("SELECT x, y, z, block, state FROM map")
+        known = {(x, y, z): (name, json.loads(state)) for x, y, z, name, state in rows}
+        logged = [id for (id,) in db.execute("SELECT id FROM commands WHERE turtle = 7 ORDER BY id")]
+    assert held == known
+    assert commands == logged
+    assert 0 < at_first < len(commands)

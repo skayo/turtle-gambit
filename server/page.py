@@ -5,7 +5,7 @@ import contextlib
 import re
 import time
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from textwrap import shorten
 from typing import Annotated, Any
@@ -18,11 +18,12 @@ from msgspec import Meta, Struct
 from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
-from server.messages import Block, Place
+from server.messages import Block, Box, Place
 from server.plan import checked
 from server.previews import Previews, Shown, without_lists
 from server.script import JobRefused, lacking
 from server.store import Answer, Choice, Goal, Job, LoggedCommand, Request, Stock, Store, Verdict
+from server.surroundings import box_around
 
 BUILT_PAGE = Path(__file__).parent.parent / "gui/dist"
 NOT_BUILT = (
@@ -35,6 +36,8 @@ NEWS_GOES_BACK = 24 * 3600.0
 SMALL_STEP = 60.0  # agents do most things in many jobs that take less than this
 LONGEST_REPORT = 200
 READ_REQUESTS_STAY = 3600.0  # seconds
+SHOWS_FIRST = 24  # blocks from the turtle that the page looks at when it opens, in every direction
+NOWHERE: Box = (1, 1, 1), (0, 0, 0)  # no place is between these
 
 # The methods of a peripheral that take or return the name of a player, or tell where one is.
 TELLS_OF_PLAYERS = re.compile("Player|Entit|Owner")
@@ -49,6 +52,8 @@ class GivenAnswer(Struct):
     note: str = ""
 
 
+type ToldBlocks = list[dict[str, Any]] | msgspec.Raw
+type Send = Callable[[list[dict[str, Any]], ToldBlocks, dict[str, Any]], Awaitable[None]]
 type Coordinate = Annotated[int, Meta(ge=-WORLD_REACHES, le=WORLD_REACHES)]
 
 
@@ -61,15 +66,17 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
     def told(turtle: Turtle, commands: list[LoggedCommand]) -> dict[str, Any]:
         return jobs.described(turtle) | {"commands": [one for one in commands if not _tells_of_a_player(one)]}
 
-    def last_ended(turtles: list[int]) -> tuple[dict[int, list[LoggedCommand]], dict[str, Any]]:
-        """The commands of each turtle, and the jobs and goals of the last day. These are tens of thousands of rows."""
-        since = time.time() - NEWS_GOES_BACK
+    def last_commands(turtles: list[int]) -> dict[int, list[LoggedCommand]]:
+        """What each turtle did last, from the oldest on. These are tens of thousands of commands."""
         with store.for_a_thread() as its_own:
             commands = {turtle: its_own.last_commands(turtle, COMMANDS_AT_FIRST)[::-1] for turtle in turtles}
+        return {id: [one for one in its_commands if one.result or one.failure] for id, its_commands in commands.items()}
+
+    def ended_lately() -> dict[str, Any]:
+        since = time.time() - NEWS_GOES_BACK
+        with store.for_a_thread() as its_own:
             some_jobs = its_own.jobs(Choice(states=["done", "failed"], since=since))
-            goals = its_own.goals_ended_since(since)
-        over = {id: [one for one in its_commands if one.result or one.failure] for id, its_commands in commands.items()}
-        return over, ended(some_jobs, goals)
+            return ended(some_jobs, its_own.goals_ended_since(since))
 
     def ended(some_jobs: Iterable[Job], goals: Iterable[Goal]) -> dict[str, Any]:
         return {
@@ -94,12 +101,32 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
                 telling.cancel()
         return socket
 
+    async def tell_everything(send: Send, follower: Follower) -> None:
+        """Tells it in three parts, so that the map shows before all of it is there.
+
+        First come the turtles with the blocks around the one that the page looks at, then the rest of the map, and last
+        what the turtles did, which is more than all the others.
+        """
+        looked_at = next((turtle.state.position.place for turtle in fleet if turtle.state.position), None)
+        near = box_around(looked_at, SHOWS_FIRST, SHOWS_FIRST) if looked_at else NOWHERE
+        async with asyncio.TaskGroup() as reading:
+            nearby = reading.create_task(asyncio.to_thread(fleet.map.everything, *near))
+            lately = reading.create_task(asyncio.to_thread(ended_lately))
+            beyond = reading.create_task(asyncio.to_thread(fleet.map.everything_beyond, *near))
+            its_last = reading.create_task(asyncio.to_thread(last_commands, [turtle.state.id for turtle in fleet]))
+            blocks, news = await nearby, await lately
+            await send([told(turtle, []) for turtle in fleet], blocks, news)
+            await send([], await beyond, ended([], []))
+            commands = await its_last
+            await send([told(turtle, commands.get(turtle.state.id, [])) for turtle in fleet], [], ended([], []))
+        follower.leave_out({command.id for its_commands in commands.values() for command in its_commands})
+
     async def tell(socket: web.WebSocketResponse, follower: Follower) -> None:
         shown: list[str] | None = None
         answered: list[Answer] | None = None
         requested: list[Request] | None = None
 
-        async def send(turtles: list[dict[str, Any]], blocks: list[dict[str, Any]], ended: dict[str, Any]) -> None:
+        async def send(turtles: list[dict[str, Any]], blocks: ToldBlocks, ended: dict[str, Any]) -> None:
             nonlocal shown, answered, requested
             news: dict[str, Any] = {"turtles": turtles, "blocks": blocks, "ended": ended}
             to_show = previews.all()
@@ -119,10 +146,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
 
         # The page is gone once sending fails.
         with contextlib.suppress(ConnectionResetError):
-            blocks = await asyncio.to_thread(fleet.map.everything)
-            commands, last_day = await asyncio.to_thread(last_ended, [turtle.state.id for turtle in fleet])
-            await send([told(turtle, commands.get(turtle.state.id, [])) for turtle in fleet], blocks, last_day)
-
+            await tell_everything(send, follower)
             while news := await follower.read():
                 turtles = [
                     told(turtle, [store.command(id) for id in commands])

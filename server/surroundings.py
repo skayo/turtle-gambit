@@ -122,9 +122,9 @@ class _Deed(Struct, frozen=True):
 
 
 async def surroundings_of(place: Place, fleet: Fleet, jobs: Jobs, store: Store, previews: Previews) -> Surroundings:
-    reach, close = _around(place, *REACH), _around(place, *CLOSE)
+    reach, close = box_around(place, *REACH), box_around(place, *CLOSE)
     # A turtle beside the border reaches over it.
-    low, high = _around(place, *(far + 1 for far in REACH))
+    low, high = box_around(place, *(far + 1 for far in REACH))
     commands = await asyncio.to_thread(store.commands_within, low, high, [*DIGS, *PLACINGS])
     blocks = await asyncio.to_thread(fleet.map.between, *reach)
     deeds = list(_deeds(commands))
@@ -251,7 +251,7 @@ def _base() -> tuple[base.Base, str | None]:
         return base.Base(), str(problem)
 
 
-def _around(place: Place, sideways: int, up: int) -> Box:
+def box_around(place: Place, sideways: int, up: int) -> Box:
     x, y, z = place
     return (x - sideways, y - up, z - sideways), (x + sideways, y + up, z + sideways)
 

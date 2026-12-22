@@ -230,22 +230,28 @@ class Map:
         for place, block in blocks.items():
             self._feed.block_seen(place, block)
 
-    def everything(self, low: Place | None = None, high: Place | None = None) -> list[dict[str, Any]]:
+    def everything(self, low: Place | None = None, high: Place | None = None) -> msgspec.Raw:
         """Every block on the map, or between two corners, in JSON, with all the places that hold the same one.
 
-        A large map takes seconds.
+        A large map takes half a second.
         """
-        which, values = ("", ()) if low is None or high is None else (f"WHERE {BETWEEN}", _bounds(low, high))
-        # With a connection of its own, it holds up nobody who uses the map in the meantime.
+        return self._told("") if low is None or high is None else self._told(f"WHERE {BETWEEN}", *_bounds(low, high))
+
+    def everything_beyond(self, low: Place, high: Place) -> msgspec.Raw:
+        """The same for every block that is not between two corners."""
+        return self._told(f"WHERE NOT ({BETWEEN})", *_bounds(low, high))
+
+    def _told(self, which: str, *values: int) -> msgspec.Raw:
+        # With a connection of its own, it holds up nobody who uses the map in the meantime. It is all in one row, since
+        # Python lets the other threads run before each.
         with closing(sqlite3.connect(self._path)) as db:
-            rows = db.execute(
-                f"SELECT block, state, json_group_array(json_array(x, y, z)) FROM map {which} GROUP BY block, state",
+            [(blocks,)] = db.execute(
+                "SELECT json_group_array(json_object('name', block, 'state', json(state), 'places', json(places))) FROM "
+                f"(SELECT block, state, json_group_array(json_array(x, y, z)) AS places FROM map {which} "
+                "GROUP BY block, state)",
                 values,
             )
-            return [
-                {"name": name, "state": msgspec.Raw(state), "places": msgspec.Raw(places)}
-                for name, state, places in rows
-            ]
+        return msgspec.Raw(blocks)
 
     def find(self, word: str, near: Place, most: int) -> Found:
         """Every kind of block with a word in its name, and the places of those that are nearest to another place."""

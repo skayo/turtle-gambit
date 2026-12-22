@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -8,6 +9,7 @@ import socket
 import sqlite3
 import sys
 import tempfile
+from collections import defaultdict
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from itertools import groupby
@@ -37,7 +39,7 @@ class Page:
     """Follows the control server as the GUI does, without drawing any of it."""
 
     everything: News
-    """What it heard first."""
+    """What it heard when it opened."""
 
     def __init__(self, socket: aiohttp.ClientWebSocketResponse):
         self.previews: list[dict[str, Any]] = []
@@ -54,6 +56,15 @@ class Page:
         self.answers = news.get("answers", self.answers)
         self.requests = news.get("requests", self.requests)
         return news
+
+    async def read_everything(self) -> News:
+        """Reads the three parts that come when a page opens, as one."""
+        first, beyond, last = [await self.read() for _ in range(3)]
+        places: defaultdict[str, list[Any]] = defaultdict(list)
+        for block in first["blocks"] + beyond["blocks"]:
+            places[json.dumps([block["name"], block["state"]])] += block["places"]
+        blocks = [dict(zip(("name", "state"), json.loads(kind))) | {"places": held} for kind, held in places.items()]
+        return first | {"blocks": blocks, "turtles": last["turtles"]}
 
     async def wait_for(self, **state: Any) -> News:
         """Returns the first news of a turtle in this state."""
@@ -128,7 +139,7 @@ class ControlServer:
     async def open_page(self) -> AsyncGenerator[Page]:
         async with aiohttp.ClientSession() as client, client.ws_connect(f"{self.page}/live", max_msg_size=0) as live:
             page = Page(live)
-            page.everything = await page.read()
+            page.everything = await page.read_everything()
             yield page
 
     async def restart_minutes_later(self, minutes: int) -> None:

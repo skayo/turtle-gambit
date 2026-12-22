@@ -1,7 +1,7 @@
 import math
 import sqlite3
 import time
-from collections.abc import Collection, Generator, Iterator
+from collections.abc import Collection, Generator
 from contextlib import closing, contextmanager
 from copy import copy
 from itertools import chain
@@ -407,7 +407,7 @@ class Store:
             self._feed.job_ended(job.id)
 
     def job(self, id: int) -> Job | None:
-        return next(self._jobs("WHERE id = ?", id), None)
+        return next(iter(self._jobs("WHERE id = ?", id)), None)
 
     def jobs(self, choice: Choice) -> list[Job]:
         """The newest comes first."""
@@ -415,28 +415,29 @@ class Store:
         chosen = [f"{column} IN ({', '.join('?' * len(values))})" for column, values in one_of.items() if values]
         which = " AND ".join([*chosen, "(ended IS NULL OR ended >= ?)"])
         values = chain(*one_of.values(), (choice.since, choice.last))
-        return list(self._jobs(f"WHERE {which} ORDER BY id DESC LIMIT ?", *values))
+        return self._jobs(f"WHERE {which} ORDER BY id DESC LIMIT ?", *values)
 
     def last_started_job(self, turtle: int) -> Job | None:
-        return next(self._jobs("WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1", turtle), None)
+        which = "WHERE turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1"
+        return next(iter(self._jobs(which, turtle)), None)
 
     def job_at(self, turtle: int, time: float) -> Job | None:
         """The job that a turtle was on at some time."""
         which = "WHERE turtle = ? AND started <= ? AND (ended IS NULL OR ended >= ?) ORDER BY started DESC LIMIT 1"
-        return next(self._jobs(which, turtle, time, time), None)
+        return next(iter(self._jobs(which, turtle, time, time)), None)
 
     def last_started_for(self, goal: int, turtle: int) -> Job | None:
         """The last job that a goal gave a turtle."""
         which = "WHERE goal = ? AND turtle = ? AND started IS NOT NULL ORDER BY started DESC LIMIT 1"
-        return next(self._jobs(which, goal, turtle), None)
+        return next(iter(self._jobs(which, goal, turtle)), None)
 
     def unfinished_jobs(self) -> list[Job]:
         """Those of each turtle in the order that they were started in."""
-        return list(self._jobs("WHERE state IN ('waiting', 'running') ORDER BY id"))
+        return self._jobs("WHERE state IN ('waiting', 'running') ORDER BY id")
 
     def failures(self, goal: int) -> list[Job]:
         """The jobs of a goal that failed, also those whose second try went well."""
-        return list(self._jobs("WHERE goal = ? AND state = 'failed' ORDER BY id", goal))
+        return self._jobs("WHERE goal = ? AND state = 'failed' ORDER BY id", goal)
 
     def count_done(self, goal: int) -> int:
         """How many jobs of a goal are done."""
@@ -563,29 +564,29 @@ class Store:
         self._feed.command_ended(turtle, id)
 
     def _commands(self, which: str, *values: int) -> list[LoggedCommand]:
-        rows = self._db.execute(f"SELECT id, action, arguments, sent, result, failure FROM commands {which}", values)
-        return [
-            LoggedCommand(id, action, msgspec.json.decode(arguments), sent, _decode(result, Result), failure)
-            for id, action, arguments, sent, result, failure in rows
-        ]
+        fields = (
+            "'id', id, 'action', action, 'arguments', json(arguments), 'sent', sent, 'result', json(result), "
+            "'failure', failure"
+        )
+        return msgspec.json.decode(self._in_one_row(fields, f"commands {which}", values), type=list[LoggedCommand])
 
-    def _jobs(self, which: str, *values: float | str) -> Iterator[Job]:
-        rows = self._db.execute(
-            "SELECT id, turtle, script, arguments, state, problem, started, ended, goal, second_try_of, report, "
-            f"may_take_down FROM jobs {which}",
-            values,
+    def _jobs(self, which: str, *values: float | str) -> list[Job]:
+        fields = (
+            "'id', id, 'turtle', turtle, 'script', script, 'arguments', json(arguments), 'state', state, "
+            "'problem', problem, 'started', started, 'ended', ended, 'goal', goal, 'second_try_of', second_try_of, "
+            "'report', report, 'may_take_down', json(coalesce(may_take_down, '[]'))"
         )
-        return (
-            Job(
-                id,
-                turtle,
-                script,
-                msgspec.json.decode(arguments),
-                *rest,
-                may_take_down=_decode(may_take_down, list[Named]) or [],
-            )
-            for id, turtle, script, arguments, *rest, may_take_down in rows
+        return msgspec.json.decode(self._in_one_row(fields, f"jobs {which}", values), type=list[Job])
+
+    def _in_one_row(self, fields: str, chosen: str, values: Collection[float | str]) -> str:
+        """What can be thousands of rows, in JSON. Python lets the other threads run before each row that it reads.
+
+        Beside a busy thread, the 80,000 commands that a page hears when it opens took 10 seconds one by one.
+        """
+        [(rows,)] = self._db.execute(
+            f"SELECT json_group_array(json_object({fields})) FROM (SELECT * FROM {chosen})", tuple(values)
         )
+        return rows
 
     def _goals(self, which: str, *values: float) -> list[Goal]:
         rows = self._db.execute(
