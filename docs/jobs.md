@@ -80,7 +80,7 @@ The same goes for two rules in `config.toml`, which `README.md` shows how to wri
 `dig_in_chunks` names the only chunks that turtles dig in, and `leave_alone` the places that no turtle touches.
 After a change, `uv run turtles base` shows which ones hold.
 
-### A mine that shows no holes
+### A mine with doors
 
 A mine can have galleries that people walk through, and doors in their walls:
 
@@ -93,7 +93,7 @@ doors = [[112, 30, -44, "north"], [112, 30, -34, "south"]]
 ```
 
 - Each door is the place where a turtle stands to go into the rock, and the way that it faces there.
-- The goal `mine_from_doors` has turtles dig only behind these doors, and close every hole again as they leave it.
+- The goal `mine_from_doors` has turtles dig only behind these doors, and their tunnels stay open behind them.
 - Each ore belongs to the door that is nearest to it, and each door to the shaft that is.
   So with a shaft and doors of its own, no turtle gets in the way of another.
 - A turtle digs up to 12 blocks sideways from a door, and 8 up and down.

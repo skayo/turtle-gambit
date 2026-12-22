@@ -1,4 +1,3 @@
-import time
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
@@ -6,51 +5,34 @@ from functools import cache
 from itertools import pairwise
 from typing import NamedTuple
 
-from scripts.dig_step import DIG, INSPECT, dig_step
+from scripts.dig_step import DIG, dig_step
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
-from scripts.place_block import PLACE
-from scripts.storage import Storage
 from scripts.turn_to import turn_to
 from server import base
 from server.base import Door, Mine
 from server.fleet import CannotDig, InventoryFull, NothingToDig, TooLittleFuel
 from server.messages import AHEAD, Block, Place, written
-from server.placing import Action
-from server.script import SCAN_REACH, Blocked, CannotPlace, ScriptFailed, Turtle
+from server.script import SCAN_REACH, Blocked, ScriptFailed, Turtle
 from server.way import Step, around
 
 # How far from its door a turtle digs. Up and down, this is as far as a Geo Scanner sees from there.
 SIDEWAYS = 12
 UP_AND_DOWN = SCAN_REACH
 
-# What closes the rock again. Sand and gravel would fall.
-STONE = tuple(
-    f"minecraft:{kind}"
-    for kind in ("cobblestone", "cobbled_deepslate", "stone", "andesite", "diorite", "granite", "tuff", "dirt")
-)
 FALLING = ("#c:gravels", "#c:sands")
-# More than the ore that a turtle has room for, since digging stone gives back what closing the hole takes.
-STONE_TO_TAKE_ALONG = 64
-MOST_WAITS = 5
-
-
-class OutOfStone(InventoryFull):
-    """As when it is full, the turtle goes home, and brings stone along when it comes back."""
 
 
 @in_trips
 def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...] = ()) -> None:
-    """Digs these kinds of ore out of the rock behind a door of a mine, or all kinds that the map knows there, and closes
-    every hole again. It leaves what is nearer to another door, and what shows in a room.
+    """Digs these kinds of ore out of the rock behind a door of a mine, or all kinds that the map knows there. Its
+    tunnels stay open. It leaves what is nearer to another door, and what shows in a room.
     """
     share = share_behind(turtle, (x, y, z))
-    _close_what_is_open(turtle, share)
+    _come_out(turtle, share)
     way = _way_past(share, _ores_of(turtle, share, ores))
     if not way.turns:
         return
-    if turtle.position.place == turtle.home.place:
-        _take_stone_along(turtle)
     go_to(turtle, *share.door.place, look=False, dig=True)
     _dig(turtle, share.door, way)
 
@@ -88,7 +70,9 @@ def share_behind(turtle: Turtle, place: Place) -> Share:
     low = x - SIDEWAYS, y - UP_AND_DOWN, z - SIDEWAYS
     high = x + SIDEWAYS, y + UP_AND_DOWN, z + SIDEWAYS
     seen = turtle.map.between(low, high)
-    rooms = _open_from(place, lambda beside: beside != door.behind and beside in seen and seen[beside].is_open)
+    # The tunnels behind the doors stay open, and are no rooms.
+    behind_doors = {door.behind for door in mine.doors}
+    rooms = _open_from(place, lambda beside: beside not in behind_doors and beside in seen and seen[beside].is_open)
 
     @cache
     def is_in_it(place: Place) -> bool:
@@ -185,37 +169,32 @@ def _nearest(share: Share, tunnel: Iterable[Place], ores: set[Place]) -> list[Pl
 
 
 def _dig(turtle: Turtle, door: Door, way: Way) -> None:
-    """Goes all the way through a tunnel and back out of the door, and closes each place as it leaves it."""
+    """Goes all the way through a tunnel and back out of the door."""
     trail = [door.place]
-    was_open: set[Place] = set()
     left = {place: [*turns] for place, turns in way.turns.items()}
     try:
         while True:
             here = trail[-1]
             if left.get(here):
                 place = left[here].pop()
-                if turtle.map.is_open(place):
-                    was_open.add(place)
-                _keep_enough_stone(turtle, len(trail))
                 with suppress(CannotDig):
                     _go_into(turtle, place)
                     trail.append(place)
                     for ore in way.beside.get(place, []):
-                        _keep_enough_stone(turtle, len(trail))
-                        _swap_for_stone(turtle, ore)
+                        _dig_out(turtle, ore)
             elif len(trail) > 1:
-                _back_out(turtle, trail, was_open)
+                _go_back(turtle, trail)
             else:
                 return
     except InventoryFull, TooLittleFuel:
         with turtle.keeping_a_way_out(keeps=False):
             while len(trail) > 1:
-                _back_out(turtle, trail, was_open)
+                _go_back(turtle, trail)
         raise
 
 
-def _close_what_is_open(turtle: Turtle, share: Share) -> None:
-    """Closes the tunnel that the turtle is in, after a job that was cut off."""
+def _come_out(turtle: Turtle, share: Share) -> None:
+    """Goes back to the door from inside the tunnel, after a job that was cut off."""
     here = turtle.position.place
     if not share.is_in_it(here):
         return
@@ -230,18 +209,12 @@ def _close_what_is_open(turtle: Turtle, share: Share) -> None:
         trail.append(place)
     trail.reverse()
     with turtle.keeping_a_way_out(keeps=False):
-        # It can have been cut off between a dig and the step or the stone that was to follow.
-        for place in around(here):
-            if place != trail[-2] and share.is_in_it(place):
-                side = _face(turtle, place, seen_from=here)
-                if INSPECT[side](turtle).is_open:
-                    _close(turtle, place)
         while len(trail) > 1:
-            _back_out(turtle, trail, was_open=set())
+            _go_back(turtle, trail)
 
 
-def _back_out(turtle: Turtle, trail: list[Place], was_open: set[Place]) -> None:
-    """Goes back to the place before this one, and closes this one unless it was open all along."""
+def _go_back(turtle: Turtle, trail: list[Place]) -> None:
+    """Goes back to the place before this one."""
     here, before = trail[-1], trail[-2]
     step = _face(turtle, here, seen_from=before)
     if step == "forward":
@@ -253,19 +226,16 @@ def _back_out(turtle: Turtle, trail: list[Place], was_open: set[Place]) -> None:
     else:
         dig_step(turtle, "down" if step == "up" else "up")
     trail.pop()
-    if here not in was_open:
-        _close(turtle, here)
 
 
 def _go_into(turtle: Turtle, place: Place) -> None:
     dig_step(turtle, _face(turtle, place, seen_from=turtle.position.place))
 
 
-def _swap_for_stone(turtle: Turtle, ore: Place) -> None:
+def _dig_out(turtle: Turtle, ore: Place) -> None:
     side = _face(turtle, ore, seen_from=turtle.position.place)
     with suppress(CannotDig, NothingToDig):
         DIG[side](turtle)
-        _close(turtle, ore)
 
 
 def _face(turtle: Turtle, place: Place, seen_from: Place) -> Step:
@@ -275,41 +245,3 @@ def _face(turtle: Turtle, place: Place, seen_from: Place) -> Step:
         return "up" if y > 0 else "down"
     turn_to(turtle, next(facing for facing, ahead in AHEAD.items() if ahead == (x, y, z)))
     return "forward"
-
-
-ACTIONS: dict[Step, Action] = {"forward": "place", "up": "placeUp", "down": "placeDown"}
-
-
-def _close(turtle: Turtle, place: Place) -> None:
-    """Puts stone into a place beside the turtle."""
-    action = ACTIONS[_face(turtle, place, seen_from=turtle.position.place)]
-    for _ in range(MOST_WAITS):
-        stones = [(stack.count, slot) for slot, stack in enumerate(turtle.slots, 1) if stack and stack.name in STONE]
-        if not stones:
-            raise ScriptFailed("the turtle holds no stone to close the rock with")
-        # The fewest first, so that a kind of stone takes up no slot for long.
-        turtle.select(min(stones)[1])
-        try:
-            return PLACE[action](turtle)
-        except CannotPlace:
-            if turtle.map.is_open(place) is False:
-                return  # gravel fell in
-            time.sleep(1)  # a bat or a player in the way moves on
-    raise ScriptFailed(f"nothing can be placed at {written(place)}")
-
-
-def _keep_enough_stone(turtle: Turtle, open_places: int) -> None:
-    """Before the turtle opens one more place, it has to hold enough to close all that are open."""
-    if sum(map(turtle.count, STONE)) < open_places:
-        raise OutOfStone("the turtle has too little stone left to close the rock behind it")
-
-
-def _take_stone_along(turtle: Turtle) -> None:
-    storage = Storage(turtle)
-    stored = storage.counts(*STONE)
-    missing = STONE_TO_TAKE_ALONG
-    for kind in STONE:
-        if missing and stored[kind]:
-            missing -= storage.take(kind, min(missing, stored[kind]))
-    if missing == STONE_TO_TAKE_ALONG:
-        raise ScriptFailed("the storage has no stone, which closes the rock behind the turtle")

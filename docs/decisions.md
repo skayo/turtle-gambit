@@ -45,6 +45,7 @@ Work stays on a single turtle until the way it is commanded and watched is appro
 - Scripts are Python to keep them apart from the GUI's TypeScript, and the control server is Python because scripts run inside it.
 - Each call in a script is one command, spelled as the mod's docs spell it, and a call that fails ends the script unless the script handles it.
 - Resuming a stopped turtle carries on with its job, so that stopping one to look at it loses no work, and `turtles cancel` ends a job for good.
+- Turtles that mine leave their tunnels open behind them, since filling them in costs time and stone.
 - A new job is built from parts that other jobs already use, so that only its new step has to be written.
 - A job that fails parks its turtle instead of starting an agent, so that a person chooses when an agent looks at it.
 - An agent that a person started to run the fleet in a loop may resume a turtle whose job failed once it has fixed the cause, so that the turtle doesn't wait for a person, but never one that a person stopped.

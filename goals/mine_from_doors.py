@@ -7,8 +7,8 @@ from server.script import ScriptFailed, Turtle
 
 
 def mine_from_doors(turtle: Turtle, mine: str, ores: tuple[str, ...] = ()) -> Iterator[NextJob]:
-    """Has each turtle dig ore out of its own share of a mine, through the doors nearest to its shaft, and close every
-    hole again. It takes the ores that the map knows, or only some kinds, such as ["diamond", "gold"].
+    """Has each turtle dig ore out of its own share of a mine, through the doors nearest to its shaft. Its tunnels
+    stay open. It takes the ores that the map knows, or only some kinds, such as ["diamond", "gold"].
     """
     turtle.must_carry("pickaxe")
     place = base.load().mine(mine)

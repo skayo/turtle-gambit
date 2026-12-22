@@ -1,4 +1,4 @@
-"""A pretend turtle that digs ore out of the rock behind a door, and closes the rock again."""
+"""A pretend turtle that digs ore out of the rock behind a door, and leaves its tunnels open."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -68,7 +68,7 @@ def open_places(turtle: FakeTurtle, before: Mapping[Place, object]) -> set[Place
     return {place for place in before if place not in turtle.blocks}
 
 
-async def test_a_turtle_takes_the_ore_behind_its_door_and_leaves_no_hole(
+async def test_a_turtle_takes_the_ore_behind_its_door_and_fills_nothing_in(
     control_server: ControlServer, turtle: FakeTurtle, network: Network
 ):
     before = dict(turtle.blocks)
@@ -76,7 +76,7 @@ async def test_a_turtle_takes_the_ore_behind_its_door_and_leaves_no_hole(
     await mine(control_server)
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
     assert left(turtle, COAL) == {(-3, 44, -6)}
-    assert open_places(turtle, before) == set()
+    assert open_places(turtle, before) > IN_REACH | {BEHIND}
     shown = {place for room in GALLERY | SHAFT for place in around(room)} - {BEHIND}
     assert {place for place in shown if before.get(place) != turtle.blocks.get(place)} == set()
     assert turtle.position == HOME
@@ -89,24 +89,21 @@ async def test_a_turtle_takes_the_ore_behind_its_door_and_leaves_no_hole(
     assert turtle.fuel == fuel
 
 
-async def test_a_turtle_that_is_full_closes_the_rock_before_it_goes_home_and_carries_on(
+async def test_a_turtle_that_is_full_goes_home_and_carries_on(
     control_server: ControlServer, turtle: FakeTurtle, network: Network
 ):
-    before = dict(turtle.blocks)
     rock = [place for place, there in turtle.blocks.items() if there == STONE and place != BEHIND]
     turtle.blocks |= {place: block(f"minecraft:rock_{sum(place) % 7}") for place in rock}
     turtle.slots = [None] * 9
     await see_the_rock(control_server, turtle)
     await mine(control_server)
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
-    assert open_places(turtle, before) == set()
     assert turtle.position == HOME
 
 
 async def test_gravel_that_falls_into_the_tunnel_is_dug_away_on_the_way_out(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    before = dict(turtle.blocks)
     await see_the_rock(control_server, turtle)
     obey = turtle.answers
 
@@ -117,7 +114,6 @@ async def test_gravel_that_falls_into_the_tunnel_is_dug_away_on_the_way_out(
 
     turtle.answers = let_gravel_fall
     await mine(control_server)
-    assert open_places(turtle, before) == set()
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
 
 
@@ -127,28 +123,14 @@ async def test_a_turtle_leaves_ore_where_lava_would_run_in_or_gravel_would_fall(
     beside_lava, below_gravel = (-7, 37, -5), (5, 45, -9)
     # Lava below a hole stays where it is, so the diamonds above this one are dug.
     turtle.blocks |= {(-7, 37, -6): LAVA, (1, 40, -7): LAVA, (5, 46, -9): GRAVEL}
-    before = dict(turtle.blocks)
     await see_the_rock(control_server, turtle)
     await mine(control_server)
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | {beside_lava, below_gravel}
-    assert open_places(turtle, before) == set()
 
 
-async def test_without_stone_in_the_storage_a_turtle_opens_nothing(
-    control_server: ControlServer, turtle: FakeTurtle, network: Network
-):
-    network.containers["minecraft:chest_0"] = chest(stack("coal", 64))
-    before = dict(turtle.blocks)
-    await see_the_rock(control_server, turtle)
-    refused = await control_server.turtles("run", 7, "mine_from_door", *DOOR, "--wait")
-    assert refused.text.endswith("the storage has no stone, which closes the rock behind the turtle")
-    assert turtle.blocks == before
-
-
-async def test_after_it_was_cut_off_a_turtle_closes_the_tunnel_that_it_is_in(
+async def test_after_it_was_cut_off_a_turtle_carries_on_from_inside_its_tunnel(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    before = dict(turtle.blocks)
     await see_the_rock(control_server, turtle)
     turtle.seconds_per_command = 0.005
     await control_server.turtles("run", 7, "mine_from_door", *DOOR, '["diamond"]')
@@ -156,23 +138,33 @@ async def test_after_it_was_cut_off_a_turtle_closes_the_tunnel_that_it_is_in(
         await control_server.wait_for("turtle 7, online")
     await turtle.leave()
     await control_server.wait_for("turtle 7, offline")
-    assert open_places(turtle, before)
     turtle.seconds_per_command = 0
     await turtle.connect()
     await control_server.wait_for("turtle 7, online")
     await mine(control_server)
-    assert open_places(turtle, before) == set()
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR
 
 
 async def test_a_goal_mines_from_every_door_and_takes_each_ore_once(control_server: ControlServer, turtle: FakeTurtle):
-    before = dict(turtle.blocks)
     await see_the_rock(control_server, turtle)
     await control_server.turtles("goal", "mine_from_doors", "hill")
     await goal_says(control_server, "2 jobs done, done at", seconds=30)
     assert left(turtle, DIAMOND) == IN_THE_WALL
     assert left(turtle, COAL) == left(turtle, GOLD) == set()
-    assert open_places(turtle, before) == set()
+
+
+async def test_an_open_tunnel_behind_one_door_hides_no_ore_from_the_next(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_base(BASE.replace('[0, 41, 1, "south"]', '[4, 41, -1, "north"]'))
+    of_the_other_door, beside_its_tunnel = (3, 41, -8), (2, 41, -8)
+    turtle.blocks |= {(4, 41, -2): STONE, of_the_other_door: GOLD, beside_its_tunnel: COAL}
+    await see_the_rock(control_server, turtle)
+    done = await control_server.turtles("run", 7, "mine_from_door", 4, 41, -1, '["gold"]', "--wait")
+    assert done.exit_code == 0, done.text
+    assert of_the_other_door not in turtle.blocks
+    await mine(control_server, '["coal"]')
+    assert beside_its_tunnel not in turtle.blocks
 
 
 async def test_a_goal_refuses_a_mine_without_doors(control_server: ControlServer):

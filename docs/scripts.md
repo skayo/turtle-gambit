@@ -160,20 +160,18 @@ Each scans 17 by 17 blocks at a time, up to 8 above and below it, and always goe
 - Without heights, the goal starts at the bottom of the mine and goes all the way up.
   `docs/pack.md` says which ore lies at which height, and heights 17 apart leave nothing out.
 
-## Digging without leaving holes
+## Digging behind doors
 
 In a mine with doors, which `docs/jobs.md` describes, `turtles goal mine_from_doors hill` has turtles dig the ore behind them.
 With `'["diamond", "gold"]'` at the end, they take only those kinds.
 
 - It takes only ore that the map knows, so have a turtle with a Geo Scanner look at the rock first.
   `turtles run 5 scan_from '[[112,30,-40],[130,30,-40]]'` scans from these places, and one scan shows 8 blocks in each direction.
-- A turtle digs the shortest tunnel that comes past all the ore it can get to, goes back the same way, and puts stone into each place that it leaves.
-  It takes 64 stones along from the storage for the ore that it takes out.
+- A turtle digs the shortest tunnel that comes past all the ore it can get to, and goes back the same way.
+  The tunnel stays open.
 - It never digs a block beside a room, such as a gallery, a shaft, or a cave, so ore that shows in a wall stays there.
 - Nor does it dig where water or lava would run in, or where gravel would fall and leave a hole above.
-- When it is full or low on fuel, it closes the rock before it goes home.
-- After it was cut off, it first closes the tunnel that it is in.
-  `turtles cancel` leaves the tunnel open until the job is started again from there.
+- After it was cut off, it first goes back to the door, and then carries on.
 
 ## Keeping items and fetching them
 
