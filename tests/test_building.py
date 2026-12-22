@@ -374,6 +374,13 @@ def test_a_torch_beside_a_wall_is_placed_so_that_it_stands_or_hangs_as_planned()
     assert ways(block("torch")) == set()
 
 
+def test_a_lantern_beside_a_wall_is_placed_so_that_it_stands():
+    floor, east_wall = (0, -1, 0), (1, 0, 0)
+    lantern = block("lantern", hanging=False)
+    assert ("place", "east") not in ways(lantern, floor, east_wall)
+    assert ("placeDown", "north") in ways(lantern, floor, east_wall)
+
+
 def test_a_sign_stands_turned_the_way_the_turtle_looks():
     assert {facing for _, facing in ways(block("oak_sign", rotation=4), (0, -1, 0))} == {"east"}
     assert {facing for _, facing in ways(block("skeleton_skull", rotation=4), (0, -1, 0))} == {"west"}

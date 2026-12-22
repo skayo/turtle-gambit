@@ -160,6 +160,8 @@ def _comes_out_right(block: Block, clicked: Direction, looking: Facing) -> bool:
         or (holds_on_to in ("wall", "single_wall", "double_wall") and not on_the_side)
         # Beside a wall, a torch becomes a wall torch, which is a block of its own.
         or (block.name.endswith(ON_A_WALL) and on_the_side != ("wall_" in block.name))
+        # The mod Amendments hangs a lantern on a wall that it is placed against.
+        or (block.name.endswith("lantern") and "hanging" in state and on_the_side)
         or ("rotation" in state and state["rotation"] != _rotation(block, looking))
         or ("facing" in state and state["facing"] != _front(block, clicked, looking))
     )
