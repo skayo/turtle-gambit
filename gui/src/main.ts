@@ -5,7 +5,14 @@ import { make, refresh } from "./elements.ts";
 import { Fleet } from "./fleet.ts";
 import { loadFonts } from "./fonts.ts";
 import { keyList } from "./key-list.ts";
-import { askStorage, follow, send, sendAnswer, sendRequest } from "./live.ts";
+import {
+  askBase,
+  askStorage,
+  follow,
+  send,
+  sendAnswer,
+  sendRequest,
+} from "./live.ts";
 import { MapView } from "./map-view/map-view.ts";
 import { PlannedList } from "./planned-list.ts";
 import { RequestForm } from "./request-form.ts";
@@ -68,6 +75,7 @@ for (const button of document.querySelectorAll<HTMLElement>(
 const mapElement = document.getElementById("map") as HTMLElement;
 const corner = document.getElementById("corner") as HTMLElement;
 const chunks = document.getElementById("chunks") as HTMLElement;
+const edge = document.getElementById("edge") as HTMLElement;
 const map = new MapView(
   mapElement,
   corner,
@@ -79,8 +87,13 @@ const map = new MapView(
   (areShown) => {
     chunks.ariaPressed = `${areShown}`;
   },
+  ({ isKnown, isShown }) => {
+    edge.hidden = !isKnown;
+    edge.ariaPressed = `${isShown}`;
+  },
 );
 chunks.addEventListener("click", () => map.toggleBorders());
+edge.addEventListener("click", () => map.toggleEdge());
 const form = new RequestForm(
   document.getElementById("request") as HTMLElement,
   sendRequest,
@@ -205,6 +218,7 @@ function receive(update: Update): void {
     case "start":
       work.forget();
       chat.startAnew();
+      showBase();
       tell();
       break;
     case "loading":
@@ -213,6 +227,14 @@ function receive(update: Update): void {
       tell();
   }
   showScreen();
+}
+
+async function showBase(): Promise<void> {
+  try {
+    map.showBase(await askBase());
+  } catch (problem) {
+    console.warn("Where the base ends isn't known:", problem);
+  }
 }
 
 function showFollowed(): void {

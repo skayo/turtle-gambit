@@ -17,6 +17,7 @@ export const ORDER = {
   planned: 3,
   outlines: 4,
   middleChunk: 5,
+  baseEdge: 5,
   /** Each turtle has a few layers of its own. */
   turtles: 6,
   /** Clouds under the eye. */

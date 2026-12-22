@@ -351,6 +351,9 @@ def _scripts(asked: argparse.Namespace) -> int:
 
 def _base(asked: argparse.Namespace) -> int:
     base = _request("GET", "/base")
+    if base["area"]:
+        x1, z1, x2, z2 = base["area"]
+        print(f"the whole base stays from {x1} {z1} to {x2} {z2}")
     print("homes")
     for home in base["homes"]:
         print(f"  {_written(home['place'])}  {'free' if home['turtle'] is None else f'turtle {home["turtle"]}'}")

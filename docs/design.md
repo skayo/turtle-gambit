@@ -120,6 +120,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
   The mouse drags, turns, and zooms the view, toward the pointer once it has left its turtle, and does so over a turtle's name too.
   W, A, S, D, Space, and Shift fly it as in spectator mode, the arrow keys turn it, and + and - zoom.
   G, or its button under the list, shows the borders of the chunks around the middle of the view, as F3 and G do in the game, and the name of a block then says which chunk it is in.
+  B, or its button, shows a fence around what the whole base should stay between, if `base.toml` says that.
   C copies the coordinates of the block under the pointer, as the command line tool takes them.
   H lists every key.
   It follows one turtle until someone moves it away, and then stays put, so that a place can be watched while the turtles work.
@@ -194,10 +195,10 @@ Each job's script has a thread of its own, so one that never returns holds up no
   Who placed a block is worked out from the log, which says where a turtle placed something, but not what.
   A block that no command placed was there before, or a person placed it.
 - **The recipes**: every one of the pack for the crafting grid and the furnace, if someone has written them down as `docs/storage.md` says.
-- **The base**: where turtles can live, and where the mines and their shafts are.
+- **The base**: what all of it should stay between, where turtles can live, and where the mines and their shafts are.
   People and agents write it down in `base.toml`, as `docs/jobs.md` says, and the control server only reads it.
 
-The command line tool reads all of these, and the GUI reads the first five.
+The command line tool reads all of these, and the GUI reads the first five and what the base should stay between.
 After every move, a turtle looks at the blocks in front, above, and below, after every turn at the one in front, and after digging or placing a block at what is there now.
 What it sees goes into the map.
 A script can turn this off to go faster.

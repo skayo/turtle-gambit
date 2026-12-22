@@ -1,8 +1,6 @@
 import { Group } from "three";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { Position } from "../world.ts";
+import { draw, type Ends, linesIn } from "./border-lines.ts";
 import { ORDER } from "./draw-order.ts";
 
 const BLOCKS_WIDE = 16;
@@ -13,8 +11,6 @@ const BLOCKS_HIGH = 24;
 
 // The game draws the chunk that the player is in and its neighbors this way.
 const LOOKS = { middle: "#ffff00", others: "#ff3f3f" };
-/** Behind blocks, the borders show only this much. */
-const SHOWING_THROUGH = 0.25;
 
 export type Chunk = { x: number; z: number };
 
@@ -22,9 +18,6 @@ export type Chunk = { x: number; z: number };
 export function chunkOf({ x, z }: Pick<Position, "x" | "z">): Chunk {
   return { x: Math.floor(x / BLOCKS_WIDE), z: Math.floor(z / BLOCKS_WIDE) };
 }
-
-/** Both ends of each line, as three numbers for each end. */
-type Ends = number[];
 
 /** The lines between a chunk and so many around it, all at one height. */
 export function gridAround({ x, z }: Chunk, around: number, y: number): Ends {
@@ -82,30 +75,5 @@ export class ChunkBorders {
     const corners = cornersOf(chunk, floor - BLOCKS_HIGH, floor + BLOCKS_HIGH);
     draw(this.middle, [...gridAround(chunk, 0, floor), ...corners]);
     draw(this.others, gridAround(chunk, CHUNKS_AROUND, floor));
-  }
-}
-
-/** The same lines twice, where one pair shows faintly through blocks. */
-function linesIn(color: string, order: number): LineSegments2[] {
-  return [SHOWING_THROUGH, 1].map((opacity) => {
-    const material = new LineMaterial({
-      color,
-      linewidth: 2,
-      opacity,
-      transparent: true,
-      depthWrite: false,
-      depthTest: opacity === 1,
-    });
-    const lines = new LineSegments2(new LineSegmentsGeometry(), material);
-    lines.renderOrder = order;
-    lines.frustumCulled = false; // their place changes all the time
-    return lines;
-  });
-}
-
-function draw(lines: readonly LineSegments2[], ends: Ends): void {
-  for (const line of lines) {
-    line.geometry.dispose();
-    line.geometry = new LineSegmentsGeometry().setPositions(ends);
   }
 }

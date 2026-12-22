@@ -90,6 +90,7 @@ If another script already does something close, have both call the same function
 `base.toml`, beside the config file in `~/.turtle-gambit/`, says where turtles live and mine:
 
 ```toml
+corners = [[64, -96], [191, 31]]
 homes = [[120, 64, -40], [120, 64, -39], [120, 64, -38]]
 
 [mines.hill]
@@ -98,9 +99,11 @@ top = 40
 shafts = [[114, -40], [114, -38]]
 ```
 
+- The first `corners`, which can be left out, are the x and z of two opposite corners of what the whole base should stay between.
+  B on the page shows a fence there, and nothing stops a turtle at it.
 - `homes` lists every place meant for a turtle to live, taken or not.
   Each one also needs the storage that `docs/storage.md` describes.
-- `corners` are the x and z of two opposite corners of a mine.
+- The `corners` of a mine are the x and z of two opposite ones.
   Keep them inside the chunks that are loaded.
 - `top` is the greatest height that is dug.
   Leave some 5 blocks between it and the bottom of a sea or a lake.

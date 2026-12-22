@@ -9,6 +9,7 @@ import { NOT_PLACED, NOT_SEEN } from "../words.ts";
 import type { Preview, WorkLeft } from "../work-left.ts";
 import { keyOf, type Position } from "../world.ts";
 import { Backdrop } from "./backdrop.ts";
+import { type Area, BaseEdge } from "./base-edge.ts";
 import {
   asGlow,
   asSeaEnd,
@@ -77,7 +78,11 @@ export class MapView {
   private readonly onSelect: (selected: Selected | undefined) => void;
   private readonly onGoBack: (id: number) => void;
   private readonly onBorders: (areShown: boolean) => void;
+  private readonly onEdge: (
+    edge: Pick<BaseEdge, "isKnown" | "isShown">,
+  ) => void;
   private readonly borders = new ChunkBorders();
+  private readonly edge = new BaseEdge();
   private readonly turtles: ShownTurtles;
   private readonly hint = document.createElement("p");
   private readonly label = document.createElement("div");
@@ -107,10 +112,12 @@ export class MapView {
     onSelect: (selected: Selected | undefined) => void,
     onGoBack: (id: number) => void,
     onBorders: (areShown: boolean) => void,
+    onEdge: (edge: Pick<BaseEdge, "isKnown" | "isShown">) => void,
   ) {
     this.onSelect = onSelect;
     this.onGoBack = onGoBack;
     this.onBorders = onBorders;
+    this.onEdge = onEdge;
     this.container = container;
     this.corner = corner;
     this.seen = seen;
@@ -144,6 +151,7 @@ export class MapView {
       this.outline.object,
       this.selectedOutline.object,
       this.borders.object,
+      this.edge.object,
       this.turtles.object,
     );
 
@@ -341,6 +349,24 @@ export class MapView {
     this.requestFrame();
   }
 
+  /** What the whole base is meant to stay between, if anything. */
+  showBase(area: Area | undefined): void {
+    this.edge.goAround(area);
+    this.onEdge(this.edge);
+    this.requestFrame();
+  }
+
+  toggleEdge(): void {
+    if (!this.edge.isKnown) {
+      this.say("Nobody has written down where the base ends");
+      return;
+    }
+    this.edge.toggle();
+    this.onEdge(this.edge);
+    this.say(`Edge of the base: ${this.edge.isShown ? "shown" : "hidden"}`);
+    this.requestFrame();
+  }
+
   private async copyPlace(): Promise<void> {
     const pointedAt = this.pointer && this.pointedAt(this.pointer);
     if (!pointedAt) return this.say("Point at a block to copy its coordinates");
@@ -419,6 +445,7 @@ export class MapView {
       const key = event.key.toLowerCase();
       if (key === "f") this.goBack();
       if (key === "g") this.toggleBorders();
+      if (key === "b") this.toggleEdge();
       if (key === "c") this.copyPlace();
     });
   }
@@ -504,6 +531,7 @@ export class MapView {
     turtles.takeLight((place) => this.faces.lightAt(place));
     this.work.refresh();
     this.borders.around(view.middle);
+    this.edge.standAt(view.middle);
     this.nameWhatIsPointedAt();
     this.pictures.showAt(shownAt);
     this.drawShadows();

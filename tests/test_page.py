@@ -153,6 +153,20 @@ async def test_a_page_hears_of_the_jobs_and_goals_that_are_news(control_server: 
         assert last["report"] == "two of them: one, two"
 
 
+async def test_a_page_asks_what_the_base_stays_between(control_server: ControlServer):
+    async def asked() -> tuple[int, str]:
+        async with aiohttp.ClientSession() as client, client.get(f"{control_server.page}/base") as got:
+            return got.status, await got.text()
+
+    assert await asked() == (200, '{"area": null}')
+    control_server.write_base("corners = [[23, -16], [-40, 47]]")
+    assert await asked() == (200, '{"area": [-40, -16, 23, 47]}')
+    control_server.write_base("corners = 3")
+    status, problem = await asked()
+    assert status == 500
+    assert "base.toml is wrong" in problem
+
+
 async def test_a_page_asks_what_the_storage_holds_and_held(control_server: ControlServer, turtle: FakeTurtle):
     async def asked(since: float) -> list[Any]:
         async with aiohttp.ClientSession() as client, client.get(f"{control_server.page}/storage?since={since}") as got:

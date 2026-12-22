@@ -1,4 +1,5 @@
 import type { Answer, SendAnswer } from "./answer.ts";
+import type { Area } from "./map-view/base-edge.ts";
 import {
   type EndedGoal,
   type EndedJob,
@@ -179,6 +180,16 @@ export async function askStorage(since: Date): Promise<Storage> {
       toGather: to_gather,
     })),
   };
+}
+
+/** What the whole base is meant to stay between, if someone wrote that down. */
+export async function askBase(): Promise<Area | undefined> {
+  const answer = await fetch("/base", {
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  if (!answer.ok) throw new Error(await answer.text());
+  const { area }: { area: Area | null } = await answer.json();
+  return area ?? undefined;
 }
 
 /** The first time, what ended isn't new, since it's all of a day. */

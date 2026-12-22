@@ -15,13 +15,14 @@ from aiohttp import web
 from aiohttp.typedefs import Handler
 from msgspec import Meta, Struct
 
+from server import base
 from server.feed import Feed, Follower
 from server.fleet import Fleet, Turtle
 from server.jobs import Jobs
 from server.messages import Block, Box, Place
 from server.plan import checked
 from server.previews import Previews, Shown, without_lists
-from server.script import JobRefused, lacking
+from server.script import JobRefused, ScriptFailed, lacking
 from server.store import Answer, Choice, Goal, Job, LoggedCommand, Request, Stock, Store, Verdict
 from server.surroundings import box_around
 
@@ -164,6 +165,13 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
         takes = await asyncio.to_thread(lambda: [takes_of(shown, now) for shown in builds])
         return web.json_response(body=msgspec.json.encode({"now": now, "before": before, "builds": takes}))
 
+    async def whole_base(request: web.Request) -> web.Response:
+        """What `base.toml` says the base is meant to stay between, if anything."""
+        try:
+            return web.json_response({"area": base.load().area})
+        except ScriptFailed as problem:
+            return web.Response(text=str(problem), status=500)
+
     def takes_of(shown: Shown, stock: Stock | None) -> dict[str, Any]:
         needed = checked(shown.plan, fleet.map).needed
         return {
@@ -221,6 +229,7 @@ def page_app(fleet: Fleet, jobs: Jobs, store: Store, feed: Feed, previews: Previ
             web.get("/", index),
             web.get("/live", live),
             web.get("/storage", storage),
+            web.get("/base", whole_base),
             web.post("/answers", answer),
             web.post("/requests", ask),
             web.post(r"/turtles/{id:-?\d+}/stop", stop),

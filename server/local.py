@@ -288,6 +288,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
         return _json(
             {
                 "file": str(base.path()),
+                "area": known.area,
                 "dig_in_chunks": rules.dig_in_chunks,
                 "leave_alone": rules.leave_alone,
                 "stay_near": rules.stay_near and rules.stay_near.chunks,

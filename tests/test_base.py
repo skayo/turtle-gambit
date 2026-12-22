@@ -139,10 +139,11 @@ async def test_a_trip_down_a_shaft_that_takes_too_much_fuel_is_refused_at_the_to
 async def test_one_command_shows_which_homes_are_free_and_what_is_dug(
     control_server: ControlServer, turtle: FakeTurtle
 ):
-    control_server.write_base("homes = [[0, 64, 0], [0, 64, 1]]\n" + BASE_FILE)
+    control_server.write_base("corners = [[23, -16], [-40, 47]]\nhomes = [[0, 64, 0], [0, 64, 1]]\n" + BASE_FILE)
     # This opens a row of 14 of the 820 places that the mine has at each height.
     await run(control_server, "go_to", -9, 35, 2, "dig=true")
     assert (await control_server.turtles("base")).text.splitlines() == [
+        "the whole base stays from -40 -16 to 23 47",
         "homes",
         "  0 64 0  turtle 7",
         "  0 64 1  free",

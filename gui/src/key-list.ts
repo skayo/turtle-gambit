@@ -25,6 +25,7 @@ const KEYS: Record<string, readonly Row[]> = {
     [["T"], "Show the news of the last day"],
     [["C"], "Copy the coordinates of the block you point at"],
     [["G"], "Show chunk borders"],
+    [["B"], "Show where the base ends"],
     [["H"], "Show this list"],
   ],
 };

@@ -62,8 +62,7 @@ class Mine(Struct, frozen=True, forbid_unknown_fields=True):
     @property
     def area(self) -> tuple[int, int, int, int]:
         """The lowest x and z, and the highest."""
-        (x1, z1), (x2, z2) = self.corners
-        return min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2)
+        return _area_between(*self.corners)
 
     def parts(self) -> list[tuple[int, int, int, int]]:
         """The areas that it is divided into, side by side, so that several turtles can share it."""
@@ -118,9 +117,16 @@ class Stop(NamedTuple):
 
 
 class Base(Struct, frozen=True, forbid_unknown_fields=True):
+    corners: tuple[Column, Column] | None = None
+    """What the whole base is meant to stay between, if anything."""
     homes: tuple[Place, ...] = ()
     """Where a turtle can live."""
     mines: dict[str, Mine] = {}
+
+    @property
+    def area(self) -> tuple[int, int, int, int] | None:
+        """The lowest x and z that it is meant to stay between, and the highest."""
+        return self.corners and _area_between(*self.corners)
 
     def mine(self, name: str) -> Mine:
         if name not in self.mines:
@@ -175,6 +181,11 @@ def mine_around(*places: Place) -> Mine:
         if all(map(mine.covers, places)):
             return mine
     raise ScriptFailed(f"no mine in {path()} holds {' and '.join(map(written, places))}")
+
+
+def _area_between(one: Column, other: Column) -> tuple[int, int, int, int]:
+    (x1, z1), (x2, z2) = one, other
+    return min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2)
 
 
 def _squared(one: Place, other: Place) -> int:
