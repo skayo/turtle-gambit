@@ -355,7 +355,9 @@ async def test_the_page_never_hears_who_the_player_is_or_where(
     assert "getName" in told
     assert "waits, since 32 64 0" in told
     log = (control_server.home / "control-server.log").read_text()
-    assert not any(secret in text for secret in (PLAYER, "7.77", "8.88") for text in (told, log))
+    # A time such as 1797917717.771492 has the same digits, but more in front of them.
+    secret = re.compile(rf"{PLAYER}|(?<!\d)(7\.77|8\.88)")
+    assert not any(map(secret.search, (told, log)))
 
 
 async def is_refused(control_server: ControlServer, action: str) -> bool:
