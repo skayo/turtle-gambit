@@ -192,6 +192,8 @@ Each scans 17 by 17 blocks at a time, up to 8 above and below it, and always goe
 
 In a mine with doors, which `docs/jobs.md` describes, `turtles goal mine_from_doors hill` has turtles dig the ore behind them.
 With `'["diamond", "gold"]'` at the end, they take only those kinds.
+With `minutes=1`, the goal doesn't end when no ore is left, but looks every minute for ore that new scans have brought, until it is dropped.
+Set it with `--spare` too, so that turtles do whatever else there is first.
 
 - It takes only ore that the map knows, so have a turtle with a Geo Scanner look at the rock first.
   `turtles run 5 scan_from '[[112,30,-40],[130,30,-40]]'` scans from these places, and one scan shows 8 blocks in each direction.

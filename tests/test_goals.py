@@ -131,6 +131,24 @@ async def test_a_goal_for_a_mine_that_nobody_wrote_down_says_which_there_are(
     await goal_says(control_server, "base.toml is wrong: .*the shaft at 3 12 is outside the corners")
 
 
+@pytest.mark.usefixtures("turtle")
+async def test_a_goal_that_says_how_long_it_waits_is_not_asked_before(control_server: ControlServer):
+    asked = control_server.home / "asked"
+    control_server.write_goal(
+        "patient",
+        "from server.goals import Waiting\n\n"
+        "def patient(turtle):\n"
+        f"    with open({str(asked)!r}, 'a') as file:\n        file.write('.')\n"
+        "    raise Waiting('for spring', seconds=60)\n    yield\n",
+    )
+    await control_server.turtles("position", 7, 100, 64, -100, "north")
+    await control_server.turtles("goal", "patient")
+    await goal_says(control_server, "0 jobs done, waiting for spring")
+    before = asked.read_text()
+    await asyncio.sleep(3)
+    assert asked.read_text() == before
+
+
 @pytest.mark.usefixtures("reach")
 async def test_a_job_that_failed_gets_one_more_try_and_stays_on_record(
     control_server: ControlServer, turtle: FakeTurtle

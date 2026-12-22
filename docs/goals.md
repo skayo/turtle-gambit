@@ -42,6 +42,7 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   It doesn't wait once the goal has named all that is left without that job, as `goals/watch.py` does until a place is due again.
 - A goal that has no job right now and is not done either raises `Waiting`, as in `raise Waiting("for the trees to grow")`.
   The control server then asks it again every second, and `turtles goals` says what it waits for.
+  If the goal takes long to find that out, have it say when to ask again, as in `raise Waiting("for new ore on the map", seconds=60)`.
   One that always ends that way, such as `goals/tree_farm.py` or `goals/watch.py`, goes on until `turtles drop`.
 - `turtle.must_carry("pickaxe")` at its start keeps a goal to the turtles with such a tool.
   Without that, a mine would also send the turtle that cuts trees, which is refused to dig stone and then waits for a person.

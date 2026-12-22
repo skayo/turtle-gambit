@@ -29,7 +29,14 @@ BETWEEN_REPEATS = 300.0
 
 
 class Waiting(Exception):
-    """What a goal raises that has no job right now and is not done either. Its text goes on from "waiting"."""
+    """What a goal raises that has no job right now and is not done either. Its text goes on from "waiting".
+
+    A goal that takes long to find that out can say after how many seconds to ask it again.
+    """
+
+    def __init__(self, what_for: str, seconds: float = 0.0):
+        super().__init__(what_for)
+        self.seconds = seconds
 
 
 class NextJob(Struct, frozen=True):
@@ -142,7 +149,7 @@ class Goals:
     async def _hand_out(self, goal: Goal, turtles: Iterable[Turtle]) -> None:
         idle = [turtle for turtle in turtles if goal.is_for(turtle.state.id) and self._is_idle(turtle)]
         # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
-        has_more, problem, waiting = bool(self.jobs_of(goal)), None, None
+        has_more, problem, waiting, rest = bool(self.jobs_of(goal)), None, None, 0.0
         for turtle in list(idle):
             try:
                 has_more |= await self._give_a_job(goal, turtle)
@@ -150,7 +157,7 @@ class Goals:
                 idle.remove(turtle)
                 waiting = waiting or f"for an idle turtle, since {lack}"
             except Waiting as reason:
-                has_more, waiting = True, str(reason)
+                has_more, waiting, rest = True, str(reason), max(rest, reason.seconds)
             except TimeoutError:
                 problem = f"it took longer than {LONGEST_THOUGHT:g} seconds to name a job"
                 self._resting_until[goal.id] = time.time() + REST_AFTER_THAT
@@ -158,6 +165,8 @@ class Goals:
             except (CommandFailed, ScriptFailed, JobRefused) as failure:
                 problem = str(failure)
         self._waiting[goal.id] = waiting
+        if rest:
+            self._resting_until[goal.id] = time.time() + rest
         if not idle:
             return
         self._note(goal, problem)

@@ -256,6 +256,18 @@ async def test_a_goal_mines_from_every_door_and_takes_each_ore_once(control_serv
     assert left(turtle, COAL) == left(turtle, GOLD) == set()
 
 
+async def test_a_goal_with_minutes_waits_for_new_ore_instead_of_ending(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    await see_the_rock(control_server, turtle)
+    await control_server.turtles("goal", "mine_from_doors", "hill", "minutes=0.02", "--spare")
+    await goal_says(control_server, "2 jobs done, waiting for new ore on the map", seconds=30)
+    turtle.blocks[-3, 44, -6] = COAL
+    await see_the_rock(control_server, turtle)
+    await goal_says(control_server, "3 jobs done, waiting for new ore on the map", seconds=30)
+    assert left(turtle, COAL) == set()
+
+
 async def test_an_open_tunnel_behind_one_door_hides_no_ore_from_the_next(
     control_server: ControlServer, turtle: FakeTurtle
 ):
