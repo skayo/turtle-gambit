@@ -29,7 +29,7 @@ from server.messages import (
     written,
 )
 from server.store import LoggedCommand, State, Store
-from server.way import distance, fewest_moves
+from server.way import around, distance, fewest_moves
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +71,22 @@ NEVER_DIG = {
 # These may be dug although a tag above covers them, unless the config file names them.
 MAY_DIG = {"computercraft:disk_drive"}  # a turtle that set up another one takes its drive along
 
+# What a bucket can hold that does no harm where it runs, besides an animal in water. Everything else counts as lava.
+HARMLESS_BUCKETS = {
+    "minecraft:water_bucket",
+    "minecraft:milk_bucket",
+    "minecraft:powder_snow_bucket",
+    "minecraft:axolotl_bucket",
+    "minecraft:cod_bucket",
+    "minecraft:pufferfish_bucket",
+    "minecraft:salmon_bucket",
+    "minecraft:tadpole_bucket",
+    "minecraft:tropical_fish_bucket",
+}
+# Lava stays behind these, unless they are one of the thin things below, which it washes away.
+HOLDS_LAVA = {"#minecraft:mineable/pickaxe", "#minecraft:trapdoors", "#c:glass_blocks"}
+WASHED_AWAY = {"#minecraft:rails", "#minecraft:buttons", "#minecraft:pressure_plates", "#minecraft:wall_post_override"}
+
 # What a new turtle burns of the things that it was given.
 FUEL = {"minecraft:coal", "minecraft:lava_bucket"}
 
@@ -81,7 +97,7 @@ NAMES_PER_MESSAGE = 20
 DEFAULT_LIMIT = 30.0  # outlasts most stalls of a Minecraft server
 STATUS_INTERVAL = 30.0  # Cloudflare drops a connection after 125 of silence, and a turtle hangs up after 90
 STATUS_LIMIT = 10.0
-LOOK_LASTS = 1.0  # a dig looks at its block again if the turtle last looked longer ago than this
+LOOK_LASTS = 1.0  # a dig or a placing looks again if the turtle last looked longer ago than this
 
 
 class TurtleStopped(CommandFailed):
@@ -98,6 +114,10 @@ class LeftAlone(CommandFailed):
 
 class CannotDig(CommandFailed):
     """The block is one that no turtle digs, one where no turtle digs, or one that nothing can break, such as bedrock."""
+
+
+class WouldRunOut(CommandFailed):
+    """The bucket was never emptied, because the lava in it would not stay where the turtle pours it."""
 
 
 class NothingToDig(CommandFailed):
@@ -231,6 +251,8 @@ class Turtle:
             await self._check_dig(DIGS[action], limit)
         elif action in TOUCHES:
             self._check_touch(TOUCHES[action])
+            if action in PLACINGS:
+                await self._check_pour(PLACINGS[action], limit)
         # Someone can stop the turtle while the map is searched or the turtle looks.
         self._refuse_if_stopped()
 
@@ -265,9 +287,13 @@ class Turtle:
                 f"and it needs {moves_home} to get home from there"
             )
 
-    async def _check_dig(self, side: Side, limit: float) -> None:
+    async def _look_first(self, side: Side, limit: float) -> None:
+        """Has the turtle tell what is on a side and what it holds, unless it just did."""
         if side not in self._last_seen or time.monotonic() - self._last_looked > LOOK_LASTS:
             await self._ask(Command(0, "status", [], (side,)), limit)
+
+    async def _check_dig(self, side: Side, limit: float) -> None:
+        await self._look_first(side, limit)
         block = self._last_seen.get(side)
         place = None if self.state.position is None else self.state.position.beside(side)
         if block is None:
@@ -281,6 +307,28 @@ class Turtle:
         position = self.state.position
         if position is not None and self.leaves_alone(position.beside(side)):
             raise LeftAlone(why_left_alone(position.beside(side)))
+
+    async def _check_pour(self, side: Side, limit: float) -> None:
+        """Lets a turtle empty a bucket of lava only into a hole that the map shows to be closed all around."""
+        await self._look_first(side, limit)
+        stack = self.state.slots[self.state.selected - 1]
+        if stack is None or not stack.name.endswith("_bucket") or stack.name in HARMLESS_BUCKETS:
+            return
+        if self.state.position is None:
+            raise WouldRunOut(f"turtle {self.state.id} has no position yet, so nobody knows where its lava would run")
+        x, y, z = place = self.state.position.beside(side)
+        there = self._map.at(place)
+        gaps = [beside for beside in around(place) if beside != (x, y + 1, z) and not self._holds_lava(beside)]
+        if gaps or there is None or not (there.is_open or there.is_fluid):
+            why = f"it would run out at {', '.join(map(written, gaps))}" if gaps else "nothing shows that it is empty"
+            raise WouldRunOut(f"no turtle empties {stack.name} at {written(place)}, since by the map {why}")
+
+    def _holds_lava(self, place: Place) -> bool:
+        """Whether lava stays behind what is there. A turtle does not count, since it goes away again."""
+        block = self._map.at(place)
+        if block is None or block.is_open or block.is_turtle:
+            return False
+        return block.is_listed(HOLDS_LAVA) and not block.is_listed(WASHED_AWAY)
 
     def leaves_alone(self, place: Place) -> bool:
         """Whether the config file says that no turtle touches anything there."""
@@ -305,7 +353,25 @@ class Turtle:
             west <= x <= east and north <= z <= south for (west, north), (east, south) in rules.dig_in_chunks
         ):
             return f"no turtle digs{_at(place)}, since `dig_in_chunks` in the config file leaves that chunk out"
-        return why_left_alone(place) if self.leaves_alone(place) else None
+        if self.leaves_alone(place):
+            return why_left_alone(place)
+        return self._what_would_run_out(place)
+
+    def _what_would_run_out(self, place: Place) -> str | None:
+        """Why lava would run out if a block were gone, by the map, or None if it would not."""
+        gone = place
+        while True:
+            x, y, z = gone
+            above = x, y + 1, z
+            for beside in around(gone):
+                block = self._map.at(beside)
+                if block is not None and block.is_harmful_fluid and beside != (x, y - 1, z):
+                    return f"no turtle digs{_at(place)}, since {block.name}{_at(beside)} would run out"
+            # Gravel on top comes down and leaves its own place open.
+            on_top = self._map.at(above)
+            if on_top is None or not on_top.falls:
+                return None
+            gone = above
 
     async def _moves_between(self, start: Place, goal: Place) -> int:
         """Along places known to be open, or in a straight line if those don't connect the two."""

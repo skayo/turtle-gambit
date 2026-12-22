@@ -26,6 +26,12 @@ ALWAYS_IN_WATER = {
     "minecraft:tall_seagrass",
 }
 
+# The state of these has a level too, and they are no fluid.
+HAS_A_LEVEL = {"minecraft:composter", "#minecraft:cauldrons"}
+
+# These fall as soon as nothing is below them.
+FALLING = {"#c:gravels", "#c:sands", "#c:concrete_powders"}
+
 # In the game, x grows to the east, y up, and z to the south.
 AHEAD: dict[Facing, Place] = {"north": (0, 0, -1), "east": (1, 0, 0), "south": (0, 0, 1), "west": (-1, 0, 0)}
 
@@ -90,8 +96,22 @@ class Block(Struct, frozen=True):
 
     @property
     def spills(self) -> bool:
-        """Whether water or lava runs out of it into a hole beside it."""
-        return self.is_in_water or (self.is_open and "level" in self.state)
+        """Whether water, lava, or another fluid runs out of it into a hole beside it."""
+        return self.is_in_water or self.is_fluid
+
+    @property
+    def is_fluid(self) -> bool:
+        """Whether it is a fluid. Those of mods have no tag that says so, but all keep their level and nothing else."""
+        return self.state.keys() == {"level"} and not self.is_listed(HAS_A_LEVEL)
+
+    @property
+    def is_harmful_fluid(self) -> bool:
+        """Whether it is lava or a fluid of a mod. Nothing tells which of those burn, so each counts as if it did."""
+        return self.is_fluid and self.name != "minecraft:water"
+
+    @property
+    def falls(self) -> bool:
+        return self.is_listed(FALLING)
 
     @property
     def is_turtle(self) -> bool:

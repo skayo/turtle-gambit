@@ -32,7 +32,7 @@ Each is one command, and returns once the turtle is done.
   Some kinds of it are worth catching:
   - `PlaceTaken` for a trip by `go_to` to a place where something is that the turtle does not dig
   - `Blocked` for a move into something
-  - `CannotDig` for a block that no turtle digs or that nothing can break
+  - `CannotDig` for a block that no turtle digs, such as one that holds lava in, or that nothing can break
   - `InventoryFull` for a dig without an empty slot
   - `TooLittleFuel` for a move, or a whole trip by `go_to`, that would leave too little fuel to get home
   - `ContainerFull` for a drop into a container that has no space for any of it

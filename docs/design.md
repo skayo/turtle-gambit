@@ -154,12 +154,12 @@ A turtle with a Geo Scanner can also put everything up to 8 blocks away on the m
 
 The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
-It has four parts:
+It has five parts:
 
 - **The places to leave alone** are boxes that `leave_alone` in the config file names, such as one where a player stands.
   No turtle goes into one, and none digs, places, drops, or takes anything there.
   `go_to` finds its way around them, and a turtle that stands in one may still get out.
-- **The dig rules** have a turtle look at a block right before it digs it, and refuse three kinds of dig:
+- **The dig rules** have a turtle look at a block right before it digs it, and refuse four kinds of dig:
   - One that would break something to keep: a turtle, a computer, anything that holds items, fluids, or energy, or a block that the turtle's pickaxe gets nothing from.
     `NEVER_DIG` in `server/fleet.py` lists these, and `never_dig` in `~/.turtle-gambit/config.toml` adds more.
     A disk drive may be dug, since a turtle that set up another one takes its drive along.
@@ -167,6 +167,14 @@ It has four parts:
   - One outside the chunks that `dig_in_chunks` in the config file names.
     A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.
+  - One that would let lava run out, since that burns what people built and a turtle can't undo it.
+    That is a block with lava beside it or on top of it by the map, or one below gravel or sand that would come down and open the way.
+    A fluid of a mod counts as lava, since nothing tells a turtle which of them burn, and water doesn't.
+    Lava that no turtle has seen can still run out.
+    To take down a tower that holds lava, take the lava out with an empty bucket first.
+- **The pouring rule** lets a turtle empty a bucket of lava, or of a mod's fluid, only into an empty place that the map shows to be closed on its four sides and below.
+  So a turtle pours from above, since one at the side leaves a gap when it goes away.
+  Rock, metal, glass, and trapdoors close it, and wood, dirt, and thin things such as torches and rails don't.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
   If the map knows no such way, the rule counts the straight distance.

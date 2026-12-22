@@ -897,6 +897,12 @@ async def test_a_turtle_builds_a_lava_tower_and_refuels_there(control_server: Co
     left = {"minecraft:pointed_dripstone": 2, "minecraft:water_bucket": 1, "minecraft:bucket": 1}
     assert await stored(control_server) == left
 
+    # The lava would run out if a turtle dug one of the trapdoors around it.
+    await run(control_server, "go_to", 13, -56, 6)
+    refused = await control_server.turtles("send", 7, "digDown")
+    assert "no turtle digs at 13 -57 6, since minecraft:lava at 14 -57 6 would run out" in refused.text
+    assert minecraft.is_block("minecraft:copper_trapdoor", 13, -57, 6)
+
     await run(control_server, "fetch", "bucket")
     await run(control_server, "refuel_with_lava", 14, -60, 6)
     assert re.search(r", fuel 1[5-9]\d\d", (await control_server.turtles("show", 7)).text)

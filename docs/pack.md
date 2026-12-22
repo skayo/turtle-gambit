@@ -106,7 +106,7 @@ On a wooden deck, nothing around such a tower burned in 5 minutes with fire spre
 - With water in place of the lava, it makes a pointed dripstone every minute, which a turtle right below it gets.
   The next tower takes five: one for its Extractor, and four for its block of dripstone.
   Then a turtle takes the water out with a bucket, and pours the lava in.
-- No turtle digs the tank, the cauldron, or the Extractor.
+- No turtle digs the tank, the cauldron, or the Extractor, or the trapdoors for as long as the lava is between them.
   With `minecraft:dripstone_block` in `never_dig` in the config file, no turtle digs the dripstone either, or any other.
 - On 2026-12-13, turtles refueled this way on a private Minecraft server that ran the whole pack, and from a Small Fluid Tank on the pack's server.
 

@@ -256,3 +256,126 @@ async def test_a_turtle_with_its_last_slot_taken_parks_in_the_vein(control_serve
     await control_server.turtles("run", 7, "vein", "--wait")
     assert "needs help: turtle 7 has no empty slot left" in (await control_server.turtles("list")).text
     assert list(turtle.blocks.values()).count(IRON) == 3
+
+
+LAVA = block("minecraft:lava", "minecraft:replaceable") | {"state": {"level": 0}}
+WATER = LAVA | {"name": "minecraft:water"}
+OIL = {"name": "oritech:still_oil_block", "state": {"level": 0}, "tags": {}}
+TRAPDOOR = block("minecraft:copper_trapdoor", "minecraft:trapdoors", "minecraft:mineable/pickaxe")
+GRAVEL = block("minecraft:gravel", "c:gravels")
+TORCH = block("minecraft:torch", "minecraft:wall_post_override")
+
+
+# It works from two blocks above the lava, which a bucket does not reach, and goes on as if it had.
+TAKE_DOWN = """
+from contextlib import suppress
+
+from scripts.go_to import go_to
+from server.script import CannotPlace
+
+
+def take_down(turtle):
+    go_to(turtle, 0, 63, -2)
+    go_to(turtle, 0, 64, -2)
+    with suppress(CannotPlace):
+        turtle.placeDown()
+    go_to(turtle, 0, 63, -1)
+    turtle.digDown()
+"""
+
+
+async def test_no_turtle_digs_what_holds_lava_in_after_a_bucket_missed_it(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    walls = {(1, 62, -2): TRAPDOOR, (-1, 62, -2): TRAPDOOR, (0, 62, -1): TRAPDOOR, (0, 62, -3): TRAPDOOR}
+    tower = walls | {(0, 62, -2): LAVA, (0, 61, -2): STONE}
+    turtle.blocks |= tower
+    turtle.slots[0] = {"name": "minecraft:bucket", "count": 1}
+
+    def misses(command: Any) -> dict[str, Any] | None:
+        missed = command["action"] == "placeDown"
+        return {"returned": [False, "Cannot place item here"]} if missed else turtle.obey(command)
+
+    turtle.answers = misses
+    control_server.write_script("take_down", TAKE_DOWN)
+    taken_down = await control_server.turtles("run", 7, "take_down", "--wait")
+    assert "no turtle digs at 0 62 -1, since minecraft:lava at 0 62 -2 would run out" in taken_down.text
+    assert turtle.blocks == tower
+
+
+@pytest.mark.parametrize(
+    ("around", "is_dug"),
+    [
+        ({(0, 65, -1): LAVA}, False),
+        ({(1, 64, -1): LAVA}, False),
+        ({(0, 64, -2): LAVA | {"state": {"level": 3}}}, False),
+        ({(1, 64, -1): OIL}, False),
+        ({(0, 65, -1): GRAVEL, (0, 66, -1): GRAVEL, (0, 67, -1): LAVA}, False),
+        ({(0, 65, -1): GRAVEL, (-1, 65, -1): LAVA}, False),
+        ({(0, 63, -1): LAVA}, True),
+        ({(1, 65, -1): LAVA}, True),
+        ({(0, 65, -1): STONE, (0, 66, -1): LAVA}, True),
+        ({(1, 64, -1): WATER}, True),
+        ({(1, 64, -1): block("minecraft:composter") | {"state": {"level": 4}}}, True),
+    ],
+    ids=str,
+)
+async def test_a_turtle_digs_only_where_no_lava_runs_out(
+    control_server: ControlServer, turtle: FakeTurtle, around: dict[Place, dict[str, Any]], is_dug: bool
+):
+    await turtle.leave()
+    turtle.other_tool = "advancedperipherals:geo_scanner"
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    turtle.blocks = {(0, 64, -1): STONE} | around
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+    dug = await control_server.turtles("send", 7, "dig")
+    assert ((0, 64, -1) not in turtle.blocks, dug.exit_code == 0) == (is_dug, is_dug), dug.text
+    assert is_dug or "would run out" in dug.text
+
+
+CLOSED = {(1, 63, 0): TRAPDOOR, (-1, 63, 0): TRAPDOOR, (0, 63, 1): STONE, (0, 63, -1): STONE, (0, 62, 0): STONE}
+
+
+@pytest.mark.parametrize(
+    ("hole", "bucket", "refusal"),
+    [
+        (CLOSED, "minecraft:lava_bucket", None),
+        (CLOSED | {(1, 63, 0): TORCH}, "minecraft:lava_bucket", "it would run out at 1 63 0"),
+        (CLOSED | {(0, 62, 0): WATER}, "minecraft:lava_bucket", "it would run out at 0 62 0"),
+        (CLOSED | {(0, 62, 0): WATER}, "oritech:still_oil_bucket", "it would run out at 0 62 0"),
+        (CLOSED | {(0, 62, 0): WATER}, "minecraft:water_bucket", None),
+        (CLOSED | {(0, 63, 0): TORCH}, "minecraft:lava_bucket", "nothing shows that it is empty"),
+    ],
+    ids=["closed", "torch", "no floor", "oil", "water", "not empty"],
+)
+async def test_a_turtle_pours_lava_only_into_a_closed_hole(
+    control_server: ControlServer,
+    turtle: FakeTurtle,
+    hole: dict[Place, dict[str, Any]],
+    bucket: str,
+    refusal: str | None,
+):
+    await turtle.leave()
+    turtle.other_tool = "advancedperipherals:geo_scanner"
+    await turtle.connect()
+    await control_server.wait_for("turtle 7, online")
+    turtle.blocks = {**hole}
+    turtle.slots[0] = {"name": bucket, "count": 1}
+    unseen = await control_server.turtles("send", 7, "placeDown") if "lava" in bucket else None
+    assert unseen is None or "since by the map it would run out at 0 62 0, " in unseen.text
+    assert (await control_server.turtles("send", 7, "scan")).exit_code == 0
+    poured = await control_server.turtles("send", 7, "placeDown")
+    if refusal is None:
+        assert poured.exit_code == 0, poured.text
+    else:
+        assert poured.text == f"no turtle empties {bucket} at 0 63 0, since by the map {refusal}"
+        assert turtle.blocks == hole
+
+
+async def test_a_turtle_pours_no_lava_beside_itself(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.slots[0] = {"name": "minecraft:lava_bucket", "count": 1}
+    for place in ("place", "placeUp"):
+        refused = await control_server.turtles("send", 7, place)
+        assert "0 64 0" in refused.text and "would run out at" in refused.text
+    assert turtle.blocks == {}
