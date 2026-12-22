@@ -9,6 +9,7 @@ from typing import NamedTuple
 from scripts.dig_step import DIG, dig_step
 from scripts.go_to import go_to
 from scripts.in_trips import in_trips
+from scripts.reports import what_stays
 from scripts.turn_to import turn_to
 from server import base
 from server.base import Door, Mine
@@ -25,17 +26,17 @@ FALLING = ("#c:gravels", "#c:sands")
 
 
 @in_trips
-def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...] = ()) -> None:
+def mine_from_door(turtle: Turtle, x: int, y: int, z: int, ores: tuple[str, ...] = ()) -> str | None:
     """Digs these kinds of ore out of the rock behind a door of a mine, or all kinds that the map knows there. Its
-    tunnels stay open. It leaves what is nearer to another door, and what shows in a room.
+    tunnels stay open. It leaves what is nearer to another door, and what shows in a room, and tells what else stays.
     """
     share = share_behind(turtle, (x, y, z))
     _come_out(turtle, share)
-    way = _way_past(share, _ores_of(turtle, share, ores))
-    if not way.turns:
-        return
-    go_to(turtle, *share.door.place, look=False, dig=True)
-    _dig(turtle, share.door, way)
+    way = _way_past(share, set(filter(share.may_enter, _ores_of(turtle, share, ores))))
+    if way.turns:
+        go_to(turtle, *share.door.place, look=False, dig=True)
+        _dig(turtle, share.door, way)
+    return what_stays(turtle, _ores_of(turtle, share, ores))
 
 
 def doors_with_ore(turtle: Turtle, mine: Mine, ores: tuple[str, ...] = ()) -> Iterator[Door]:
@@ -193,7 +194,7 @@ def _open_from(start: Place, is_open: Callable[[Place], bool]) -> dict[Place, Pl
 
 
 def _ores_of(turtle: Turtle, share: Share, kinds: tuple[str, ...]) -> set[Place]:
-    return {place for place in turtle.map.ores(*_reach_of(share.door), kinds or None) if share.may_enter(place)}
+    return {place for place in turtle.map.ores(*_reach_of(share.door), kinds or None) if share.is_in_it(place)}
 
 
 def _way_past(share: Share, ores: set[Place]) -> Way:

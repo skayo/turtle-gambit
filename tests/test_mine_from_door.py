@@ -59,9 +59,10 @@ async def see_the_rock(control_server: ControlServer, turtle: FakeTurtle) -> Non
     assert turtle.position == HOME
 
 
-async def mine(control_server: ControlServer, ores: str = '["diamond"]') -> None:
+async def mine(control_server: ControlServer, ores: str = '["diamond"]') -> str:
     done = await control_server.turtles("run", 7, "mine_from_door", *DOOR, ores, "--wait")
     assert done.exit_code == 0, done.text
+    return done.text
 
 
 def open_places(turtle: FakeTurtle, before: Mapping[Place, object]) -> set[Place]:
@@ -191,9 +192,11 @@ async def test_a_turtle_leaves_ore_where_water_or_lava_would_run_in(control_serv
     turtle.blocks |= {(-7, 37, -6): LAVA, (1, 40, -7): LAVA}
     turtle.blocks |= {(1, 43, -7): GRAVEL, (1, 44, -7): GRAVEL, (1, 45, -7): WATER}
     await see_the_rock(control_server, turtle)
-    await mine(control_server)
+    told = await mine(control_server)
     stays = {beside_lava, below_gravel_and_water}
     assert left(turtle, DIAMOND) == IN_THE_WALL | BEHIND_THE_OTHER_DOOR | stays
+    assert f"left there: 2 {DIAMOND['name']} (one at " in told
+    assert "left there: 2 " in await mine(control_server)
 
 
 async def test_a_turtle_leaves_ore_at_the_edge_of_what_was_scanned_until_a_scan_shows_what_is_behind_it(
