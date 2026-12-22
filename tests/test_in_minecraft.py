@@ -499,10 +499,10 @@ async def test_a_page_hears_what_a_turtle_holds_and_carries(control_server: Cont
         assert known["slots"][5] == {"name": "minecraft:coal", "count": 37}
         assert known["selected"] == 2
 
+        # The turtle may look before it places the chest, and the page hears of that first.
+        emptied = [None if slot == 1 else stack for slot, stack in enumerate(known["slots"])]
         await control_server.turtles("send", 7, "place")
-        news = await page.wait_for(id=7)
-        [known] = news["turtles"]
-        assert known["slots"][1] is None
+        news = await page.wait_for(id=7, slots=emptied)
         [chest] = [block for block in news["blocks"] if block["name"] == "minecraft:chest"]
         assert (chest["state"]["facing"], chest["places"]) == ("south", [[8, -60, 7]])
 
