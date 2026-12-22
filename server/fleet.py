@@ -29,7 +29,7 @@ from server.messages import (
     written,
 )
 from server.store import LoggedCommand, State, Store
-from server.way import around, distance, fewest_moves
+from server.way import around, distance, fewest_moves, what_could_run_in
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +86,9 @@ HARMLESS_BUCKETS = {
 # Lava stays behind these, unless they are one of the thin things below, which it washes away.
 HOLDS_LAVA = {"#minecraft:mineable/pickaxe", "#minecraft:trapdoors", "#c:glass_blocks"}
 WASHED_AWAY = {"#minecraft:rails", "#minecraft:buttons", "#minecraft:pressure_plates", "#minecraft:wall_post_override"}
+
+# How many blocks lava runs sideways from its source, outside the Nether.
+LAVA_RUNS = 3
 
 # What a new turtle burns of the things that it was given.
 FUEL = {"minecraft:coal", "minecraft:lava_bucket"}
@@ -361,13 +364,14 @@ class Turtle:
         """Why lava would run out if a block were gone, by the map, or None if it would not."""
         gone = place
         while True:
+            # Lava higher up than one block has a way down already, and has run where it could.
+            for source in what_could_run_in(gone, self._map.at, sideways=LAVA_RUNS, up=1):
+                block = self._map.at(source)
+                if block is not None and block.is_harmful_fluid:
+                    return f"no turtle digs{_at(place)}, since {block.name}{_at(source)} would run out"
+            # Gravel on top comes down and leaves its own place open.
             x, y, z = gone
             above = x, y + 1, z
-            for beside in around(gone):
-                block = self._map.at(beside)
-                if block is not None and block.is_harmful_fluid and beside != (x, y - 1, z):
-                    return f"no turtle digs{_at(place)}, since {block.name}{_at(beside)} would run out"
-            # Gravel on top comes down and leaves its own place open.
             on_top = self._map.at(above)
             if on_top is None or not on_top.falls:
                 return None

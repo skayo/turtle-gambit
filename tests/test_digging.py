@@ -313,6 +313,10 @@ async def test_no_turtle_digs_what_holds_lava_in_after_a_bucket_missed_it(
     assert turtle.blocks == tower
 
 
+# The turtle stands in it, and digs a hole into it.
+CAVE_FLOOR = {(x, 64, z): STONE for x in range(-5, 6) for z in range(-6, 6) if (x, z) not in ((0, 0), (0, -1))}
+
+
 @pytest.mark.parametrize(
     ("around", "is_dug"),
     [
@@ -322,13 +326,31 @@ async def test_no_turtle_digs_what_holds_lava_in_after_a_bucket_missed_it(
         ({(1, 64, -1): OIL}, False),
         ({(0, 65, -1): GRAVEL, (0, 66, -1): GRAVEL, (0, 67, -1): LAVA}, False),
         ({(0, 65, -1): GRAVEL, (-1, 65, -1): LAVA}, False),
+        (CAVE_FLOOR | {(3, 65, -1): LAVA}, False),
+        (CAVE_FLOOR | {(4, 65, -1): LAVA}, True),
+        (CAVE_FLOOR | {(3, 65, -1): LAVA, (1, 65, -1): STONE, (1, 65, 0): STONE, (0, 65, -2): STONE}, True),
+        ({(4, 65, -1): LAVA}, False),  # it falls on the way, and runs on from there
         ({(0, 63, -1): LAVA}, True),
-        ({(1, 65, -1): LAVA}, True),
         ({(0, 65, -1): STONE, (0, 66, -1): LAVA}, True),
         ({(1, 64, -1): WATER}, True),
         ({(1, 64, -1): block("minecraft:composter") | {"state": {"level": 4}}}, True),
     ],
-    ids=str,
+    ids=[
+        "lava on top",
+        "lava beside it",
+        "lava that runs",
+        "oil",
+        "lava on gravel",
+        "lava beside gravel",
+        "lava 3 blocks away in a cave",
+        "lava 4 blocks away in a cave",
+        "lava 3 blocks away behind a wall",
+        "lava 4 blocks away in the air",
+        "lava below",
+        "lava on the block above",
+        "water",
+        "composter",
+    ],
 )
 async def test_a_turtle_digs_only_where_no_lava_runs_out(
     control_server: ControlServer, turtle: FakeTurtle, around: dict[Place, dict[str, Any]], is_dug: bool

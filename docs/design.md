@@ -177,7 +177,8 @@ It has five parts:
     A turtle stands still in a chunk that nothing loads, and a vein could lead it there.
   - One by a turtle without an empty slot, since what the block drops could fall on the ground.
   - One that would let lava run out, since that burns what people built and a turtle can't undo it.
-    That is a block with lava beside it or on top of it by the map, or one below gravel or sand that would come down and open the way.
+    That is a block with lava beside it or on top of it by the map, or with open space that leads to lava at most 3 blocks away, which is as far as lava runs.
+    It is also one below gravel or sand that would come down and open the way.
     A fluid of a mod counts as lava, since nothing tells a turtle which of them burn, and water doesn't.
     Lava that no turtle has seen can still run out.
     To take down a tower that holds lava, take the lava out with an empty bucket first.

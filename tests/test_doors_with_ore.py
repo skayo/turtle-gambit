@@ -136,7 +136,7 @@ def test_a_goal_reads_little_of_the_map_where_no_turtle_can_get_to_the_ore(turtl
         map.see_all({(6, 38, 6 * z): LAVA, (6, 38, 7 * z): DIAMOND, (3, 41, 2 * z): DIAMOND, closed_in: DIAMOND})
     map.read = 0
     assert named(turtle) == named(turtle, "diamond") == []
-    assert map.read < len(ROCK) / 25
+    assert map.read < len(ROCK) / 15
 
 
 def test_a_goal_reads_nothing_but_the_ores_where_there_are_none(turtle: Turtle, map: CountingMap):
