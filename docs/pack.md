@@ -16,12 +16,14 @@ A turtle equips each of these like any other upgrade, and its program reaches it
 | Ore scanning | Geo Scanner | `geo_scanner` | `scanBlocks(radius)` returns every block that is not air in a cube around the turtle. It is free up to radius 8, costs 330 fuel at radius 9 and 5,274 at radius 16, and has a 2 second cooldown. `chunkAnalyze()` counts the ores in the turtle's chunk for free. |
 | What a block holds | Block Reader: 4 iron ingots, 2 blocks of redstone, 1 observer, 1 full wired modem, 1 Peripheral Casing | `block_reader` | `getBlockData()` returns all that the game saves about the block ahead of the turtle, such as the items in it, and takes a tick. It reads no block above or below. |
 | Travel | End Automata Core | `end_automata` | `savePoint(name)` stores where the turtle stands. `warpToPoint(name)` moves it back there from any distance in the same dimension, for fuel equal to the square root of the distance. |
+| Right clicks | Weak Automata Core | `weak_automata` | `useOnBlock()` right clicks a block with the item in the selected slot, for 1 fuel, and then rests for 5 seconds. It opens trapdoors and switches on wired modems, which `place()` can't. |
 | Fuel from energy | Weak Automata Core | `weak_automata` | `chargeTurtle()` turns the energy in a held item into fuel, at 575 FE per point of fuel. |
 
 - An ME Bridge or RS Bridge is a block that gives a turtle beside it the use of a storage network.
   `exportItem` takes named items out, `importItem` puts items in, and `craftItem` starts a craft.
 - An End Automata Core has no recipe.
   A turtle with a Weak Automata Core equipped makes one by feeding a second weak core to 10 endermen.
+- The control server refuses warps, feeding, and all else that the core rule in `docs/design.md` doesn't cover.
 - A scan at radius 8 returns 4,913 block tables in solid ground, and took 31 to 96 milliseconds with the whole pack.
   Sent as they are, they do not fit in one message, so the turtle packs them, as `docs/connection.md` describes.
 - On the pack's server, a turtle's Geo Scanner worked on 2026-12-13.

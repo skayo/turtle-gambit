@@ -1095,6 +1095,51 @@ async def test_no_lava_runs_out_of_a_lava_tower_that_loses_a_wall(control_server
     assert (await stored(control_server))["minecraft:lava_bucket"] == 1
 
 
+@has_scanners
+async def test_a_turtle_with_a_core_opens_trapdoors_and_switches_on_a_modem_and_lets_no_lava_out(
+    control_server: ControlServer, minecraft: Minecraft
+):
+    core = "advancedperipherals:weak_automata_core"
+    minecraft.run("fill 0 -61 0 20 -61 8 minecraft:stone")
+    minecraft.run("setblock 12 -59 4 minecraft:spruce_trapdoor[open=false]")
+    minecraft.run("setblock 14 -59 4 minecraft:copper_trapdoor[open=false]")
+    minecraft.run("setblock 16 -60 3 minecraft:chest")
+    minecraft.run("setblock 16 -60 4 computercraft:wired_modem_full")
+    minecraft.run("fill 3 -60 3 5 -59 5 minecraft:dripstone_block")
+    for x, z in ((3, 4), (5, 4), (4, 3), (4, 5)):
+        minecraft.run(f"setblock {x} -58 {z} minecraft:copper_trapdoor[open=false]")
+    minecraft.run("setblock 4 -58 4 minecraft:lava")
+    minecraft.run("setblock 4 -57 4 minecraft:cut_copper_slab")
+    await install(control_server, minecraft, 8, 6, -56, 7, scans=True)
+    await control_server.turtles("send", 8, "scan")
+    await install(control_server, minecraft, 7, 8, -60, 8)
+    minecraft.fill_turtle(8, -60, 8, slot0=f"{core} 1")
+    await run(control_server, "put_on", core)
+
+    trapdoors = [("minecraft:spruce_trapdoor", 12, -59, 4), ("minecraft:copper_trapdoor", 14, -59, 4)]
+    opens = "click", "[[12,-59,4],[14,-59,4]]", '{"open": true}'
+    await run(control_server, *opens)
+    for name, *place in trapdoors:
+        assert minecraft.is_block(f"{name}[open=true]", *place), name
+    again = await control_server.turtles("run", 7, *opens, "--wait")
+    assert again.text.endswith("clicked 0 blocks, and left 2 alone that were so already")
+    for name, *place in trapdoors:
+        assert minecraft.is_block(f"{name}[open=true]", *place), name
+
+    assert minecraft.is_block("computercraft:wired_modem_full[peripheral=false]", 16, -60, 4)
+    await run(control_server, "click", "[[16,-60,4]]", '{"peripheral": true}')
+    assert minecraft.is_block("computercraft:wired_modem_full[peripheral=true]", 16, -60, 4)
+
+    refused = await control_server.turtles("run", 7, "click", "[[5,-58,4]]", '{"open": true}', "--wait")
+    reason = "minecraft:lava at 4 -58 4 would run out"
+    assert refused.text.endswith(f"no core clicks minecraft:copper_trapdoor at 5 -58 4, since {reason}")
+    await control_server.turtles("resume", 7)
+    dug = await control_server.turtles("send", 7, "callPeripheral", "left", "digBlock", '{"pitch": 90}')
+    assert dug.text == f"no turtle digs at 5 -58 4, since {reason}"
+    assert minecraft.is_block("minecraft:copper_trapdoor[open=false]", 5, -58, 4)
+    assert minecraft.is_block("minecraft:lava[level=0]", 4, -58, 4)
+
+
 async def test_crafting_that_was_cut_off_carries_on_with_what_is_in_the_furnaces(
     control_server: ControlServer, minecraft: Minecraft
 ):

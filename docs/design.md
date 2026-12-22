@@ -166,7 +166,7 @@ A turtle with a Geo Scanner can also put everything up to 8 blocks away on the m
 
 The control server checks every command before sending it.
 The check sits between a script and the turtle, so no script can skip it.
-It has five parts:
+It has six parts:
 
 - **The places to leave alone** are boxes that `leave_alone` in the config file names, such as one where a player stands.
   No turtle goes into one, and none digs, places, drops, or takes anything there.
@@ -192,6 +192,15 @@ It has five parts:
   A turtle has to pour from above, since one at the side leaves a gap when it goes away.
   Rock, metal, glass, and trapdoors close it, and wood, dirt, and thin things such as torches and rails don't.
   A wall that goes missing between that look and the pouring still lets the lava out.
+- **The core rule** is for a turtle that wears an automata core, which digs and right clicks with methods of its own.
+  What a core digs passes the dig rules, and what it clicks passes the places to leave alone and the pouring rule.
+  Both cost fuel, so they pass the fuel rule too.
+  - A core reaches 4.5 blocks, through open space and past a block with a gap, such as an open trapdoor.
+    So the control server first has it tell what it points at, and refuses all but the block right ahead of the turtle, above it, or below it.
+  - No core clicks a trapdoor, a door, or a fence gate if digging it would let lava run out.
+  - Any other method that changes something in the world is refused by its name, such as `placeBlock` or `warpToPoint`.
+    `CORE_MAY` in `server/fleet.py` lists the methods that a core may use besides.
+  - Afterwards the turtle always looks at that block, so the map shows what the core did.
 - **The fuel rule** keeps enough fuel in a turtle to get home.
   It refuses a move after which the way home, through places the map knows to be open, would take more fuel than is left.
   If the map knows no such way, the rule counts the straight distance.

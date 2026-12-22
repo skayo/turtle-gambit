@@ -240,7 +240,7 @@ Put it into `~/.turtle-gambit/plans/`, and name it without the ending, as in `tu
 - What a chest holds and entities, such as item frames, are not built.
 - `turtles check house 120 64 -40` tells at any time what is missing, what is in the way, and what is left to gather.
 - At the end, the job tells which blocks came out different from the plan, for a person to change.
-  A turtle can't open a trapdoor, for example.
+  Only a turtle with an automata core can open a trapdoor, for example, as "Clicking blocks" below says.
 - Started again, it places what the map does not have yet, and tells how many blocks it did not look at again.
 - It builds upward by layers, and puts the doors in last, since it can't open them.
 - On the private Minecraft server, a deck of 345 blocks, most of them lying logs, took about 10 minutes and 720 fuel.
@@ -357,6 +357,21 @@ The goal `look_into_pots` has a turtle do that again and again, 30 minutes after
 - The reader sees only what is right ahead, so a pot needs an open place at one of its four sides.
 - Any turtle that wears a reader also reads each pot that comes right ahead of it in other work, when it looks around.
 - Have the turtle wear the reader if it does other jobs too, since most of them put all that a turtle carries into the storage.
+
+## Clicking blocks
+
+`click(turtle, places, wanted)` has a turtle with an automata core right click blocks that lack the state you want, and comes home.
+`turtles run 5 click '[[120,64,-40],[121,64,-40]]' '{"open": true}'` opens two trapdoors, and `'{"peripheral": true}'` at the end switches on wired modems that are full blocks.
+
+- The turtle has to wear the core, and `put_on(turtle, "advancedperipherals:weak_automata_core")` puts on one that it carries.
+- It leaves a block alone that is as wanted already, since another click could undo it, and digs nothing.
+- It clicks from above, or from beside the block if no way leads there.
+  A click from beside a closed trapdoor goes past it, and so does one from above an open one, so a turtle opens trapdoors from above and closes none.
+- It needs an empty slot, since a click uses what is in the selected one.
+- It fails if a block is not as wanted after the click, or if the core rule in `docs/design.md` refuses the click, as it does for the trapdoors around lava.
+
+In a script of your own, `turtle.callPeripheral("left", "useOnBlock", {"pitch": 90})` clicks what is below, -90 what is above, and 0 what is ahead.
+It returns `None` while the core still rests from the last click.
 
 ## Showing the work before it is done
 

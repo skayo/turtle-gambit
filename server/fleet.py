@@ -4,7 +4,8 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from itertools import batched
-from typing import Any, TypeIs
+from math import hypot
+from typing import Any, Literal, TypeIs
 
 import msgspec
 from aiohttp.web import WebSocketResponse
@@ -87,6 +88,31 @@ HARMLESS_BUCKETS = {
 HOLDS_LAVA = {"#minecraft:mineable/pickaxe", "#minecraft:trapdoors", "#c:glass_blocks"}
 WASHED_AWAY = {"#minecraft:rails", "#minecraft:buttons", "#minecraft:pressure_plates", "#minecraft:wall_post_override"}
 
+# What an automata core of Advanced Peripherals may do besides `digBlock` and `useOnBlock`, which the rules cover. None of
+# these change anything in the world, and any other method is refused, such as `placeBlock` or `warpToPoint`.
+CORE_MAY = {
+    "chargeTurtle",
+    "distanceToPoint",
+    "estimateWarpCost",
+    "getCapturedAnimal",
+    "getConfiguration",
+    "getFuelConsumptionRate",
+    "getFuelLevel",
+    "getMaxFuelLevel",
+    "getName",
+    "inspectAnimal",
+    "listPoints",
+    "lookAtBlock",
+    "lookAtEntity",
+    "scanItems",
+    "searchAnimals",
+}
+# A core reaches 4.5 blocks from the middle of the turtle, and the block beside the turtle ends after 1.5. The thinnest
+# plate at its far side still starts before this.
+BESIDE_ENDS = 1.45
+# A click can open these. Those of some mods have no such tag, but all have `open` in their state.
+GATES = {"#minecraft:trapdoors", "#minecraft:doors", "#minecraft:fence_gates"}
+
 # How many blocks lava runs sideways from its source, outside the Nether.
 LAVA_RUNS = 3
 
@@ -122,6 +148,10 @@ class CannotDig(CommandFailed):
 
 class WouldRunOut(CommandFailed):
     """The bucket was never emptied, because the lava in it would not stay where the turtle pours it."""
+
+
+class CoreRefused(CommandFailed):
+    """The call was never sent, because of what the turtle's automata core would do."""
 
 
 class NothingToDig(CommandFailed):
@@ -177,8 +207,11 @@ class Turtle:
         After moving, digging, or placing, the turtle looks at what that brought into view, unless `look` is off.
         """
         async with self._line:
-            await self._check(action, limit)
-            return await self._send(action, arguments, limit, _brought_into_view(action) if look else ())
+            sides = _brought_into_view(action) if look else ()
+            if (aimed_at := await self._check(action, arguments, limit)) is not None:
+                # Nothing else tells what a core did, and the rules for lava go by the map.
+                sides = (aimed_at,)
+            return await self._send(action, arguments, limit, sides)
 
     async def set_position(self, position: Position) -> None:
         async with self._line:
@@ -246,8 +279,9 @@ class Turtle:
         if self._connection is not None:
             self._connection.hang_up()
 
-    async def _check(self, action: str, limit: float) -> None:
-        """Every command passes this before it is sent."""
+    async def _check(self, action: str, arguments: list[Any], limit: float) -> Side | None:
+        """Every command passes this before it is sent. Returns the side where a core is about to dig or click."""
+        aimed_at: Side | None = None
         self._refuse_if_stopped()
         if _is_move(action):
             await self._check_move(action)
@@ -257,8 +291,11 @@ class Turtle:
             self._check_touch(TOUCHES[action])
             if action in PLACINGS:
                 await self._check_pour(PLACINGS[action], limit)
+        elif action == "callPeripheral":
+            aimed_at = await self._check_call(arguments, limit)
         # Someone can stop the turtle while the map is searched or the turtle looks.
         self._refuse_if_stopped()
+        return aimed_at
 
     def _refuse_if_stopped(self) -> None:
         if self.state.stopped:
@@ -274,20 +311,22 @@ class Turtle:
             return
         if not self.may_enter(place):
             raise LeftAlone(why_left_alone(place))
+        await self._check_fuel("move", position.place, place, home.place, fuel - 1)
 
+    async def _check_fuel(self, action: str, here: Place, place: Place, home: Place, fuel_left: int) -> None:
+        """Refuses what would leave the turtle at a place with too little fuel to get home."""
         # One move makes the way home at most one longer, so the map is searched only when that might be too much.
-        fuel_left = fuel - 1
         if (rules := self._rules.now()) is not self._counted_under:
             # The way home may have led through a place that turtles leave alone by now.
             self._counted_under, self._most_moves_home = rules, None
         if self._most_moves_home is None or self._most_moves_home + 1 > fuel_left:
-            self._most_moves_home = await self._moves_between(position.place, home.place)
+            self._most_moves_home = await self._moves_between(here, home)
         if self._most_moves_home + 1 <= fuel_left:
             return
-        moves_home = await self._moves_between(place, home.place)
+        moves_home = await self._moves_between(place, home)
         if moves_home > fuel_left:
             raise TooLittleFuel(
-                f"the move would leave turtle {self.state.id} with {fuel_left} fuel, "
+                f"the {action} would leave turtle {self.state.id} with {fuel_left} fuel, "
                 f"and it needs {moves_home} to get home from there"
             )
 
@@ -323,6 +362,70 @@ class Turtle:
         place = self.state.position.beside(side)
         if (reason := self._why_not_pour(place)) is not None:
             raise WouldRunOut(f"no turtle empties {stack.name} at {written(place)}, since {reason}")
+
+    async def _check_call(self, arguments: list[Any], limit: float) -> Side | None:
+        """Holds an automata core to the rules for the turtle itself. Any other peripheral may be called."""
+        match arguments:
+            case [str(worn), "digBlock" | "useOnBlock" as method, *options]:
+                return await self._check_core(worn, method, options[:1], limit)
+            case ["left" | "right" as worn, method, *_] if self._is_core(worn) and method not in CORE_MAY:
+                raise CoreRefused(f"no turtle calls {method} of its core, since no rule covers what that does")
+            case _:
+                return None
+
+    def _is_core(self, worn: Literal["left", "right"]) -> bool:
+        item = self.state.equipment.left if worn == "left" else self.state.equipment.right
+        return item is not None and item.endswith("_automata_core")
+
+    async def _check_core(self, worn: str, method: str, options: list[Any], limit: float) -> Side:
+        """Returns the side where the core would dig or click, if it may."""
+        position, home, fuel = self.state.position, self.state.home, self.state.fuel
+        if position is None or home is None or fuel is None:
+            raise CoreRefused(f"turtle {self.state.id} has no position yet, so nobody knows what its core would reach")
+        side = await self._aim_of_core(position, worn, options, limit)
+        if method == "digBlock":
+            await self._check_dig(side, limit)
+        else:
+            self._check_touch(side)
+            await self._check_pour(side, limit)
+            self._check_click(side, position.beside(side))
+        # Without any fuel, the core refuses by itself and says why.
+        if fuel > 0:
+            await self._check_fuel(
+                "dig" if method == "digBlock" else "click", position.place, position.place, home.place, fuel - 1
+            )
+        return side
+
+    async def _aim_of_core(self, position: Position, worn: str, options: list[Any], limit: float) -> Side:
+        """Has the core tell what it points at, and refuses anything but the block right ahead, above, or below.
+
+        It goes through open space and past a block with a gap, such as an open trapdoor, and would dig or click what is
+        behind. A turtle can't look there first.
+        """
+        result = await self._ask(Command(0, "callPeripheral", [worn, "lookAtBlock", *options]), limit)
+        match result.returned:
+            case [{"name": str(name), "x": int() | float() as x, "y": int() | float() as y, "z": int() | float() as z}]:
+                for side in ("front", "up", "down"):
+                    ahead = [there - here for there, here in zip(position.beside(side), position.place, strict=True)]
+                    reach = sum(way * offset for way, offset in zip(ahead, (x, y, z), strict=True))
+                    if BESIDE_ENDS > reach > 0.99 * hypot(x, y, z):
+                        return side
+                reason = f"it points at {name}, which is not right ahead of the turtle, above it, or below it"
+            case _:
+                reason = result.error or "it points at nothing"
+        raise CoreRefused(f"the core of turtle {self.state.id} did nothing, since {reason}")
+
+    def _check_click(self, side: Side, place: Place) -> None:
+        """Keeps a core from opening what holds lava in."""
+        block = self._last_seen.get(side)
+        if block is None or not ("open" in block.state or block.is_listed(GATES)):
+            return
+        x, y, z = place
+        # Both halves of a door open together.
+        other_half = {"lower": [(x, y + 1, z)], "upper": [(x, y - 1, z)]}.get(block.state.get("half", ""), [])
+        for opened in [place, *other_half]:
+            if (reason := self._what_would_run_out(opened)) is not None:
+                raise CoreRefused(f"no core clicks {block.name}{_at(place)}, since {reason}")
 
     def _why_not_pour(self, place: Place) -> str | None:
         """What speaks against lava at a place, going only by what turtles saw lately, or None if it would stay there."""
@@ -368,17 +471,19 @@ class Turtle:
             return f"no turtle digs{_at(place)}, since `dig_in_chunks` in the config file leaves that chunk out"
         if self.leaves_alone(place):
             return why_left_alone(place)
-        return self._what_would_run_out(place)
+        if (reason := self._what_would_run_out(place)) is not None:
+            return f"no turtle digs{_at(place)}, since {reason}"
+        return None
 
     def _what_would_run_out(self, place: Place) -> str | None:
-        """Why lava would run out if a block were gone, by the map, or None if it would not."""
+        """The lava that would run out if a block were gone, by the map, or None if none would."""
         gone = place
         while True:
             # Lava higher up than one block has a way down already, and has run where it could.
             for source in what_could_run_in(gone, self._map.at, sideways=LAVA_RUNS, up=1):
                 block = self._map.at(source)
                 if block is not None and block.is_harmful_fluid:
-                    return f"no turtle digs{_at(place)}, since {block.name}{_at(source)} would run out"
+                    return f"{block.name}{_at(source)} would run out"
             # Gravel on top comes down and leaves its own place open.
             x, y, z = gone
             above = x, y + 1, z

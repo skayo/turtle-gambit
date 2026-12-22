@@ -109,6 +109,7 @@ Some blocks need more than that:
 
 - A slab, a trapdoor, or a campfire placed into water holds the water.
 - A trapdoor comes out closed, and using a shovel, a stick, or another trapdoor on it does not open it.
+  An automata core does, as `docs/pack.md` says.
   The turtle's redstone opens it, and it closes again when the redstone stops or the turtle leaves.
   Over a redstone block it stays open.
   An open trapdoor stands on the side opposite its `facing`, so one placed from above by a turtle that faces out over the edge of a deck stands on the outer side.
@@ -199,7 +200,7 @@ A turtle on the private Minecraft server showed the rest on 2026-12-13.
 - A turtle beside a wired modem reaches every container on the modem's network, and moves any count between a slot there and a slot of its own.
   The turtle's name for this is what `getNameLocal()` on the modem returns.
   A furnace on the network has its input in slot 1, its fuel in slot 2, and its output in slot 3.
-- A wired modem shares what touches it once a player has right clicked it, and stops when nothing it shares is left.
+- A wired modem shares what touches it once a player or an automata core has right clicked it, and stops when nothing it shares is left.
   So a modem where turtles dock has to touch a chest as well.
 - A turtle or computer next to a turtle is a peripheral with `turnOn`, `shutdown`, `reboot`, `getID`, `isOn`, and `getLabel`.
   `getID` also answers for one that was never on.
