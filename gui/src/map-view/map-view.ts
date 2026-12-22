@@ -26,6 +26,10 @@ import { isUnderWater } from "./water.ts";
 
 const DRAG_PX = 4;
 const HINT_MS = 3000;
+/** Between two frames of a view that moves by itself: 60 of them a second. */
+const SMOOTH_MS = 12;
+/** The same while only turtles or blocks change: 30 or 40, by the screen. */
+const CALM_MS = 24;
 
 const POINTED_AT = "#ffffff";
 const SELECTED = "#ffff55";
@@ -80,6 +84,8 @@ export class MapView {
   private isScreenOpen = false;
   private frameRequested = false;
   private nextFrame: number | undefined;
+  private nextFrameAt = Infinity;
+  private drawnAt = 0;
 
   /**
    * The corner is a part of the page over the map, which no name goes under. On
@@ -168,7 +174,7 @@ export class MapView {
     this.faces.changed(position);
     this.work.changed(position);
     this.view.include(position);
-    this.requestFrame();
+    this.drawAgainIn(CALM_MS);
   }
 
   /** Shows this work ahead, in place of what there was. */
@@ -241,7 +247,7 @@ export class MapView {
       this.turnTo(shown);
       this.view.startAt(shown.figure.object.position);
     }
-    this.requestFrame();
+    this.drawAgainIn(CALM_MS);
   }
 
   /** The turtle that the view follows, or followed before it was moved away. */
@@ -441,17 +447,33 @@ export class MapView {
     });
   }
 
+  /**
+   * Draws again this long after the last time, for what moves by itself. At the
+   * full speed of the screen, turtles at work would soon empty a battery.
+   */
+  private drawAgainIn(ms: number): void {
+    const at = this.drawnAt + ms;
+    if (at >= this.nextFrameAt) return;
+    clearTimeout(this.nextFrame);
+    this.nextFrameAt = at;
+    const wait = Math.max(at - performance.now(), 0);
+    this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
+  }
+
   private draw(): void {
     const now = performance.now();
+    this.drawnAt = now;
+    clearTimeout(this.nextFrame);
+    this.nextFrameAt = Infinity;
     const { view, turtles, followed } = this;
     const { camera } = view;
     const moving = turtles.advance(now);
     const flight = this.keys.take(now);
-    let isViewMoving = this.keys.areHeld;
+    let isViewMoving = false;
     if (followed) {
       view.fly(flight);
       const { position } = followed.figure.object;
-      isViewMoving = view.advance(position, now) || isViewMoving;
+      isViewMoving = view.advance(position, now);
       const corner = this.corner.getBoundingClientRect();
       turtles.placeNames(view, followed, corner);
     }
@@ -474,7 +496,9 @@ export class MapView {
     const isTurtleMoving = moving.some(
       (turtle) => turtle === followed || turtle.figure.isNear(inView),
     );
-    if (isTurtleMoving || isViewMoving) this.requestFrame();
+    if (this.keys.areHeld) this.requestFrame();
+    else if (isViewMoving) this.drawAgainIn(SMOOTH_MS);
+    else if (isTurtleMoving) this.drawAgainIn(CALM_MS);
     else this.keepPicturesMoving(inView, now);
   }
 
@@ -503,7 +527,6 @@ export class MapView {
 
   /** Draws again once a picture in view changes, and never if none does. */
   private keepPicturesMoving(view: Frustum, now: number): void {
-    clearTimeout(this.nextFrame);
     if (isMotionReduced()) return;
     const moving = [
       ...this.faces.movingIn(view),
@@ -511,8 +534,7 @@ export class MapView {
       ...this.turtles.movingIn(view),
     ];
     const wait = this.pictures.untilChange(moving, now);
-    if (wait === Infinity) return;
-    this.nextFrame = window.setTimeout(() => this.requestFrame(), wait);
+    this.drawAgainIn(wait);
   }
 
   /** What's at a place in the window, unless that's a turtle. */
