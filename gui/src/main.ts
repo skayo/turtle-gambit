@@ -203,6 +203,7 @@ function receive(update: Update): void {
       chat.startAnew();
       tell();
       break;
+    case "loading":
     case "lost":
     case "unplaced":
       tell();

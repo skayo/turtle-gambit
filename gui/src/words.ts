@@ -29,14 +29,17 @@ export function heightOf({ position }: Pick<Turtle, "position">): string {
   return `y ${position.y}`;
 }
 
-type Known = Pick<Fleet, "isLost" | "turtles" | "unplaced">;
+type Known = Pick<Fleet, "link" | "turtles" | "unplaced">;
 
+/** The page has the same words before any code runs. */
+const LOADING = "Loading the map...";
 const LOST = "The control server isn't answering. Trying again...";
 
 /** What to say that isn't about a turtle in the list. */
 export function noticesOf(fleet: Known): readonly Notice[] {
-  const { isLost, turtles, unplaced } = fleet;
-  if (isLost) return [{ words: LOST, isTrouble: true }];
+  const { link, turtles, unplaced } = fleet;
+  if (link === "lost") return [{ words: LOST, isTrouble: true }];
+  if (link === "loading") return [{ words: LOADING, isTrouble: false }];
   if (turtles.length + unplaced.length === 0) {
     return [{ words: "No turtle has connected yet", isTrouble: false }];
   }
@@ -57,7 +60,8 @@ export function troublesOf({ turtles }: Known, now: Date): string {
 
 /** For the browser's tab. */
 export function titleOf(fleet: Known, now: Date): string {
-  return fleet.isLost ? LOST : troublesOf(fleet, now) || "Turtle Gambit";
+  if (fleet.link === "lost") return LOST;
+  return troublesOf(fleet, now) || "Turtle Gambit";
 }
 
 /** Whose work it is that hasn't started, beside what it is. */

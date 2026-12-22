@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Answer } from "./answer.ts";
 import type { Job, Turtle } from "./turtle.ts";
@@ -231,7 +232,7 @@ test("a job that ended badly says what comes next", () => {
 });
 
 const fleetOf = (...turtles: readonly Turtle[]) => {
-  return { isLost: false, turtles, unplaced: [] };
+  return { link: "live" as const, turtles, unplaced: [] };
 };
 
 test("the browser's tab says what's wrong with any of the turtles", () => {
@@ -258,7 +259,7 @@ test("a turtle that nobody has told where it is gets a line", () => {
 
 test("while the control server is gone, the page says only that", () => {
   const fleet = fleetOf(turtle({ job: FAILED }));
-  const lost = { ...fleet, isLost: true, unplaced: [3] };
+  const lost = { ...fleet, link: "lost" as const, unplaced: [3] };
 
   const [notice, ...more] = noticesOf(lost);
 
@@ -266,6 +267,17 @@ test("while the control server is gone, the page says only that", () => {
   assert.match(notice?.words ?? "", /control server isn't answering/);
   assert.equal(notice?.isTrouble, true);
   assert.equal(titleOf(lost, NOW), notice?.words);
+});
+
+test("the page says that the map is loading in the words that it opens with", () => {
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const loading = { ...fleetOf(), link: "loading" as const };
+
+  const [notice, ...more] = noticesOf(loading);
+
+  assert.deepEqual(more, []);
+  assert.equal(notice?.isTrouble, false);
+  assert.ok(notice && page.includes(`<p class="notice">${notice.words}</p>`));
 });
 
 test("a page without a turtle says so", () => {

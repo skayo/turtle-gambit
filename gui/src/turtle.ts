@@ -58,6 +58,8 @@ export type Command = {
 };
 
 export type Update =
+  /** The control server is there, and all that it knows is on its way. */
+  | { kind: "loading" }
   /** All that's known follows, with the commands from before. */
   | { kind: "start" }
   | { kind: "lost" }

@@ -281,6 +281,19 @@ body {
   text-shadow: none;
 }
 
+/* In the middle for as long as there's nothing else to see. */
+#corner:has(> #turtles:empty) > #notices {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+}
+
+#corner:has(> #turtles:empty) .notice {
+  animation: none;
+}
+
 #sample a {
   margin-left: calc(4 * var(--px));
   color: inherit;

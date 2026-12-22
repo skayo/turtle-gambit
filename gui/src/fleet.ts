@@ -3,7 +3,7 @@ import type { Turtle, Update } from "./turtle.ts";
 
 /** All that the control server has told about the turtles. */
 export class Fleet {
-  isLost = false;
+  link: "loading" | "live" | "lost" = "loading";
   private readonly known = new Map<number, Turtle>();
   private readonly withoutPlace = new Set<number>();
   private readonly deeds = new Map<number, Deeds>();
@@ -11,11 +11,12 @@ export class Fleet {
   hear(update: Update): void {
     switch (update.kind) {
       case "start":
-        this.isLost = false;
+        this.link = "live";
         this.deeds.clear();
         break;
+      case "loading":
       case "lost":
-        this.isLost = true;
+        this.link = update.kind;
         break;
       case "unplaced":
         this.withoutPlace.add(update.id);

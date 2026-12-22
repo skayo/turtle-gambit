@@ -93,6 +93,7 @@ type ToldTurtle = {
 export function follow(receive: (update: Update) => void): void {
   const server = new WebSocket(`ws://${location.host}/live`);
   let isFirst = true;
+  server.addEventListener("open", () => receive({ kind: "loading" }));
   server.addEventListener("message", ({ data }: MessageEvent<string>) => {
     if (isFirst) receive({ kind: "start" });
     const updates = updatesFrom(JSON.parse(data), isFirst);

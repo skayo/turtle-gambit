@@ -47,11 +47,13 @@ test("deeds that are told again after a lost connection count once", () => {
   const everything = [{ kind: "start" }, did(5, "dig"), known(5)] as const;
   for (const update of everything) fleet.hear(update);
   fleet.hear({ kind: "lost" });
-  assert.equal(fleet.isLost, true);
+  assert.equal(fleet.link, "lost");
+  fleet.hear({ kind: "loading" });
+  assert.equal(fleet.link, "loading");
 
   for (const update of everything) fleet.hear(update);
 
-  assert.equal(fleet.isLost, false);
+  assert.equal(fleet.link, "live");
   assert.deepEqual(deedsOf(fleet, 5), ["dig"]);
 });
 
