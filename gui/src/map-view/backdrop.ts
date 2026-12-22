@@ -1,37 +1,61 @@
 import {
   BackSide,
+  type Box3,
   Color,
+  Group,
   MathUtils,
   Mesh,
   ShaderMaterial,
   SphereGeometry,
   type Vector3,
 } from "three";
+import type { PackIndex } from "../pack-index.ts";
 import { SEA_LEVEL } from "../world.ts";
+import { Clouds } from "./clouds.ts";
+import { HAZE, HAZE_OVER } from "./haze.ts";
+import { PICTURE, type SheetPictures } from "./sheet-picture.ts";
+import { SUN, sunUniforms } from "./sun.ts";
 
 const SKY = plain("#78a7ff");
 const FOG = plain("#c0d8ff");
 const DEEP_FOG = FOG.clone().multiplyScalar(0.2);
 const VOID = DEEP_FOG.clone().multiplyScalar(0.8);
+const FAR_SEA = plain("#3f74d4");
 const TWILIGHT = 16;
 
 // The game hangs the sky 16 blocks over the camera and the void 4 blocks under
 // it, and lets both fade into fog with distance.
 const fragmentShader = /* glsl */ `
   uniform vec3 above;
-  uniform vec3 fog;
   uniform vec3 below;
+  uniform vec3 farSea;
+  uniform vec3 hazeColor;
+  uniform float day;
   varying vec3 vToward;
 
   const float SKY_ABOVE = 16.0;
   const float VOID_BELOW = 4.0;
   const float ALL_FOG_AT = 192.0;
 
+  ${HAZE_OVER}
+  ${PICTURE}
+  ${SUN}
+
   void main() {
-    float up = normalize(vToward).y;
+    vec3 toward = normalize(vToward);
+    float up = toward.y;
     float away = (up > 0.0 ? SKY_ABOVE : VOID_BELOW) / max(abs(up), 0.001);
-    vec3 plain = up > 0.0 ? above : below;
-    vec3 shown = mix(plain, fog, min(away / ALL_FOG_AT, 1.0));
+    float fog = min(away / ALL_FOG_AT, 1.0);
+    vec3 plain = above + sunIn(toward) * day;
+    if (up <= 0.0) {
+      plain = below;
+      // As far as the sea would be, if it went on past what anybody has seen.
+      float toSea = max(cameraPosition.y - SEA, 0.0) / max(-up, 0.001);
+      float haze = hazeOver(toward * toSea);
+      plain = mix(plain, farSea, pow(haze, 0.27));
+      fog = max(fog, haze);
+    }
+    vec3 shown = mix(plain, hazeColor, fog);
 
     // So dark a gradient shows as bands unless its pixels are roughened a little.
     float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
@@ -49,25 +73,31 @@ const vertexShader = /* glsl */ `
 `;
 
 /**
- * What shows behind the blocks: the game's sky by day above sea level, and the
- * dark fog of its deepest levels anywhere below. Under the horizon it's always
- * dark, since the sky would shine through all the rock that nobody has seen.
+ * What shows around the blocks: the game's sky by day above sea level, with its
+ * sun and clouds, and the dark fog of its deepest levels anywhere below. Under
+ * the horizon it's dark past the haze over the sea, since the sky would shine
+ * through all the rock that nobody has seen.
  */
 export class Backdrop {
-  readonly object: Mesh<SphereGeometry, ShaderMaterial>;
+  readonly object = new Group();
+  private readonly sphere: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly clouds: Clouds | undefined;
+  private readonly uniforms;
 
-  private readonly uniforms = {
-    above: { value: new Color() },
-    fog: { value: new Color() },
-    below: { value: VOID },
-  };
-
-  constructor() {
-    const { uniforms } = this;
-    this.object = new Mesh(
+  constructor(sky: PackIndex["sky"], { uniforms: pictures }: SheetPictures) {
+    this.uniforms = {
+      ...pictures,
+      ...HAZE,
+      ...sunUniforms(sky),
+      above: { value: new Color() },
+      below: { value: VOID },
+      farSea: { value: FAR_SEA },
+      day: { value: 0 },
+    };
+    this.sphere = new Mesh(
       new SphereGeometry(1000, 32, 16),
       new ShaderMaterial({
-        uniforms,
+        uniforms: this.uniforms,
         vertexShader,
         fragmentShader,
         side: BackSide,
@@ -75,16 +105,25 @@ export class Backdrop {
         depthWrite: false,
       }),
     );
-    this.object.renderOrder = -1;
-    this.object.frustumCulled = false;
+    this.sphere.renderOrder = -1;
+    this.sphere.frustumCulled = false;
+    this.object.add(this.sphere);
+    if (sky) {
+      this.clouds = new Clouds(sky.clouds);
+      this.object.add(this.clouds.object);
+    }
   }
 
-  surround(eye: Vector3): void {
-    this.object.position.copy(eye);
-    const day = MathUtils.smoothstep(eye.y, SEA_LEVEL - TWILIGHT, SEA_LEVEL);
-    const { above, fog } = this.uniforms;
-    above.value.lerpColors(DEEP_FOG, SKY, day);
-    fog.value.lerpColors(DEEP_FOG, FOG, day);
+  /** Shows it to an eye at a moment, with nothing between that and the map. */
+  surround(eye: Vector3, now: number, map: Box3): void {
+    this.sphere.position.copy(eye);
+    const light = MathUtils.smoothstep(eye.y, SEA_LEVEL - TWILIGHT, SEA_LEVEL);
+    const { above, hazeColor, haziness, day } = this.uniforms;
+    above.value.lerpColors(DEEP_FOG, SKY, light);
+    hazeColor.value.lerpColors(DEEP_FOG, FOG, light);
+    haziness.value = light;
+    day.value = light;
+    this.clouds?.surround(eye, now, light, map);
   }
 }
 

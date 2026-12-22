@@ -3,6 +3,8 @@
  * see through shows only what was drawn before it.
  */
 export const ORDER = {
+  /** Clouds over the eye, which show through water and glass. */
+  cloudsAbove: -1,
   /** Water and glass. */
   clearBlocks: 0,
   toDig: 1,
@@ -13,4 +15,6 @@ export const ORDER = {
   middleChunk: 5,
   /** Each turtle has a few layers of its own. */
   turtles: 6,
+  /** Clouds under the eye. */
+  cloudsBelow: 20,
 } as const;

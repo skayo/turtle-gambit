@@ -35,6 +35,7 @@ import { Pack, withNamespace } from "./pack.ts";
 import { potsOf } from "./pots.ts";
 import { fileOf } from "./seamless.ts";
 import { Sheet } from "./sheet.ts";
+import { skyOf } from "./sky.ts";
 import {
   blank,
   coloredIn,
@@ -292,6 +293,7 @@ for (const id of new Set([
 }
 
 const pots = potsOf(pack);
+const sky = skyOf(pack, blockSheet);
 const index: PackIndex = {
   names,
   items,
@@ -309,6 +311,7 @@ const index: PackIndex = {
   tiles: tiles.all,
   animations,
   liquids,
+  ...(sky && { sky }),
 };
 mkdirSync(OUTPUT, { recursive: true });
 for (const level of LEVELS) {

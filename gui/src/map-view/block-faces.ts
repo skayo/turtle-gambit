@@ -5,6 +5,7 @@ import { CLEAR, type Quad } from "../shape.ts";
 import { keyOf, type Position } from "../world.ts";
 import { ORDER } from "./draw-order.ts";
 import { FaceBuilder, type Shown } from "./faces.ts";
+import { HAZE, HAZE_OVER } from "./haze.ts";
 import { placeOf } from "./light-sections.ts";
 import { LIGHTING, LIT } from "./lighting.ts";
 import { cellsAlong, distanceAlong } from "./ray.ts";
@@ -24,13 +25,17 @@ export const vertexShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec3 vLight;
+  varying float vHaze;
   // Read inside the face, or the edge of a chest shows what's beside its piece.
   centroid varying vec2 vAt;
+
+  ${HAZE_OVER}
 
   void main() {
     vTile = tile;
     vColor = color;
     vLight = light;
+    vHaze = hazeOver((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
     vAt = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -40,7 +45,9 @@ const solidShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec3 vLight;
+  varying float vHaze;
   centroid varying vec2 vAt;
+  uniform vec3 hazeColor;
 
   ${PICTURE}
   ${LIT}
@@ -48,7 +55,8 @@ const solidShader = /* glsl */ `
   void main() {
     vec4 shown = picture(vTile, vAt);
     if (shown.a < 0.5) discard;
-    gl_FragColor = vec4(lit(shown.rgb * vColor, vLight), 1.0);
+    vec3 near = lit(shown.rgb * vColor, vLight);
+    gl_FragColor = vec4(mix(near, hazeColor, vHaze), 1.0);
   }
 `;
 
@@ -56,14 +64,17 @@ const clearShader = /* glsl */ `
   flat varying vec4 vTile;
   varying vec3 vColor;
   varying vec3 vLight;
+  varying float vHaze;
   centroid varying vec2 vAt;
+  uniform vec3 hazeColor;
 
   ${PICTURE}
   ${LIT}
 
   void main() {
     vec4 shown = picture(vTile, vAt);
-    gl_FragColor = vec4(lit(shown.rgb * vColor, vLight), shown.a);
+    vec3 near = lit(shown.rgb * vColor, vLight);
+    gl_FragColor = vec4(mix(near, hazeColor, vHaze), shown.a);
   }
 `;
 
@@ -94,7 +105,10 @@ class SightsAround {
 
 /** How the blocks look that turtles have seen. */
 export function asSeen({ uniforms }: SheetPictures): Pass {
-  const picture = { uniforms: { ...uniforms, ...LIGHTING }, vertexShader };
+  const picture = {
+    uniforms: { ...uniforms, ...LIGHTING, ...HAZE },
+    vertexShader,
+  };
   const solid = new ShaderMaterial({ ...picture, fragmentShader: solidShader });
   const clear = new ShaderMaterial({
     ...picture,

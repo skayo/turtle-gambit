@@ -30,6 +30,7 @@ export class Textures {
   readonly blockSheet: readonly ImageBitmap[];
   readonly animations: readonly Animation[];
   readonly shapes: BlockShapes;
+  readonly sky: PackIndex["sky"];
   private readonly itemSheet: ImageBitmap | undefined;
   private readonly index: PackIndex;
   private readonly icons = new Map<string, string>();
@@ -44,6 +45,7 @@ export class Textures {
     this.animations = index.animations;
     this.itemSheet = itemSheet;
     this.shapes = new BlockShapes(index);
+    this.sky = index.sky;
   }
 
   static async load(): Promise<Textures> {

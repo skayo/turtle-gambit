@@ -407,7 +407,7 @@ export class Viewpoint {
   }
 
   /** All that there is to look at. */
-  private get reach(): Box3 {
+  get reach(): Box3 {
     return this.seen.clone().union(this.ahead);
   }
 

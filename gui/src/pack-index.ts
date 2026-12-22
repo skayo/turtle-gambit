@@ -79,6 +79,11 @@ export type PackIndex = {
   animations: readonly Animation[];
   /** The blocks that are a liquid, which have no rules or models. */
   liquids: Readonly<Record<string, LiquidPictures>>;
+  /**
+   * The sun, on the sheet of blocks, and the clouds from north to south. In each
+   * row a # is a piece of cloud, and a space is a gap.
+   */
+  sky?: { sun: Tile; clouds: readonly string[] };
 };
 
 export const NO_PACK: PackIndex = {

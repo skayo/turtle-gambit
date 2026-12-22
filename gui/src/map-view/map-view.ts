@@ -48,7 +48,7 @@ export class MapView {
   private readonly scene = new Scene();
   private readonly view: Viewpoint;
   private readonly keys: FlightKeys;
-  private readonly backdrop = new Backdrop();
+  private readonly backdrop: Backdrop;
   private readonly pictures: SheetPictures;
   private readonly faces: BlockFaces;
   private readonly work: ShownWork;
@@ -92,6 +92,7 @@ export class MapView {
     this.seen = seen;
     this.textures = textures;
     this.pictures = new SheetPictures(textures.blockSheet, textures.animations);
+    this.backdrop = new Backdrop(textures.sky, this.pictures);
     const blocks = { blockAt: (position: Position) => this.blockAt(position) };
     const passes = [asSeen(this.pictures)];
     this.faces = new BlockFaces(blocks, textures.shapes, passes);
@@ -418,13 +419,14 @@ export class MapView {
       turtles.placeNames(view, followed, corner);
     }
     turtles.glowUnless((place) => this.faces.canSee(camera.position, place));
-    this.backdrop.surround(camera.position);
+    const shownAt = isMotionReduced() ? 0 : now;
+    this.backdrop.surround(camera.position, shownAt, view.reach);
     this.faces.refresh(camera.position);
     turtles.takeLight((place) => this.faces.lightAt(place));
     this.work.refresh();
     this.borders.around(view.middle);
     this.nameWhatIsPointedAt();
-    this.pictures.showAt(isMotionReduced() ? 0 : now);
+    this.pictures.showAt(shownAt);
     this.renderer.render(this.scene, camera);
     const { inView } = view;
     const isTurtleMoving = moving.some(
