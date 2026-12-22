@@ -31,15 +31,9 @@ type Look = {
   liquid: Liquid | undefined;
 };
 
+type BesideAt = (side: Direction) => Block | null | undefined;
+
 const ANYWHERE: Position = { x: 0, y: 0, z: 0 };
-const FROM_NORTH: Record<Direction, Turn> = {
-  north: {},
-  east: { y: 1 },
-  south: { y: 2 },
-  west: { y: 3 },
-  up: { x: 3 },
-  down: { x: 1 },
-};
 const WATER = "minecraft:water";
 const ALWAYS_IN_WATER =
   /^minecraft:(bubble_column|(tall_)?seagrass|kelp(_plant)?)$/;
@@ -54,9 +48,14 @@ export class BlockShapes {
     this.index = index;
   }
 
-  /** The game varies some blocks by where they stand, such as turning stone. */
-  at(block: Block, position: Position): Shape {
-    const { pictured, parts, shapes } = this.lookOf(block);
+  /**
+   * The game varies some blocks by where they stand, such as turning stone, and
+   * cables by what is beside them.
+   */
+  at(block: Block, position: Position, besideAt?: BesideAt): Shape {
+    const { pictured, parts, shapes } = this.lookOf(
+      this.joinedUp(block, besideAt),
+    );
     const chance = chanceAt(position);
     const picked = parts.map((choices) => pickAt(choices, chance));
     const key = parts
@@ -72,22 +71,6 @@ export class BlockShapes {
   /** The liquid in a block's space, such as what a waterlogged fence stands in. */
   liquidIn(block: Block): Liquid | undefined {
     return this.lookOf(block).liquid;
-  }
-
-  /** What a cable reaches out with toward each block beside it that it joins. */
-  armsOf(
-    block: Block,
-    besideAt: (side: Direction) => Block | null | undefined,
-  ): Quad[] {
-    const { arm } = this.index.joining[block.name] ?? {};
-    if (arm === undefined) return [];
-    return DIRECTIONS.filter((side) => {
-      const beside = besideAt(side);
-      return (
-        this.joinsAt(side, block) &&
-        Boolean(beside && this.joinsAt(opposite(side), beside))
-      );
-    }).flatMap((side) => this.model(arm, FROM_NORTH[side]));
   }
 
   /** All the faces of a block that has nothing but walls around it. */
@@ -120,11 +103,27 @@ export class BlockShapes {
     return models && this.model(models[side]);
   }
 
+  /** A block with arms, in the state that says where it reaches out with them. */
+  private joinedUp(block: Block, besideAt: BesideAt = () => null): Block {
+    if (!this.index.joining[block.name]?.hasArms) return block;
+    const joined = DIRECTIONS.map((side) => {
+      const network = this.networkAt(side, block);
+      const beside = network && besideAt(side);
+      const isJoined =
+        beside && this.networkAt(opposite(side), beside) === network;
+      return [`joined_${side}`, Boolean(isJoined)];
+    });
+    const state = { ...block.state, ...Object.fromEntries(joined) };
+    return { name: block.name, state };
+  }
+
   /** A cable with something at its end, such as an importer, has no joint there. */
-  private joinsAt(side: Direction, { name, state }: Block): boolean {
-    const joint = this.index.joining[name];
-    const isCable = joint?.arm !== undefined;
-    return Boolean(joint) && !(isCable && state.direction === side);
+  private networkAt(
+    side: Direction,
+    { name, state }: Block,
+  ): string | undefined {
+    const { network, hasArms } = this.index.joining[name] ?? {};
+    return hasArms && state.direction === side ? undefined : network;
   }
 
   private lookOf(block: Block): Look {
@@ -174,13 +173,13 @@ export class BlockShapes {
   }
 
   private draw(block: Block, picked: readonly Choice[]): Quad[] {
+    if (this.index.invisible.includes(block.name)) return [];
     const [, ...models] = this.index.blocks[block.name] ?? [];
     const tint = this.tintOf(block);
     const quads = picked.flatMap((choice) =>
       this.model(models[choice.model] ?? -1, choice, tint),
     );
-    const isLiquid = block.name in this.index.liquids;
-    return quads.length > 0 || isLiquid
+    return quads.length > 0 || block.name in this.index.liquids
       ? [...quads, ...this.insidePot(block)]
       : plainCube(colorOf(block.name));
   }

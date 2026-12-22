@@ -57,10 +57,13 @@ export type PackIndex = {
   /** Each block's rules, and then the models that those number from 0. */
   blocks: Record<string, readonly [rules: number, ...models: number[]]>;
   /**
-   * The blocks that join up into a network, such as Refined Storage's. A cable
-   * among them reaches toward the others with an arm, whose model points north.
+   * The network that a block joins up with others of, such as Refined Storage's.
+   * The rules of a block with arms, such as a cable, also go by the sides where
+   * it joins another, which are properties such as joined_north.
    */
-  joining: Record<string, { arm?: number }>;
+  joining: Record<string, { network: string; hasArms?: true }>;
+  /** The blocks that the game shows nothing of, such as light without a lamp. */
+  invisible: readonly string[];
   /** What a pot shows for the items in it, from the soil up. */
   pots: {
     soils: Readonly<Record<string, InPot>>;
@@ -93,6 +96,7 @@ export const NO_PACK: PackIndex = {
   upgrades: {},
   blocks: {},
   joining: {},
+  invisible: [],
   pots: { soils: {}, plants: {} },
   tints: {},
   rules: [],

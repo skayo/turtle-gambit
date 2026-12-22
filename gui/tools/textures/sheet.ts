@@ -2,7 +2,8 @@ import { PNG } from "pngjs";
 import { blank, draw, type Picture, TILE_SIZE } from "./tile.ts";
 
 const ACROSS = 256;
-const WIDEST = 4;
+/** Enough for the largest picture that a model in code needs whole. */
+const WIDEST = 16;
 
 type Place = { x: number; y: number };
 /** Where a picture is, counted in 16 pixels. */

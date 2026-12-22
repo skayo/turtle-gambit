@@ -23,11 +23,19 @@ const PACK: PackIndex = {
     torch: [0, 2],
     lamp: [0, 3],
     slab: [0, 4],
-    cable: [0, 2],
+    cable: [1, 2, 5],
     window: [0, 6],
   },
-  joining: { cable: { arm: 5 } },
-  rules: [one],
+  joining: { cable: { network: "cable", hasArms: true } },
+  rules: [
+    one,
+    {
+      parts: [
+        { choices: [{ model: 0 }] },
+        { when: { joined_up: true }, choices: [{ model: 1, x: 3 }] },
+      ],
+    },
+  ],
   models: [
     [0, 0],
     [0, 1],

@@ -361,7 +361,7 @@ function dot(a: Point, b: Point): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-function mapPoint(
+export function mapPoint(
   point: Point,
   change: (end: number, axis: 0 | 1 | 2) => number,
 ): Point {

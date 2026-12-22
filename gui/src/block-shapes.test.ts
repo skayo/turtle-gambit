@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BlockShapes, Shape } from "./block-shapes.ts";
+import { BlockShapes, isFlush, Shape } from "./block-shapes.ts";
 import { NO_PACK, type PackIndex } from "./pack-index.ts";
 import {
   type Box,
@@ -12,6 +12,7 @@ import {
   plainBox,
   quadsOf,
   type Tile,
+  WHITE,
   WHOLE_BLOCK,
 } from "./shape.ts";
 
@@ -164,26 +165,59 @@ test("a gray picture takes the color of its plant", () => {
 });
 
 test("a cable reaches toward each block beside it that it joins", () => {
+  // Each part is a plate in the plane of one side, or the middle.
+  const plates: [Direction, Box][] = [
+    ["up", plainBox([6, 16, 6], [10, 16, 10])],
+    ["down", plainBox([6, 0, 6], [10, 0, 10])],
+    ["north", plainBox([6, 6, 0], [10, 10, 0])],
+    ["east", plainBox([16, 6, 6], [16, 10, 10])],
+    ["south", plainBox([6, 6, 16], [10, 10, 16])],
+    ["west", plainBox([0, 6, 6], [0, 10, 10])],
+  ];
+  const arms = plates.map(([side], i) => ({
+    when: { [`joined_${side}`]: true },
+    choices: [{ model: i + 1 }],
+  }));
+  const middle = [plainBox([6, 6, 6], [10, 10, 10])];
+  const network = "a";
   const shapes = new BlockShapes({
-    ...INDEX,
-    joining: { "a:cable": { arm: 4 }, "a:importer": { arm: 4 }, "a:lamp": {} },
-    models: [...INDEX.models, [3, 0]],
-    shapes: [...INDEX.shapes, [plainBox([6, 6, 0], [10, 10, 6])]],
+    ...NO_PACK,
+    joining: {
+      "a:cable": { network, hasArms: true },
+      "a:importer": { network, hasArms: true },
+      "a:lamp": { network },
+      "b:cable": { network: "b", hasArms: true },
+    },
+    blocks: {
+      "a:cable": [0, 0, 1, 2, 3, 4, 5, 6],
+      "a:importer": [0, 0, 1, 2, 3, 4, 5, 6],
+      "a:lamp": [1, 0],
+    },
+    rules: [
+      { parts: [{ choices: [{ model: 0 }] }, ...arms] },
+      { variants: [{ state: "", choices: [{ model: 0 }] }] },
+    ],
+    models: [[0, 0], ...plates.map((_, i) => [i + 1, 0] as const)],
+    shapes: [middle, ...plates.map(([, plate]) => [plate])],
+    tiles: [WHITE],
   });
   const reachOf = (
     block: { name: string; state: Record<string, string> },
     around: Partial<Record<Direction, typeof block>>,
   ) => {
     const ends = shapes
-      .armsOf(block, (side) => around[side] ?? null)
-      .flatMap(({ corners }) => corners);
+      .at(block, ORIGIN, (side) => around[side] ?? null)
+      .quads.filter(isFlush)
+      .map(({ corners }) => corners);
+    const isAt = (axis: number, end: number) =>
+      ends.some((corners) => corners.every((corner) => corner[axis] === end));
     const isReached: Record<Direction, boolean> = {
-      up: ends.some(([, y]) => y === 1),
-      down: ends.some(([, y]) => y === 0),
-      north: ends.some(([, , z]) => z === 0),
-      east: ends.some(([x]) => x === 1),
-      south: ends.some(([, , z]) => z === 1),
-      west: ends.some(([x]) => x === 0),
+      up: isAt(1, 1),
+      down: isAt(1, 0),
+      north: isAt(2, 0),
+      east: isAt(0, 1),
+      south: isAt(2, 1),
+      west: isAt(0, 0),
     };
     return DIRECTIONS.filter((side) => isReached[side]);
   };
@@ -191,12 +225,14 @@ test("a cable reaches toward each block beside it that it joins", () => {
   const lamp = { name: "a:lamp", state: { direction: "west" } };
   const pebble = { name: "a:pebble", state: {} };
   const importer = { name: "a:importer", state: { direction: "east" } };
+  const foreign = { name: "b:cable", state: {} };
 
   assert.deepEqual(reachOf(cable, {}), []);
   assert.deepEqual(reachOf(cable, { up: cable, east: lamp, south: pebble }), [
     "up",
     "east",
   ]);
+  assert.deepEqual(reachOf(cable, { up: foreign }), []);
   assert.deepEqual(reachOf(cable, { down: cable, west: cable, north: cable }), [
     "down",
     "north",
@@ -208,6 +244,21 @@ test("a cable reaches toward each block beside it that it joins", () => {
   assert.deepEqual(reachOf(cable, { west: importer, east: importer }), [
     "east",
   ]);
+});
+
+test("a block that the game shows nothing of hides nothing either", () => {
+  const shapes = new BlockShapes({
+    ...INDEX,
+    invisible: ["a:ghost", "a:lamp"],
+  });
+  const ghost = { name: "a:ghost", state: {} };
+  // The game keeps a model for some of them that it never shows.
+  const lamp = { name: "a:lamp", state: { lit: false } };
+
+  for (const block of [ghost, lamp]) {
+    assert.deepEqual(shapes.at(block, ORIGIN).quads, []);
+    assert.equal(shapes.isSolid(block), false);
+  }
 });
 
 test("a liquid has less of itself the farther it has flowed", () => {

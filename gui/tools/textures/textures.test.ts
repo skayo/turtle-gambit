@@ -1,10 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { zipSync } from "fflate";
-import { PNG } from "pngjs";
+import { test } from "node:test";
 import { choicesFor } from "../../src/block-rules.ts";
 import {
   CLEAR,
@@ -20,9 +15,10 @@ import type { Block } from "../../src/world.ts";
 import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { blocksDrawnInCode } from "./drawn-in-code.ts";
-import { joinPipes, joinsUp, splitCables } from "./joining.ts";
+import { joinCables, joinPipes, networkOf } from "./joining.ts";
 import { layersOf, liquidOf, modelOf } from "./models.ts";
-import { Pack } from "./pack.ts";
+import type { Pack } from "./pack.ts";
+import { FLECK, packOf, pngOf, ROCK } from "./pack-of.ts";
 import {
   coloredIn,
   decode,
@@ -33,43 +29,6 @@ import {
   squareOf,
   toTile,
 } from "./tile.ts";
-
-const ROCK = [80, 80, 85];
-const FLECK = [60, 220, 210];
-
-const folder = mkdtempSync(join(tmpdir(), "textures-"));
-after(() => rmSync(folder, { recursive: true }));
-let jars = 0;
-
-function packOf(files: Record<string, unknown>, textures: string[]): Pack {
-  const zipped: Record<string, Uint8Array> = {};
-  for (const [path, content] of Object.entries(files)) {
-    const isText = typeof content === "string";
-    const text = isText ? content : JSON.stringify(content);
-    zipped[isText ? path : `${path}.json`] = new TextEncoder().encode(text);
-  }
-  for (const texture of textures) {
-    zipped[`assets/mod/textures/${texture}.png`] = pngOf(16, 16, () => ROCK);
-  }
-  const jar = join(folder, `${++jars}.jar`);
-  writeFileSync(jar, zipSync(zipped));
-  return new Pack([jar]);
-}
-
-function pngOf(
-  width: number,
-  height: number,
-  colorAt: (x: number, y: number) => number[],
-): Buffer {
-  const png = new PNG({ width, height });
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const [r = 0, g = 0, b = 0, opacity = 255] = colorAt(x, y);
-      png.data.set([r, g, b, opacity], (y * width + x) * 4);
-    }
-  }
-  return PNG.sync.write(png);
-}
 
 function pixel({ width, data }: Picture, x: number, y: number): number[] {
   return [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
@@ -91,8 +50,9 @@ function facesOf(pack: Pack, name: string, state: Block["state"]): Quad[] {
   const blockstate = blocksDrawnInCode(pack).get(name) ?? assert.fail();
   const { rules, models } = rulesOf(blockstate);
   return choicesFor(rules, state).flatMap(([choice]) => {
-    const { boxes } = modelOf(pack, models[choice?.model ?? -1] ?? "");
-    return quadsOf(boxes, [WHITE], choice);
+    const model = modelOf(pack, models[choice?.model ?? -1] ?? "");
+    const parts = [...model.boxes, ...(model.patches ?? [])];
+    return quadsOf(parts, [WHITE], choice);
   });
 }
 
@@ -320,12 +280,24 @@ test("a model can put boxes and 3D model files together", () => {
   assert.equal(textures[patches?.[0]?.tile ?? -1], "mod:block/cloth");
 });
 
-test("a cable is its middle, and has an arm in its color", () => {
-  const block = "assets/refinedstorage/models/block/cable";
+test("a cable is its middle, with an arm in its color where it joins", () => {
+  const folder = "assets/refinedstorage";
   const pack = packOf(
     {
-      [`${block}/red`]: { loader: "refinedstorage:cable", color: "red" },
-      [`${block}/core/red`]: {
+      [`${folder}/blockstates/red_cable`]: {
+        variants: { "": { model: "refinedstorage:block/cable/red" } },
+      },
+      [`${folder}/blockstates/red_importer`]: {
+        multipart: [
+          { apply: { model: "refinedstorage:block/cable/red" } },
+          { when: { direction: "up" }, apply: { model: "mod:block/end" } },
+        ],
+      },
+      [`${folder}/models/block/cable/red`]: {
+        loader: "refinedstorage:cable",
+        color: "red",
+      },
+      [`${folder}/models/block/cable/core/red`]: {
         textures: { cable: "mod:block/red" },
         elements: [
           {
@@ -338,17 +310,27 @@ test("a cable is its middle, and has an arm in its color", () => {
     },
     ["block/red"],
   );
-  const arms = splitCables(pack);
+  joinCables(pack);
   const [middle] = modelOf(pack, "refinedstorage:block/cable/red").boxes;
+  const partsOf = (block: string, state: Block["state"]) => {
+    const { rules, models } = rulesOf(pack.blocks.get(block));
+    return choicesFor(rules, state).map(([choice]) => [
+      models[choice?.model ?? -1]?.replace("refinedstorage:block/cable/", ""),
+      choice?.x ?? 0,
+    ]);
+  };
 
   assert.deepEqual(middle?.from, [6, 6, 6]);
+  assert.deepEqual(partsOf("refinedstorage:red_cable", {}), [["red", 0]]);
   assert.deepEqual(
-    [...arms],
+    partsOf("refinedstorage:red_importer", {
+      direction: "up",
+      joined_down: true,
+    }),
     [
-      [
-        "refinedstorage:block/cable/red",
-        "refinedstorage:block/cable/extension/red",
-      ],
+      ["red", 0],
+      ["mod:block/end", 0],
+      ["extension/red", 1],
     ],
   );
 });
@@ -383,22 +365,53 @@ test("a pipe has an arm to each side it's open to, and a casing at a junction", 
   ]);
 });
 
-test("the blocks of a Refined Storage network join up, whoever adds them", () => {
-  const joined = [
-    "refinedstorage:cable",
-    "refinedstorage:disk_drive",
-    "refinedstorage_mekanism_integration:64b_chemical_storage_block",
-    "extrastorage:block_256k",
-    "advancedperipherals:rs_bridge",
-  ];
-  const apart = [
-    "refinedstorage:machine_casing",
-    "refinedstorage:creative_portable_grid",
-    "advancedperipherals:me_bridge",
-    "minecraft:chest",
+test("the blocks of a network join up, whoever adds them", () => {
+  const networkOfAll = (...blocks: string[]) => [
+    ...new Set(blocks.map(networkOf)),
   ];
 
-  assert.deepEqual([...joined, ...apart].filter(joinsUp), joined);
+  assert.deepEqual(
+    networkOfAll(
+      "refinedstorage:cable",
+      "refinedstorage:disk_drive",
+      "refinedstorage_mekanism_integration:64b_chemical_storage_block",
+      "extrastorage:block_256k",
+      "advancedperipherals:rs_bridge",
+    ),
+    ["refinedstorage"],
+  );
+  assert.deepEqual(
+    networkOfAll(
+      "refinedstorage:machine_casing",
+      "refinedstorage:creative_portable_grid",
+      "ae2:quartz_glass",
+      "mekanism:steel_casing",
+      "minecraft:chest",
+    ),
+    [undefined],
+  );
+  assert.deepEqual(networkOfAll("ae2:cable_bus", "ae2:64k_crafting_storage"), [
+    "ae2",
+  ]);
+});
+
+test("a pipe joins those of its kind, of any tier", () => {
+  assert.equal(
+    networkOf("mekanism:basic_universal_cable"),
+    networkOf("mekanism:ultimate_universal_cable"),
+  );
+  assert.equal(
+    networkOf("mekanism:restrictive_transporter"),
+    networkOf("mekanism:elite_logistical_transporter"),
+  );
+  assert.notEqual(
+    networkOf("mekanism:basic_universal_cable"),
+    networkOf("mekanism:basic_mechanical_pipe"),
+  );
+  assert.notEqual(
+    networkOf("moderndynamics:item_pipe"),
+    networkOf("moderndynamics:fluid_pipe"),
+  );
 });
 
 test("a picture that a mod's code draws counts as one of the pack's", () => {
@@ -613,6 +626,72 @@ test("a head lies in the middle of the floor, or hangs on a wall", () => {
   assert.deepEqual(reachOf(hanging, 1), [-4, 4]);
 });
 
+test("a piglin's ears lean away from its head", () => {
+  const pack = packOf(
+    {
+      "assets/minecraft/blockstates/piglin_head": {},
+      "assets/minecraft/blockstates/piglin_wall_head": {},
+    },
+    [],
+  );
+  const lying = facesOf(pack, "minecraft:piglin_head", { rotation: 0 });
+  const askew = facesOf(pack, "minecraft:piglin_head", { rotation: 2 });
+  const hanging = facesOf(pack, "minecraft:piglin_wall_head", {
+    facing: "north",
+  });
+  const [from, to] = reachOf(lying, 0);
+
+  // Without its ears, it's 10 pixels wide.
+  assert.ok(to > 7.5 && to < 9, `${to}`);
+  assert.equal(from, -to);
+  assert.deepEqual(reachOf(lying, 1), [-8, 0]);
+  // Halfway to the next side, it reaches equally far both ways.
+  assert.deepEqual(reachOf(askew, 0), reachOf(askew, 2));
+  assert.deepEqual(reachOf(hanging, 1), [-4, 4]);
+  assert.deepEqual(reachOf(hanging, 0), [from, to]);
+});
+
+test("a dragon's head is larger than its block, with an open mouth", () => {
+  const pack = packOf({ "assets/minecraft/blockstates/dragon_head": {} }, []);
+  const faces = facesOf(pack, "minecraft:dragon_head", { rotation: 0 });
+  const jaw = faces.slice(-6);
+
+  assert.deepEqual(reachOf(faces, 2), [-18, 4.5]);
+  assert.deepEqual(reachOf(faces.slice(0, -6), 0), [-6, 6]);
+  const [bottom, top] = reachOf(jaw, 1);
+  const [front, back] = reachOf(jaw, 2);
+  assert.ok(top - bottom > 3 && back - front < 12.6);
+  assert.ok(top - bottom > 5, "it hangs down at the front");
+});
+
+test("a block that only code can draw can take its whole picture unfolded", () => {
+  const pack = packOf(
+    {
+      "assets/minecraft/blockstates/conduit": {},
+      "assets/minecraft/blockstates/decorated_pot": {},
+      "assets/powah/blockstates/reactor_nitro": {},
+    },
+    [],
+  );
+  pack.hasTexture = () => true;
+  const conduit = facesOf(pack, "minecraft:conduit", {});
+  const pot = facesOf(pack, "minecraft:decorated_pot", {});
+  const reactor = facesOf(pack, "powah:reactor_nitro", {});
+  const across = (quads: readonly Quad[]) => [
+    ...new Set(quads.flatMap(({ uv }) => uv.map(([u]) => u))),
+  ];
+
+  assert.deepEqual(reachOf(conduit, 1), [-3, 3]);
+  assert.deepEqual(
+    across(conduit).sort(),
+    [0, 6, 12, 18, 24].map((pixel) => pixel / 32),
+  );
+  assert.deepEqual(reachOf(pot, 0), [-7, 7]);
+  assert.deepEqual(reachOf(pot, 1), [-8, 11.9]);
+  assert.deepEqual(reachOf(reactor, 1), [-8, 8]);
+  assert.equal(Math.max(...across(reactor)), 1);
+});
+
 test("a block that is only called a sign keeps its own model", () => {
   const blocks = blocksDrawnInCode(
     packOfBlocks(["ash_sign", "neon_sign"], ["entity/signs/ash"]),
@@ -632,16 +711,6 @@ test("an Ender Storage chest has the shape of a chest and its own picture", () =
 
   assert.deepEqual(boxes, shapeOf("minecraft:ender_chest").boxes);
   assert.deepEqual(textures, ["enderstorage:enderchest"]);
-});
-
-test("a disk drive turns with its state, and is the mod's own model", () => {
-  const blocks = blocksDrawnInCode(packOf({}, []));
-  const { models } = rulesOf(blocks.get("refinedstorage:disk_drive"));
-
-  assert.deepEqual(
-    [...new Set(models)],
-    ["refinedstorage:block/disk_drive/base"],
-  );
 });
 
 test("a chest with metal on it is a chest in wood, and again in the metal", () => {
@@ -785,6 +854,7 @@ test("a tile is as sharp as its picture, up to the widest", () => {
     [16, 16, 32, 32, 64, 64],
   );
   assert.equal(widthOf(64, 16), 16);
+  assert.equal(widthOf(256, 256), 256);
   assert.equal(toTile(decode(pngOf(64, 32, () => ROCK))).width, 64);
 });
 

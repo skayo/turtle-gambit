@@ -1,4 +1,4 @@
-import { type BlockShapes, isFlush } from "../block-shapes.ts";
+import { type BlockShapes, isFlush, type Shape } from "../block-shapes.ts";
 import { liquidFaces } from "../liquids.ts";
 import { joinedUp } from "../seamless.ts";
 import type { SeenWorld } from "../seen-world.ts";
@@ -116,12 +116,11 @@ export class FaceBuilder {
     const isBuried = beside.every(({ isWall }) => isWall);
     if (isBuried && this.shapes.isSolid(block)) return [];
 
-    const shape = this.shapes.at(block, cell);
-    const arms = this.armsOf(block, cell);
+    const shape = this.shapeOf(block, cell);
     const liquid = this.liquidFacesOf(block, cell).filter(
       (quad) => !shape.hidesLiquid(quad),
     );
-    const shown = [...shape.quads, ...arms, ...liquid].filter((quad) => {
+    const shown = [...shape.quads, ...liquid].filter((quad) => {
       const past =
         quad.hiddenFrom && beside[DIRECTIONS.indexOf(quad.hiddenFrom)];
       if (!past) return true;
@@ -146,8 +145,8 @@ export class FaceBuilder {
     const block = this.seen.blockAt(cell);
     if (block === undefined) return UNSEEN;
     if (!block) return [];
-    const { quads } = this.shapes.at(block, cell);
-    if (quads.length > 0) return [...quads, ...this.armsOf(block, cell)];
+    const { quads } = this.shapeOf(block, cell);
+    if (quads.length > 0) return quads;
     return [...this.shapes.alone(block), ...this.liquidFacesOf(block, cell)];
   }
 
@@ -195,8 +194,8 @@ export class FaceBuilder {
     return list;
   }
 
-  private armsOf(block: Block, cell: Position): readonly Quad[] {
-    return this.shapes.armsOf(block, (side) =>
+  private shapeOf(block: Block, cell: Position): Shape {
+    return this.shapes.at(block, cell, (side) =>
       this.seen.blockAt(plus(cell, sideOf(side))),
     );
   }

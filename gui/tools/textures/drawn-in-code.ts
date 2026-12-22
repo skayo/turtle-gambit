@@ -1,6 +1,6 @@
 import type { Model } from "./models.ts";
 import type { Json, Pack } from "./pack.ts";
-import { boxesOf, type Part, type Placing } from "./unfolded.ts";
+import { boxesOf, type Part, type Placing, tiltedOf } from "./unfolded.ts";
 
 // The game draws these blocks in code and not from a model file. Their shapes
 // are written out here, and only the pictures come from the pack.
@@ -39,13 +39,14 @@ const SIGN = /^(\w+):(\w+?)(_wall)?(_hanging)?_sign$/;
 const BED = /^(\w+):(\w+)_bed$/;
 const BANNER = /^\w+:\w+?(_wall)?_banner$/;
 const HEAD = /^minecraft:(\w+?)(_wall)?_(?:head|skull)$/;
-// Piglins have ears and dragons have horns, so their heads aren't a single box.
 const HEADS: Record<string, readonly [shape: string, picture: string]> = {
   skeleton: ["skull", "skeleton/skeleton"],
   wither_skeleton: ["skull", "skeleton/wither_skeleton"],
   creeper: ["skull", "creeper/creeper"],
   zombie: ["head", "zombie/zombie"],
   player: ["head", "player/slim/steve"],
+  piglin: ["piglin_head", "piglin/piglin"],
+  dragon: ["dragon_head", "enderdragon/dragon"],
 };
 const PICTURES_OF_BANNER =
   "minecraft:entity/banner_base+minecraft:entity/banner/base";
@@ -93,6 +94,45 @@ const BANNER_WITHOUT_POLE: Part[] = [
   { from: [-10, -32, -1], size: [20, 2, 2], at: [0, 42] },
 ];
 const SKULL: Part = { from: [-4, -8, -4], size: [8, 8, 8], at: [0, 0] };
+/** Its ears hang out to the sides. */
+const HEAD_OF_PIGLIN: Part[] = [
+  { from: [-5, -8, -4], size: [10, 8, 8], at: [0, 0] },
+  { from: [-2, -4, -5], size: [4, 4, 1], at: [31, 1] },
+  { from: [2, -2, -5], size: [1, 2, 1], at: [2, 4] },
+  { from: [-3, -2, -5], size: [1, 2, 1], at: [2, 0] },
+  {
+    from: [4.5, -6, -2],
+    size: [1, 5, 4],
+    at: [51, 6],
+    tilted: { around: [4.5, -6, 0], axis: "z", degrees: -40 },
+  },
+  {
+    from: [-5.5, -6, -2],
+    size: [1, 5, 4],
+    at: [39, 6],
+    tilted: { around: [-4.5, -6, 0], axis: "z", degrees: 40 },
+  },
+];
+/** Its mouth is a little open. */
+const HEAD_OF_DRAGON: Part[] = [
+  { from: [-6, -1, -24], size: [12, 5, 16], at: [176, 44] },
+  { from: [-8, -8, -10], size: [16, 16, 16], at: [112, 30] },
+  { from: [-5, -12, -4], size: [2, 4, 6], at: [0, 0] },
+  { from: [3, -12, -4], size: [2, 4, 6], at: [0, 0] },
+  { from: [-5, -3, -22], size: [2, 2, 4], at: [112, 0] },
+  { from: [3, -3, -22], size: [2, 2, 4], at: [112, 0] },
+  {
+    from: [-6, 4, -24],
+    size: [12, 4, 16],
+    at: [176, 65],
+    tilted: { around: [0, 4, -8], axis: "x", degrees: 11.5 },
+  },
+];
+const PLACE_OF_DRAGON = { scale: 0.75, pictureWidth: 256, pictureHeight: 256 };
+/** How wide a picture stays whose parts would run into each other if it shrank. */
+export const LARGE_PICTURES: Record<string, number> = {
+  "minecraft:entity/enderdragon/dragon": PLACE_OF_DRAGON.pictureWidth,
+};
 
 /** All but the chests are upside down, since the game turns them over. */
 const SHAPES: Record<string, Shape> = {
@@ -191,6 +231,58 @@ const SHAPES: Record<string, Shape> = {
   wall_skull: { parts: [SKULL], origin: [8, 12, 12], pictureHeight: 32 },
   head: { parts: [SKULL], origin: [8, 16, 8] },
   wall_head: { parts: [SKULL], origin: [8, 12, 12] },
+  piglin_head: { parts: HEAD_OF_PIGLIN, origin: [8, 16, 8] },
+  wall_piglin_head: { parts: HEAD_OF_PIGLIN, origin: [8, 12, 12] },
+  dragon_head: {
+    parts: HEAD_OF_DRAGON,
+    origin: [8, 10, 8],
+    ...PLACE_OF_DRAGON,
+  },
+  wall_dragon_head: {
+    parts: HEAD_OF_DRAGON,
+    origin: [8, 6, 12],
+    ...PLACE_OF_DRAGON,
+  },
+  conduit: {
+    parts: [{ from: [5, 5, 5], size: [6, 6, 6], at: [0, 0] }],
+    pictureWidth: 32,
+    pictureHeight: 16,
+  },
+  whole: {
+    parts: [{ from: [0, 0, 0], size: [16, 16, 16], at: [0, 0] }],
+    pictureHeight: 32,
+  },
+};
+
+/** The clay of a pot that holds no sherds. */
+const POT = "minecraft:entity/decorated_pot/decorated_pot";
+const DECORATED_POT: Json = {
+  textures: { base: `${POT}_base`, side: `${POT}_side` },
+  elements: [
+    {
+      from: [1, 0, 1],
+      to: [15, 16, 15],
+      faces: {
+        ...sidesIn({ texture: "#side", uv: [1, 0, 15, 16] }),
+        up: { texture: "#base", uv: [0, 6.5, 7, 13.5] },
+        down: { texture: "#base", uv: [7, 6.5, 14, 13.5] },
+      },
+    },
+    {
+      from: [4.8, 15.8, 4.8],
+      to: [11.2, 17.2, 11.2],
+      faces: sidesIn({ texture: "#base", uv: [3, 5.5, 6, 6] }),
+    },
+    {
+      from: [4.1, 17.1, 4.1],
+      to: [11.9, 19.9, 11.9],
+      faces: {
+        ...sidesIn({ texture: "#base", uv: [4, 4, 8, 5.5] }),
+        up: { texture: "#base", uv: [8, 0, 12, 4] },
+        down: { texture: "#base", uv: [4, 0, 8, 4] },
+      },
+    },
+  ],
 };
 
 const BLOCKS: Record<string, Json> = {
@@ -216,15 +308,21 @@ const BLOCKS: Record<string, Json> = {
       shulkerBox(`minecraft:entity/shulker/shulker_${color}`),
     ]),
   ),
-  // The mod puts the disks into this model, and turns it, in code.
-  "refinedstorage:disk_drive": {
-    variants: Object.fromEntries(
-      Object.entries(TURNS).map(([direction, turn]) => [
-        `direction=${direction}`,
-        { model: "refinedstorage:block/disk_drive/base", ...turn },
+  "minecraft:conduit": only("code:conduit/minecraft:entity/conduit/base"),
+  "minecraft:decorated_pot": only("minecraft:block/decorated_pot"),
+  "mekanism:personal_chest": chest("mekanism:block/models/personal_chest"),
+  "lootr:lootr_chest": chest("lootr:chest"),
+  "lootr:lootr_trapped_chest": chest("lootr:chest_trapped"),
+  "lootr:lootr_shulker": shulkerBox("lootr:shulker"),
+  // Many of these make up one large reactor, which nothing here can tell.
+  ...Object.fromEntries(
+    "starter basic hardened blazing niotic spirited nitro"
+      .split(" ")
+      .map((tier) => [
+        `powah:reactor_${tier}`,
+        only(`code:whole/powah:model/tile/reactor_block_${tier}`),
       ]),
-    ),
-  },
+  ),
   ...Object.fromEntries(
     ["", "copper_", "iron_", "gold_", "diamond_", "netherite_"].flatMap(
       (tier) => [
@@ -241,6 +339,7 @@ const BLOCKS: Record<string, Json> = {
 /** The blockstate of each of these blocks, as a model file's would be. */
 export function blocksDrawnInCode(pack: Pack): Map<string, Json> {
   const blocks = new Map(Object.entries(BLOCKS));
+  pack.models.set("minecraft:block/decorated_pot", DECORATED_POT);
   for (const block of pack.blocks.keys()) {
     const blockstate =
       signOf(block, pack) ??
@@ -261,12 +360,23 @@ export function modelDrawnInCode(id: string): Model | undefined {
   const textures = pictures.split("+");
   const degrees = (Number(step) * 360) / ROTATIONS;
   const layers = shape.isLayered ? textures : textures.slice(0, 1);
+  const patches = tiltedOf(shape.parts, shape, degrees);
   return {
     boxes: layers.flatMap((_, picture) =>
       boxesOf(shape.parts, shape, degrees, picture),
     ),
+    ...(patches.length > 0 && { patches }),
     textures,
   };
+}
+
+/** The blockstate of a block that always looks the same. */
+function only(model: string): Json {
+  return { variants: { "": { model } } };
+}
+
+function sidesIn(face: Json): Json {
+  return { north: face, east: face, south: face, west: face };
 }
 
 function chest(single: string, left = single, right = single): Json {

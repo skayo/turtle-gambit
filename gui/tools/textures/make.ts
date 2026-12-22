@@ -26,12 +26,15 @@ import { rulesOf } from "./blockstates.ts";
 import { cloud } from "./cloud.ts";
 import { joinCreate } from "./create.ts";
 import { addCrops } from "./crops.ts";
-import { blocksDrawnInCode } from "./drawn-in-code.ts";
+import { blocksDrawnInCode, LARGE_PICTURES } from "./drawn-in-code.ts";
 import { fontsOf } from "./fonts.ts";
 import { stackPanes } from "./fusion.ts";
-import { joinPipes, joinsUp, splitCables } from "./joining.ts";
+import { invisibleIn } from "./invisible.ts";
+import { hasArms, joinCables, joinPipes, networkOf } from "./joining.ts";
+import { drawMachines } from "./machines.ts";
 import { guiTurnOf, layersOf, liquidOf, modelOf } from "./models.ts";
 import { Pack, withNamespace } from "./pack.ts";
+import { drawPipes } from "./pipes.ts";
 import { potsOf } from "./pots.ts";
 import { fileOf } from "./seamless.ts";
 import { Sheet } from "./sheet.ts";
@@ -52,6 +55,7 @@ import {
   TILE_SIZE,
   toTile,
 } from "./tile.ts";
+import { drawXnet } from "./xnet.ts";
 
 const OUTPUT = join(import.meta.dirname, "../../public/textures");
 
@@ -120,8 +124,11 @@ const drawnInCode = blocksDrawnInCode(pack);
 for (const [block, blockstate] of drawnInCode) {
   pack.blocks.set(block, blockstate);
 }
-const arms = splitCables(pack);
+joinCables(pack);
 joinPipes(pack);
+drawPipes(pack);
+drawXnet(pack);
+drawMachines(pack);
 joinAthena(pack);
 joinCreate(pack);
 stackPanes(pack);
@@ -141,9 +148,12 @@ for (const [block, blockstate] of pack.blocks) {
     const numbers = used.map((model) => models.numberOf(model));
     blocks[block] = [rules.numberOf(own), ...numbers];
   }
-  if (joinsUp(block)) {
-    const arm = used.map((model) => arms.get(model)).find(Boolean);
-    joining[block] = arm ? { arm: models.numberOf(arm) } : {};
+  const network = networkOf(block);
+  if (network) {
+    joining[block] = {
+      network,
+      ...(hasArms(blockstate) && { hasArms: true }),
+    };
   }
 }
 
@@ -205,7 +215,7 @@ const animations: Animation[] = [];
 const tileNumbers = new Map<string, { tile: number; isGray: boolean }>();
 for (const texture of blockTextures) {
   const frames = framesIn(texture).map(({ picture, number, ticks }) => {
-    const tile = toTile(picture);
+    const tile = toTile(picture, LARGE_PICTURES[texture]);
     const spot = blockSheet.add(`${texture} ${number}`, () => shrinking(tile));
     return { tile, spot, ticks };
   });
@@ -301,6 +311,7 @@ const index: PackIndex = {
   upgrades,
   blocks,
   joining,
+  invisible: invisibleIn(pack),
   pots,
   tints,
   rules: rules.all,

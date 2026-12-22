@@ -1,4 +1,12 @@
-import type { Box, BoxFace, Direction, Point } from "../../src/shape.ts";
+import {
+  type Box,
+  type BoxFace,
+  type Direction,
+  mapPoint,
+  type Patch,
+  type Point,
+  quadsOf,
+} from "../../src/shape.ts";
 
 /** A box as the game's code lists it, measured in pixels. */
 export type Part = {
@@ -10,6 +18,8 @@ export type Part = {
   isDyed?: true;
   /** It stands turned around an upright line through this point. */
   turned?: { around: Point; degrees: number };
+  /** It leans, turned around a level line through this point. */
+  tilted?: { around: Point; axis: "x" | "z"; degrees: number };
 };
 
 /** Where the game puts a model in a block. */
@@ -17,35 +27,72 @@ export type Placing = {
   /** Where the model's own 0, 0, 0 is. */
   origin?: Point;
   scale?: number;
-  /** How high the model's picture is, if it's 64 pixels wide. */
+  /** How large the model's picture is, if it isn't 64 pixels each way. */
+  pictureWidth?: number;
   pictureHeight?: number;
 };
 
-const PICTURE_WIDTH = 64;
+const PIXELS = 16;
 const CORNER: Point = [0, 0, 0];
 
-/** The boxes of a model that stands turned around its 0, 0, 0 by some degrees. */
+/**
+ * The boxes of a model that stands turned around its 0, 0, 0 by some degrees,
+ * except those that lean.
+ */
 export function boxesOf(
   parts: readonly Part[],
-  { origin = CORNER, scale = 1, pictureHeight = 64 }: Placing = {},
+  placing: Placing = {},
   degrees = 0,
   picture = 0,
 ): Box[] {
-  return parts.map((part) => {
-    const { around, degrees: own } = part.turned ?? {
-      around: CORNER,
-      degrees: 0,
+  const { origin = CORNER, scale = 1 } = placing;
+  return parts
+    .filter((part) => !part.tilted)
+    .map((part) => {
+      const { around, degrees: own } = part.turned ?? {
+        around: CORNER,
+        degrees: 0,
+      };
+      const middle = plus(origin, turnedBy(around, degrees), scale);
+      const placed = (corner: Point) =>
+        plus(middle, plus(corner, around, -1), scale);
+      const angle = degrees + own;
+      return {
+        from: placed(part.from),
+        to: placed(plus(part.from, part.size)),
+        faces: facesOf(part, placing, picture),
+        ...(angle !== 0 && { tilt: { origin: middle, axis: "y", angle } }),
+      };
+    });
+}
+
+/** The sides of the parts that lean, since a box can turn only one way. */
+export function tiltedOf(
+  parts: readonly Part[],
+  placing: Placing = {},
+  degrees = 0,
+): Patch[] {
+  const { origin = CORNER, scale = 1 } = placing;
+  return parts.flatMap((part) => {
+    const { from, size, tilted } = part;
+    if (!tilted) return [];
+    const box = {
+      from,
+      to: plus(from, size),
+      faces: facesOf(part, placing, 0),
     };
-    const middle = plus(origin, turnedBy(around, degrees), scale);
-    const placed = (corner: Point) =>
-      plus(middle, plus(corner, around, -1), scale);
-    const angle = degrees + own;
-    return {
-      from: placed(part.from),
-      to: placed(plus(part.from, part.size)),
-      faces: facesOf(part, pictureHeight, picture),
-      ...(angle !== 0 && { tilt: { origin: middle, axis: "y", angle } }),
+    const placed = (corner: Point): Point => {
+      const inPixels = mapPoint(corner, (end) => end * PIXELS);
+      const leaning = tiltedBy(plus(inPixels, tilted.around, -1), tilted);
+      const turned = turnedBy(plus(leaning, tilted.around), degrees);
+      return mapPoint(plus(origin, turned, scale), (end) => end / PIXELS);
     };
+    return quadsOf([box], []).map(({ corners, uv }) => ({
+      corners: corners.map(placed),
+      uv,
+      tile: 0,
+      tint: false,
+    }));
   });
 }
 
@@ -53,7 +100,7 @@ export function boxesOf(
 // four sides in a row under them, upside down.
 function facesOf(
   { size: [width, height, depth], at: [x, y], isDyed }: Part,
-  pictureHeight: number,
+  { pictureWidth = 64, pictureHeight = 64 }: Placing,
   picture: number,
 ): BoxFace[] {
   const [west, north, east] = [x, x + depth, x + depth + width];
@@ -77,11 +124,22 @@ function facesOf(
       null,
       isDyed ?? false,
       0,
-      (left * 16) / PICTURE_WIDTH,
+      (left * 16) / pictureWidth,
       (top * 16) / pictureHeight,
-      (right * 16) / PICTURE_WIDTH,
+      (right * 16) / pictureWidth,
       (bottom * 16) / pictureHeight,
     ]);
+}
+
+function tiltedBy(
+  [x, y, z]: Point,
+  { axis, degrees }: { axis: "x" | "z"; degrees: number },
+): Point {
+  const radians = (degrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
+  return axis === "x"
+    ? [x, y * cos - z * sin, y * sin + z * cos]
+    : [x * cos - y * sin, x * sin + y * cos, z];
 }
 
 function turnedBy([x, y, z]: Point, degrees: number): Point {

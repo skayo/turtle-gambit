@@ -44,10 +44,11 @@ Each module has its own folder at the top of the repo, and a small interface tha
   It can't tell the GUI from another program on that computer, so an answer, a request, or a stop is no proof that a person sent it.
   When it opens, it hears all that the control server knows, and from then on each change as it happens.
   It shows a 3D map of every block seen, in its real shape and as it would look in Minecraft's spectator mode.
-  Some blocks still show as plain cubes, since the GUI can't read their shape from the pack's files.
-  They are the heads of piglins and dragons, and blocks from some mods, such as Modern Industrialization's machines and most pipes.
-  Glass and other blocks that join up in the game show no frame between them, whether the mod Fusion, Athena, CTM, Create, or XyCraft joins them.
-  Some still show a frame around each block, since their mods join them in ways of their own, such as Create's pillars and tanks and Applied Energistics 2's glass.
+  Pipes and cables reach toward others of their kind, but not toward a machine or a chest, since a turtle can't see what a pipe has joined there.
+  Where only the block's own data says what it holds, it shows its usual kind, such as fluix glass cable for any cable of Applied Energistics 2, and a machine of Modern Industrialization faces north and is off.
+  Some blocks still show as plain cubes, since only their mod's code says what shape they have, such as Create's belts, tracks, and copycats, and Twilight Forest's trophies.
+  Glass and other blocks that join up in the game show no frame between them, whether the mod Fusion, Athena, CTM, Create, XyCraft, or Applied Energistics 2 joins them.
+  Some still show a frame around each block, since their mods join them in ways of their own, such as Create's pillars and tanks.
   A Botany Pot shows the soil and the plant in it, once a turtle has looked inside.
   The plant is always fully grown, and the block's name says which seed it is from.
   Sophisticated Storage's chests and barrels are always spruce on the map, since a turtle can't see which wood they are made of.
