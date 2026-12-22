@@ -2,8 +2,9 @@
 
 import asyncio
 import logging
+import math
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from functools import partial
 from typing import Any, Literal
 
@@ -57,10 +58,17 @@ class Goals:
         """What a goal waits for, unless that is any idle turtle."""
         self._resting_until: dict[int, float] = {}
 
-    async def set(self, name: str, values: list[Any], options: dict[str, Any], chosen: list[int] | None = None) -> Goal:
+    async def set(
+        self,
+        name: str,
+        values: list[Any],
+        options: dict[str, Any],
+        chosen: list[int] | None = None,
+        spare: bool = False,
+    ) -> Goal:
         """Starts a goal, for all turtles or only for the chosen ones."""
         function = await asyncio.to_thread(load, "goals", name)
-        goal = self._store.add_goal(name, arguments_for(function, values, options), chosen)
+        goal = self._store.add_goal(name, arguments_for(function, values, options), chosen, spare)
         self._active.append(goal)
         await self._look_for_a_problem(goal)
         return goal
@@ -120,16 +128,17 @@ class Goals:
     async def hand_out_jobs(self) -> None:
         """Goes on until it is cancelled."""
         while True:
-            for goal in list(self._active):
+            began, idle = time.time(), [turtle for turtle in self._fleet if self._is_idle(turtle)]
+            for goal in sorted(self._active, key=lambda goal: goal.spare):
                 if time.time() >= self._resting_until.get(goal.id, 0):
                     try:
-                        await self._hand_out(goal)
+                        await self._hand_out(goal, self._passed_over(idle, began) if goal.spare else self._fleet)
                     except Exception:
                         log.exception("handing out the jobs of goal %d ran into a bug", goal.id)
             await asyncio.sleep(BETWEEN_ROUNDS)
 
-    async def _hand_out(self, goal: Goal) -> None:
-        idle = [turtle for turtle in self._fleet if goal.is_for(turtle.state.id) and self._is_idle(turtle)]
+    async def _hand_out(self, goal: Goal, turtles: Iterable[Turtle]) -> None:
+        idle = [turtle for turtle in turtles if goal.is_for(turtle.state.id) and self._is_idle(turtle)]
         # A job that ends during this round can leave its turtle with more to do, which the next round asks about.
         has_more, problem, waiting = bool(self.jobs_of(goal)), None, None
         for turtle in list(idle):
@@ -222,6 +231,14 @@ class Goals:
             return
         if next_job_of(last) == next_job and time.time() - last.ended < BETWEEN_REPEATS:
             raise ScriptFailed(f"it names {next_job.script} again, which turtle {turtle.state.id} has just done")
+
+    def _passed_over(self, idle: list[Turtle], began: float) -> list[Turtle]:
+        """Which of the turtles that were idle when a round began have had no job since.
+
+        One whose job ended during the round may have more to do for a goal that is not spare, which the next round asks.
+        """
+        last_jobs = {turtle: self._store.last_started_job(turtle.state.id) for turtle in idle}
+        return [turtle for turtle, job in last_jobs.items() if job is None or (job.ended or math.inf) < began]
 
     def _is_idle(self, turtle: Turtle) -> bool:
         state = turtle.state

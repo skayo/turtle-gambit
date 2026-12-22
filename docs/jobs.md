@@ -13,6 +13,7 @@ The one exception is a step that nobody can undo, which "Steps that nobody can u
    Prefer a goal, since turtles can share one, and it carries on after a lost connection.
 3. **Start it** for the turtles that should do it, as in `uv run turtles goal quarry hill "[26,22]" --turtles 7 8`.
    It says at once if something is wrong, such as a mine that does not exist.
+   Add `--spare` to work that should only fill gaps between other goals, as `docs/goals.md` says.
    With `--preview` at the end of that line, the GUI's map only shows what would be dug, so that a person can check the place first.
    They accept or decline it there, or ask for another try, and `uv run turtles answers quarry --wait` waits for that and prints it.
    "Asking a person with a preview" in `docs/orchestrate.md` says what to do about each answer.

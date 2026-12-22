@@ -45,6 +45,7 @@ class GoalRequest(Struct):
     arguments: list[Any] = []
     options: dict[str, Any] = {}
     turtles: list[int] | None = None
+    spare: bool = False
 
 
 class Holds:
@@ -211,7 +212,7 @@ def local_app(fleet: Fleet, jobs: Jobs, goals: Goals, store: Store, previews: Pr
     async def set_goal(request: web.Request) -> web.Response:
         asked = msgspec.json.decode(await request.read(), type=GoalRequest)
         its_turtles = turtles_for(asked)
-        goal = await goals.set(asked.goal, asked.arguments, asked.options, asked.turtles)
+        goal = await goals.set(asked.goal, asked.arguments, asked.options, asked.turtles, asked.spare)
         previews.started(goal.name, goal.name)
         held_back = [turtle.state.id for turtle in its_turtles if goals.hold_back(turtle)]
         return _json(msgspec.structs.asdict(goal) | {"held_back": held_back, "problem": goals.problem_of(goal)})

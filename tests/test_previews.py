@@ -303,6 +303,9 @@ async def test_a_goal_is_shown_without_being_set_until_it_is_set(control_server:
         assert (not_started["name"], not_started["turtle"]) == ("levels", None)
         assert places_in(not_started["digs"]) == {(x, y, z) for x in (0, 3) for y in (60, 70) for z in (-2, -1)}
         assert (await control_server.turtles("goals")).text == ""
+        spare = await control_server.turtles("goal", "levels", "[70,60]", "--preview", "--spare")
+        assert spare.text == shown.text.replace("the goal levels", "the spare goal levels")
+        assert (await control_server.turtles("goals")).text == ""
 
         await control_server.turtles("goal", "levels", "[70,60]")
         await page.wait_for_previews("under way", "later")

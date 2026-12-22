@@ -24,7 +24,7 @@ def look_around(turtle: Turtle, y: int) -> Iterator[NextJob]:
 ```
 
 `turtles goal look_around 90` sets it, `turtles goals` shows how far each goal is, and `turtles drop 3` ends goal 3.
-With `--turtles 7 8` at the end, only those two get its jobs.
+With `--turtles 7 8` at the end, only those two get its jobs, and with `--spare`, turtles do them only when no other goal has any.
 `job` takes the script, and then the values for its parameters after the turtle.
 
 `turtles goal look_around 90 --preview` only shows on the GUI's map what its jobs would do, as far as their scripts tell that.
@@ -49,6 +49,10 @@ The same line without `--preview` sets it, and `turtles hide look_around` takes 
   Beside busy threads of the control server, each place that a goal reads from the map can take a hundred times as long, since they get a turn in between.
   So first ask the map one question that rules out most of the work, as `mine_from_doors` does with the ores of the whole mine, and then read only around what is left.
 - Of several goals, the one that was set first gives out its jobs first.
+  A spare goal, which is one set with `--spare`, comes after all that are not, however old it is.
+  So a turtle gets one of its jobs, or a second try of one, only when every other goal has just been asked and gave it none.
+  A goal that waits, that takes a tool the turtle lacks, or that took too long to name a job gives none.
+  Once a turtle is on a spare goal's job, it finishes that before it goes to another goal.
 - While it is under way, the GUI outlines on its map what it has left.
   To find that out, the control server runs the function to its end whenever one of its jobs starts or ends.
 

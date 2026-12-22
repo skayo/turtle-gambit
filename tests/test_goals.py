@@ -1,7 +1,9 @@
 """Goals, which give idle turtles jobs, on pretend turtles."""
 
 import asyncio
+import contextlib
 import re
+import sqlite3
 from collections.abc import AsyncIterator
 
 import pytest
@@ -21,6 +23,17 @@ def visit(turtle, count: int):
     for x in range(1, count + 1):
         if turtle.map.at((4 * x, 70, 0)) is None:
             yield job(go_to, 4 * x, 70, 0)
+"""
+
+# Sends turtles up to places above one another, one job for each.
+RISE = """
+from scripts.go_to import go_to
+from server.goals import job
+
+def rise(turtle, count: int):
+    for y in range(1, count + 1):
+        if turtle.map.at((-9, 70 + 4 * y, 0)) is None:
+            yield job(go_to, -9, 70 + 4 * y, 0)
 """
 
 # Each try gets a turtle one block higher, and fails unless that is high enough.
@@ -428,6 +441,126 @@ async def test_a_goal_for_chosen_turtles_leaves_the_others_alone(
 
     unknown = await control_server.turtles("goal", "visit", 3, "--turtles", 8, 9)
     assert unknown.text == "no turtle with the ID 9 has ever connected"
+
+
+async def goals_of_jobs(control_server: ControlServer, turtle: int = 7) -> list[int]:
+    """The goal of each job that the turtle got, the oldest first."""
+    jobs = (await control_server.turtles("jobs", "--turtles", turtle)).text
+    return [int(goal) for goal in reversed(re.findall(r"for goal (\d+)", jobs))]
+
+
+async def test_a_spare_goal_gives_a_turtle_jobs_only_when_no_other_goal_has_one(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_goal("rise", RISE)
+    await control_server.turtles("stop", 7)
+    assert (await control_server.turtles("goal", "visit", 2, "--spare")).text == "spare goal 1, visit count=2, is set"
+    assert (await control_server.turtles("goal", "rise", 2)).text == "goal 2, rise count=2, is set"
+    await control_server.turtles("resume", 7)
+    await goal_says(control_server, "^spare goal 1, visit count=2, 2 jobs done, done at")
+    await goal_says(control_server, "^goal 2, rise count=2, 2 jobs done, done at")
+    assert await goals_of_jobs(control_server) == [2, 2, 1, 1]
+
+
+async def test_a_turtle_leaves_a_spare_goal_once_its_job_is_done(control_server: ControlServer, turtle: FakeTurtle):
+    turtle.seconds_per_command = 0.1
+    control_server.write_goal("rise", RISE)
+    await control_server.turtles("goal", "visit", 2, "--spare")
+    await control_server.wait_for("running go_to")
+    await control_server.turtles("goal", "rise", 1)
+    await goal_says(control_server, "goal 1, visit count=2, 2 jobs done, done at", seconds=30)
+    assert await goals_of_jobs(control_server) == [1, 2, 1]
+
+
+@pytest.mark.usefixtures("reach")
+async def test_the_second_try_of_a_spare_goal_comes_after_the_jobs_of_the_others(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    turtle.seconds_per_command = 0.1
+    await control_server.turtles("goal", "reach", 66, "--spare")
+    await control_server.wait_for("running climb")
+    await control_server.turtles("goal", "visit", 1)
+    await goal_says(control_server, "goal 1, reach height=66, 1 job done, 1 failed, done at", seconds=30)
+    assert await goals_of_jobs(control_server) == [1, 2, 1]
+
+
+@pytest.mark.parametrize(
+    ("gap", "says"),
+    [
+        ("raise Waiting('for the trees to grow')", "waiting for the trees to grow"),
+        ("turtle.must_carry('axe')", "waiting for an idle turtle, since turtle 7 carries no axe"),
+        ("time.sleep(60)", "cannot go on: it took longer than 20 seconds to name a job"),
+        ("turtle.forward()", "cannot go on: a goal only names jobs"),
+    ],
+)
+async def test_a_spare_goal_fills_the_gaps_of_one_that_cannot_name_a_job(
+    control_server: ControlServer, turtle: FakeTurtle, gap: str, says: str
+):
+    control_server.write_goal("rise", RISE)
+    await control_server.turtles("stop", 7)
+    await control_server.turtles("goal", "visit", 1, "--spare")
+    await control_server.turtles("goal", "rise", 1)
+    with_a_gap = RISE.replace("import job", "import Waiting, job").replace("    for y", f"    {gap}\n    for y")
+    control_server.write_goal("rise", f"import time\n{with_a_gap}")
+    await control_server.turtles("resume", 7)
+    await goal_says(control_server, "spare goal 1, visit count=1, 1 job done, done at", seconds=40)
+    await goal_says(control_server, f"goal 2, rise count=1, 0 jobs done, {says}")
+
+
+async def test_a_spare_goal_leaves_a_turtle_whose_job_ends_while_another_goal_thinks_to_that_goal(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    # It takes long to find nothing for turtle 8, and turtle 7 is done with its job by then.
+    slow = "import time\n" + RISE.replace(
+        "    for y", "    if turtle.home.y == 80:\n        time.sleep(3)\n        return\n    for y"
+    )
+    control_server.write_goal("rise", slow)
+    await control_server.turtles("stop")
+    await control_server.turtles("goal", "visit", 9, "--spare")
+    await control_server.turtles("goal", "rise", 3)
+    await control_server.turtles("resume")
+    await goal_says(control_server, "goal 2, rise count=3, 3 jobs done, done at", seconds=40)
+    assert (await goals_of_jobs(control_server))[:3] == [2, 2, 2]
+    assert set(await goals_of_jobs(control_server, 8)) == {1}
+
+
+async def test_a_goal_is_still_spare_after_a_restart(
+    control_server: ControlServer, turtle: FakeTurtle, other: FakeTurtle
+):
+    control_server.write_goal("rise", RISE)
+    await control_server.turtles("stop")
+    is_set = await control_server.turtles("goal", "visit", 2, "--turtles", 7, "--spare")
+    assert is_set.text == "spare goal 1, visit count=2, for turtle 7, is set"
+    await control_server.turtles("goal", "rise", 2, "--turtles", 7)
+    await control_server.crash()
+    await control_server.start()
+    for one in (turtle, other):
+        await one.leave()
+        await one.connect()
+    await goal_says(control_server, "^spare goal 1, visit count=2, for turtle 7, 0 jobs done, waiting")
+    await control_server.turtles("resume")
+    await goal_says(control_server, "^spare goal 1, visit count=2, for turtle 7, 2 jobs done, done at")
+    assert await goals_of_jobs(control_server) == [2, 2, 1, 1]
+    assert await goals_of_jobs(control_server, 8) == []
+
+
+async def test_a_goal_from_before_goals_could_be_spare_goes_on_as_a_normal_one(
+    control_server: ControlServer, turtle: FakeTurtle
+):
+    control_server.write_goal("rise", RISE)
+    await control_server.turtles("stop", 7)
+    await control_server.turtles("goal", "rise", 2)
+    await control_server.stop()
+    with contextlib.closing(sqlite3.connect(control_server.home / "turtles.db", autocommit=True)) as db:
+        db.execute("ALTER TABLE goals DROP COLUMN spare")
+    await control_server.start()
+    await turtle.leave()
+    await turtle.connect()
+    await control_server.turtles("goal", "visit", 1, "--spare")
+    await control_server.turtles("resume", 7)
+    await goal_says(control_server, "^spare goal 2, visit count=1, 1 job done, done at")
+    await goal_says(control_server, "^goal 1, rise count=2, 2 jobs done, done at")
+    assert await goals_of_jobs(control_server) == [1, 1, 2]
 
 
 async def test_a_turtle_that_waits_for_a_person_is_named_only_by_goals_that_chose_it(

@@ -169,6 +169,9 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument(
         "--turtles", nargs="+", type=int, metavar="ID", help="give its jobs only to these, which share the work"
     )
+    command.add_argument(
+        "--spare", action="store_true", help="give a turtle its jobs only when no other goal has one for it"
+    )
     command.add_argument("--preview", action="store_true", help="only show on the page's map what its jobs would do")
     command.set_defaults(run=_set_goal)
 
@@ -483,10 +486,11 @@ def _recipe(asked: argparse.Namespace) -> int:
 
 
 def _set_goal(asked: argparse.Namespace) -> int:
-    body = {"goal": asked.goal, "turtles": asked.turtles} | _given(asked.arguments)
+    body = {"goal": asked.goal, "turtles": asked.turtles, "spare": asked.spare} | _given(asked.arguments)
     if asked.preview:
         shown = _request("PUT", "/goals/preview", body)
-        print(f"the map shows what the goal {asked.goal} would have the turtles do, {_between(shown['bounds'])}")
+        kind = "spare goal" if asked.spare else "goal"
+        print(f"the map shows what the {kind} {asked.goal} would have the turtles do, {_between(shown['bounds'])}")
         print(f"The same line without --preview sets it, and `turtles hide {asked.goal}` takes it off the map.")
         print(f"`turtles answers {asked.goal} --wait` waits until a person answers it on the page.")
         return 0
@@ -876,7 +880,8 @@ def _drawings(place: list[int]) -> Iterator[str]:
 
 def _goal_itself(goal: dict[str, Any]) -> str:
     chosen = f", for turtle {', '.join(map(str, goal['chosen']))}" if goal["chosen"] else ""
-    return f"goal {goal['id']}, {_call(goal['name'], goal['arguments'])}{chosen}"
+    kind = "spare goal" if goal["spare"] else "goal"
+    return f"{kind} {goal['id']}, {_call(goal['name'], goal['arguments'])}{chosen}"
 
 
 def _block_itself(block: dict[str, Any]) -> str:

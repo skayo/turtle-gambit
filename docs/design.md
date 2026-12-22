@@ -124,6 +124,7 @@ Each module has its own folder at the top of the repo, and a small interface tha
 - A **goal**, such as "strip mine this area", names the jobs that are left.
   When a turtle is idle, the control server hands it the first of them that no turtle is on, until none is left.
   A goal can be for turtles with a certain tool only, such as a pickaxe, or for those that someone picked.
+  A spare one only fills the gaps that the others leave, as `docs/goals.md` says.
   One that has no end, such as a tree farm, goes on until someone drops it.
 
 Scripts and goals always run inside the control server, and no agent takes part while they run.

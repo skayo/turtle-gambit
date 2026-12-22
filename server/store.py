@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS goals (
     state TEXT NOT NULL,
     started REAL NOT NULL,
     ended REAL,
-    chosen TEXT
+    chosen TEXT,
+    spare INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS stocks (
     span INTEGER PRIMARY KEY,
@@ -103,7 +104,7 @@ NEWER_COLUMNS = {
         "parked INTEGER NOT NULL DEFAULT 0",
     ],
     "jobs": ["goal INTEGER", "second_try_of INTEGER", "report TEXT"],
-    "goals": ["chosen TEXT"],
+    "goals": ["chosen TEXT", "spare INTEGER NOT NULL DEFAULT 0"],
 }
 
 
@@ -203,6 +204,8 @@ class Goal(Struct):
     ended: float | None = None
     chosen: list[int] | None = None
     """The IDs of the only turtles that get its jobs, or None for all of them."""
+    spare: bool = False
+    """Whether a turtle gets its jobs only when no other goal has one for it."""
 
     def is_for(self, turtle: int) -> bool:
         return self.chosen is None or turtle in self.chosen
@@ -411,11 +414,11 @@ class Store:
         [(count,)] = self._db.execute("SELECT count(*) FROM jobs WHERE goal = ? AND state = 'done'", (goal,))
         return count
 
-    def add_goal(self, name: str, arguments: dict[str, Any], chosen: list[int] | None) -> Goal:
-        goal = Goal(0, name, arguments, "active", time.time(), chosen=chosen)
+    def add_goal(self, name: str, arguments: dict[str, Any], chosen: list[int] | None, spare: bool) -> Goal:
+        goal = Goal(0, name, arguments, "active", time.time(), chosen=chosen, spare=spare)
         cursor = self._db.execute(
-            "INSERT INTO goals (name, arguments, state, started, chosen) VALUES (?, ?, ?, ?, ?)",
-            (goal.name, _encode(goal.arguments), goal.state, goal.started, _encode(goal.chosen)),
+            "INSERT INTO goals (name, arguments, state, started, chosen, spare) VALUES (?, ?, ?, ?, ?, ?)",
+            (goal.name, _encode(goal.arguments), goal.state, goal.started, _encode(goal.chosen), goal.spare),
         )
         assert cursor.lastrowid is not None
         goal.id = cursor.lastrowid
@@ -549,10 +552,12 @@ class Store:
         )
 
     def _goals(self, which: str, *values: float) -> list[Goal]:
-        rows = self._db.execute(f"SELECT id, name, arguments, state, started, ended, chosen FROM goals {which}", values)
+        rows = self._db.execute(
+            f"SELECT id, name, arguments, state, started, ended, chosen, spare FROM goals {which}", values
+        )
         return [
-            Goal(id, name, msgspec.json.decode(arguments), *rest, chosen=_decode(chosen, list[int]))
-            for id, name, arguments, *rest, chosen in rows
+            Goal(id, name, msgspec.json.decode(arguments), *rest, chosen=_decode(chosen, list[int]), spare=bool(spare))
+            for id, name, arguments, *rest, chosen, spare in rows
         ]
 
 
